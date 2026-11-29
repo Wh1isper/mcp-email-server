@@ -113,7 +113,6 @@ SmtpDataTransport = Literal["7bit", "8bit", "binary", "invalid"]
 _HIGH_BIT_OCTET = re.compile(rb"[\x80-\xff]")
 
 
-# ===================新增ics日历文件辅助函数=============
 def _ics_unescape(value: str) -> str:
     """Decode iCalendar text escapes in a single pass."""
     replacements = {
@@ -179,6 +178,7 @@ def _parse_ics_part(part) -> str:
     event = {}
     event_params = {}
     in_event = False
+    calendar_method = ""
 
     for line in content.splitlines():
         line = line.strip()
@@ -190,7 +190,15 @@ def _parse_ics_part(part) -> str:
         if line.upper() == "END:VEVENT":
             break
 
-        if not in_event or ":" not in line:
+        if ":" not in line:
+            continue
+        
+        # METHOD belongs to VCALENDAR, not VEVENT.
+        if not in_event and line.upper().startswith("METHOD:"):
+            calendar_method = line.split(":", 1)[1].strip().upper()
+            continue
+        
+        if not in_event:
             continue
 
         property_part, value = line.split(":", 1)
@@ -220,6 +228,12 @@ def _parse_ics_part(part) -> str:
     location = get_value("LOCATION")
     description = get_value("DESCRIPTION")
     url = get_value("URL")
+    status = get_value("STATUS").upper()
+    
+    is_cancelled = (
+        calendar_method == "CANCEL"
+        or status == "CANCELLED"
+    )
 
     start = _parse_ics_datetime(get_value("DTSTART"), start_tz)
     end = _parse_ics_datetime(get_value("DTEND"), end_tz)
@@ -240,6 +254,8 @@ def _parse_ics_part(part) -> str:
                 urls.append(link)
 
     lines = ["[Calendar Meeting Details]"]
+    if is_cancelled:
+        lines.append("Status: CANCELLED")
 
     if summary:
         lines.append(f"Subject: {summary}")
