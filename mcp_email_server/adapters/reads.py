@@ -94,6 +94,7 @@ class ClassicReadProvider:
                     headers=email_data.get("headers", []),
                     attachments=email_data["attachments"],
                     links=email_data.get("links", []),
+                    calendar_events=email_data.get("calendar_events", []),
                     pgp_status=email_data.get("pgp_status"),
                     provider_keywords=[
                         flag
@@ -139,7 +140,7 @@ class ClassicReadProvider:
                 raise ReadProviderError(
                     f"limit_exceeded: email headers exceed {APPLICATION_LIMITS.aggregate_header_bytes} bytes in total"
                 )
-            # The serialized email entries are a lower bound for the full batch, including links.
+            # Serialized email entries, including links and calendar events, are a lower bound for the full batch.
             aggregate_serialized_email_bytes += len(email.model_dump_json().encode("utf-8"))
             if aggregate_serialized_email_bytes > APPLICATION_LIMITS.spill_file_bytes:
                 raise ReadProviderError(

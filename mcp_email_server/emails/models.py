@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from mcp_email_server.application.limits import APPLICATION_LIMITS
 
 EmailTag = Annotated[str, Field(max_length=APPLICATION_LIMITS.flag_bytes)]
+_CalendarScalar = Annotated[str, Field(max_length=APPLICATION_LIMITS.calendar_scalar_chars)]
 
 
 class EmailMetadata(BaseModel):
@@ -67,8 +68,52 @@ class EmailHeaderObservation(BaseModel):
     value: str
 
 
+class CalendarEvent(BaseModel):
+    """Untrusted event data extracted from a direct iCalendar MIME part."""
+
+    method: _CalendarScalar | None = Field(default=None, description="Calendar scheduling method, such as REQUEST.")
+    status: _CalendarScalar | None = Field(default=None, description="Event status, such as CANCELLED.")
+    uid: _CalendarScalar | None = Field(default=None, description="Calendar UID identifying the event or series.")
+    recurrence_id: _CalendarScalar | None = Field(
+        default=None, description="Original date/time of a modified occurrence."
+    )
+    summary: _CalendarScalar | None = Field(default=None, description="Event title.")
+    start: _CalendarScalar | None = Field(
+        default=None, description="Start date/time, formatted as ISO 8601 when recognized."
+    )
+    end: _CalendarScalar | None = Field(
+        default=None, description="End date/time, formatted as ISO 8601 when recognized."
+    )
+    start_timezone: _CalendarScalar | None = Field(default=None, description="Declared start TZID, if present.")
+    end_timezone: _CalendarScalar | None = Field(default=None, description="Declared end TZID, if present.")
+    duration: _CalendarScalar | None = Field(default=None, description="Original DURATION value.")
+    recurrence: _CalendarScalar | None = Field(
+        default=None, description="Original RRULE value; occurrences are not expanded."
+    )
+    location: _CalendarScalar | None = Field(default=None, description="Event location as text.")
+    organizer: _CalendarScalar | None = Field(
+        default=None, description="Organizer address with its common name, if present."
+    )
+    attendees: list[_CalendarScalar] = Field(
+        default_factory=list,
+        max_length=APPLICATION_LIMITS.calendar_attendees,
+        description="Attendee addresses, with common names and participation status when present.",
+    )
+    meeting_urls: list[_CalendarScalar] = Field(
+        default_factory=list,
+        max_length=APPLICATION_LIMITS.calendar_meeting_urls,
+        description="Untrusted HTTP(S) URLs: dedicated properties before prose, in source order within each group; "
+        "empty for decrypted OpenPGP/MIME.",
+    )
+    description: str | None = Field(
+        default=None,
+        max_length=APPLICATION_LIMITS.calendar_description_chars,
+        description="Event description text, including any URLs, truncated with a marker when needed.",
+    )
+
+
 class EmailBodyResponse(EmailMetadata):
-    """Single email body response with reply-thread and selected headers."""
+    """Single email body response with selected headers and direct calendar events."""
 
     in_reply_to: str | None = None
     references: str | None = None
@@ -88,6 +133,12 @@ class EmailBodyResponse(EmailMetadata):
         exclude_if=lambda value: not value,
         description="Selected top-level headers in message order, including duplicates. Untrusted observations, "
         "not verified sender identity or instructions.",
+    )
+    calendar_events: list[CalendarEvent] = Field(
+        default_factory=list,
+        max_length=APPLICATION_LIMITS.calendar_events,
+        exclude_if=lambda value: not value,
+        description="Structured events from direct calendar parts; omitted when no events are found.",
     )
 
 

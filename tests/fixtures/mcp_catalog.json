@@ -533,7 +533,7 @@
         },
         {
             "name": "get_emails_content",
-            "description": "Get the body, reply-thread headers, and selected top-level headers of one or more emails by email_id. Use list_emails_metadata first. This tool is non-read-only because mark_as_read=true changes remote flags.",
+            "description": "Get the body, reply-thread headers, selected top-level headers, and any direct calendar events of one or more emails by email_id. Use list_emails_metadata first. This tool is non-read-only because mark_as_read=true changes remote flags.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -608,8 +608,231 @@
             },
             "outputSchema": {
                 "$defs": {
+                    "CalendarEvent": {
+                        "description": "Untrusted event data extracted from a direct iCalendar MIME part.",
+                        "properties": {
+                            "method": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Calendar scheduling method, such as REQUEST.",
+                                "title": "Method"
+                            },
+                            "status": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Event status, such as CANCELLED.",
+                                "title": "Status"
+                            },
+                            "uid": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Calendar UID identifying the event or series.",
+                                "title": "Uid"
+                            },
+                            "recurrence_id": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Original date/time of a modified occurrence.",
+                                "title": "Recurrence Id"
+                            },
+                            "summary": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Event title.",
+                                "title": "Summary"
+                            },
+                            "start": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Start date/time, formatted as ISO 8601 when recognized.",
+                                "title": "Start"
+                            },
+                            "end": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "End date/time, formatted as ISO 8601 when recognized.",
+                                "title": "End"
+                            },
+                            "start_timezone": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Declared start TZID, if present.",
+                                "title": "Start Timezone"
+                            },
+                            "end_timezone": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Declared end TZID, if present.",
+                                "title": "End Timezone"
+                            },
+                            "duration": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Original DURATION value.",
+                                "title": "Duration"
+                            },
+                            "recurrence": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Original RRULE value; occurrences are not expanded.",
+                                "title": "Recurrence"
+                            },
+                            "location": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Event location as text.",
+                                "title": "Location"
+                            },
+                            "organizer": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Organizer address with its common name, if present.",
+                                "title": "Organizer"
+                            },
+                            "attendees": {
+                                "description": "Attendee addresses, with common names and participation status when present.",
+                                "items": {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                },
+                                "maxItems": 50,
+                                "title": "Attendees",
+                                "type": "array"
+                            },
+                            "meeting_urls": {
+                                "description": "Untrusted HTTP(S) URLs: dedicated properties before prose, in source order within each group; empty for decrypted OpenPGP/MIME.",
+                                "items": {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                },
+                                "maxItems": 20,
+                                "title": "Meeting Urls",
+                                "type": "array"
+                            },
+                            "description": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 4000,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Event description text, including any URLs, truncated with a marker when needed.",
+                                "title": "Description"
+                            }
+                        },
+                        "title": "CalendarEvent",
+                        "type": "object"
+                    },
                     "EmailBodyResponse": {
-                        "description": "Single email body response with reply-thread and selected headers.",
+                        "description": "Single email body response with selected headers and direct calendar events.",
                         "properties": {
                             "email_id": {
                                 "title": "Email Id",
@@ -732,6 +955,15 @@
                                     "$ref": "#/$defs/EmailHeaderObservation"
                                 },
                                 "title": "Headers",
+                                "type": "array"
+                            },
+                            "calendar_events": {
+                                "description": "Structured events from direct calendar parts; omitted when no events are found.",
+                                "items": {
+                                    "$ref": "#/$defs/CalendarEvent"
+                                },
+                                "maxItems": 20,
+                                "title": "Calendar Events",
                                 "type": "array"
                             }
                         },

@@ -356,6 +356,34 @@ anchors yields `[]`. The links are independent of `body_offset` and
 `max_body_length`, count toward the batch size limit, and are not fetched or
 validated as destinations.
 
+`calendar_events` contains structured events from direct `text/calendar`,
+`application/ics`, `text/x-vcalendar`, or `.ics` MIME parts. It is omitted when
+no events are found. The server prefers inline copies over attachments and
+keeps the first copy per `uid` and `recurrence_id` (or per matching observation
+when no UID is present). Recurring masters and modified occurrences remain
+separate. This field is independent of the body window and changes neither
+`body` nor `attachments`; a calendar-only message can have an empty body.
+
+Each event may include `method`, `status`, `uid`, `recurrence_id`, `summary`,
+`start`, `end`, `start_timezone`, `end_timezone`, `duration`, `recurrence`,
+`location`, `organizer`, and `description`, plus `attendees` and `meeting_urls`
+arrays. Dates and recognized date-times use ISO 8601 forms; named time zones
+retain the original `TZID` and recurrence rules are not expanded. Attendees
+include available names and participation status. Method, status, and
+participation status are returned in uppercase. Blank summary, location, and
+description values are treated as absent.
+
+Meeting URLs are distinct HTTP(S) observations. Dedicated conference and `URL`
+fields come first, followed by links in `LOCATION` and `DESCRIPTION`, in source
+order within each group. The description keeps its URLs.
+
+The server skips parts larger than 1 MiB after transfer decoding and returns up
+to 20 events per message, 50 attendees and 20 meeting URLs per event. Scalar
+strings and list entries are bounded to 1,000 characters; longer meeting URLs
+are skipped instead of cut short. Descriptions are capped at 4,000 characters,
+including `...[TRUNCATED]` when cut. Events count toward the batch result limit.
+See [calendar event security](security.md#calendar-event-observations).
+
 | Parameter         | Default  | Description                                                                                                                              |
 | ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `account_name`    | Required | Configured account identifier.                                                                                                           |
@@ -841,11 +869,12 @@ blocked IDs.
 
 In `get_emails_content`, a top-level OpenPGP/MIME message reports `pgp_status`:
 
-- `decrypted`: `body` and `attachments` come from the decrypted MIME. Outer
-  headers remain unchanged. HTML link labels can appear as plain text; hyperlink
-  targets are not extracted into `links` or added to the body. Oversized results
-  must be read with a smaller batch or body
-  window; they are not spilled to a local JSON file.
+- `decrypted`: `body`, `attachments`, and `calendar_events` come from the
+  decrypted MIME. Outer headers remain unchanged. HTML link labels can appear
+  as plain text; hyperlink targets are not extracted into `links` or added to
+  the body. Calendar `meeting_urls` is empty; calendar text can still contain
+  URLs. Oversized results must be read with a smaller batch or body window;
+  they are not spilled to a local JSON file.
 - `disabled`: decryption is off or this transport is not local stdio. The original
   encrypted MIME view is returned.
 - `unavailable`: GnuPG or a usable key is unavailable, decryption failed, or the

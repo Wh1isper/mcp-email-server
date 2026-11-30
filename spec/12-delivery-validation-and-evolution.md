@@ -33,6 +33,15 @@ before release.
 | agent integration and safe setup handoff           | 11                     | Codex/Claude Code install fixtures, scenario, drift, and no-secret tests                                     |
 | release artifacts and container delivery           | 12                     | exact source/version, restricted image, raw stdio, multi-platform, and publication gates                     |
 
+### Calendar event read gate
+
+Verify spec 06's MIME and component boundaries, inline precedence and event
+identity, text decoding, field bounds, and ordinary spill and decrypted no-spill
+behavior. Exercise a direct invite through GreenMail stdio and include the
+additive output schema in the exact MCP catalog snapshot under spec 10. Keep the
+user-facing read contract and trust boundaries in `docs/tools.md` and
+`docs/security.md`.
+
 ### Local OpenPGP/MIME gate
 
 Verify the global default-off policy, legacy override and import, v7-to-v8 catalog

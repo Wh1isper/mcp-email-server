@@ -826,7 +826,7 @@ async def test_managed_stdio_missing_database_fails_closed_without_legacy_fallba
 
 
 @pytest.mark.asyncio
-async def test_content_headers_over_stdio_against_greenmail(tmp_path: Path) -> None:
+async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(BOB, ["INBOX"])
     message = EmailMessage()
@@ -836,8 +836,14 @@ async def test_content_headers_over_stdio_against_greenmail(tmp_path: Path) -> N
     message["From"] = ALICE[0]
     message["To"] = BOB[0]
     message["Reply-To"] = "billing@example.test"
-    message["Subject"] = "Synthetic content header test"
+    message["Subject"] = "Synthetic content header and calendar test"
     message.set_content("Synthetic body")
+    message.add_alternative(
+        "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:greenmail-test\n"
+        "SUMMARY:Synthetic meeting\nDTSTART:20261201T100000Z\n"
+        "CONFERENCE:https://example.test/join\nEND:VEVENT\nEND:VCALENDAR\n",
+        subtype="calendar",
+    )
     with _imap_session(BOB) as client:
         status, _ = client.append("INBOX", None, None, message.as_bytes(policy=policy.SMTP))
         assert status == "OK"
@@ -859,12 +865,18 @@ async def test_content_headers_over_stdio_against_greenmail(tmp_path: Path) -> N
             await session.initialize()
             query = {"account_name": "bob", "email_ids": [observed.uid]}
             default_result = await _call_tool(session, "get_emails_content", query)
-            assert default_result["emails"][0]["headers"] == [
+            [email] = default_result["emails"]
+            assert email["headers"] == [
                 {"name": "Received", "value": "by mx.example.test"},
                 {"name": "Authentication-Results", "value": "mx.example.test; dmarc=pass"},
                 {"name": "Received", "value": "by upstream.example.test"},
                 {"name": "Reply-To", "value": "billing@example.test"},
             ]
+            assert email["body"].splitlines() == ["Synthetic body"] and email["attachments"] == []
+            [event] = email["calendar_events"]
+            assert event["method"] == "REQUEST" and event["uid"] == "greenmail-test"
+            assert event["summary"] == "Synthetic meeting" and event["start"] == "2026-12-01T10:00:00Z"
+            assert event["meeting_urls"] == ["https://example.test/join"]
             custom = await _call_tool(session, "get_emails_content", {**query, "include_headers": ["subject"]})
             assert custom["emails"][0]["headers"] == [{"name": "Subject", "value": str(message["Subject"])}]
             disabled = await _call_tool(session, "get_emails_content", {**query, "include_headers": []})

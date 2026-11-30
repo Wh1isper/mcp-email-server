@@ -29,6 +29,12 @@ class ApplicationLimits:
     content_header_name_bytes: int = 128
     content_header_names: int = 32
     content_header_occurrences: int = 256
+    calendar_part_bytes: int = 1 * 1_024 * 1_024
+    calendar_events: int = 20
+    calendar_attendees: int = 50
+    calendar_meeting_urls: int = 20
+    calendar_scalar_chars: int = 1_000
+    calendar_description_chars: int = 4_000
     metadata_candidates: int = 10_000
     metadata_snapshot_rows: int = 1_000
     attachments: int = 20

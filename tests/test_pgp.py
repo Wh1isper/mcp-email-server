@@ -26,6 +26,14 @@ def _inner() -> EmailMessage:
     msg["References"] = "<private@example.test>"
     msg.set_content('<p>decrypted body <a href="https://example.test/tracker">label</a></p>', subtype="html")
     msg.add_attachment(b"private bytes", maintype="application", subtype="octet-stream", filename="encrypted.asc")
+    invite = EmailMessage(policy=policy.SMTP)
+    invite.set_content(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Private invite\n"
+        "DESCRIPTION:Join at https://example.test/private-invite\n"
+        "URL:https://example.test/hidden-target\nEND:VEVENT\nEND:VCALENDAR\n",
+        subtype="calendar",
+    )
+    msg.attach(invite)
     return msg
 
 
@@ -52,6 +60,7 @@ async def test_only_stdio_decrypts_and_attachment_namespace_is_shared(
 
     disabled = (await provider.get_content(query, account)).emails[0]
     assert disabled.pgp_status == "disabled" and disabled.body == ""
+    assert "calendar_events" not in disabled.model_dump(mode="json")
     assert (await provider.fetch_attachment(get_attachment, account)).content == b"ciphertext"
     decrypt.assert_not_awaited()
 
@@ -64,6 +73,11 @@ async def test_only_stdio_decrypts_and_attachment_namespace_is_shared(
         assert body.pgp_status == "decrypted"
         assert body.body.split() == ["decrypted", "body", "label"]
         assert body.links == []
+        [event] = body.calendar_events
+        assert event.summary == "Private invite"
+        assert event.description == "Join at https://example.test/private-invite"
+        assert event.meeting_urls == []
+        assert "https://example.test/hidden-target" not in body.model_dump_json()
         assert body.attachments == ["encrypted.asc"]
         assert body.subject == "PGP fixture" and body.sender == "bob@example.test"
         assert body.message_id == "<outer@example.test>" and body.references == "<thread@example.test>"
@@ -129,8 +143,10 @@ async def test_gpg_decrypts_real_unnamed_binary_or_armored_ciphertext(
     view = await content_view.read_content_view(parsed, enable_pgp_decryption=True)
     assert view.pgp_status == "decrypted"
     client = ClassicEmailHandler(email_settings).incoming_client
-    result = client._parse_email_data(raw, parsed=parsed, decrypted_content=view.content)
+    result = client._parse_email_data(raw, parsed=parsed, decrypted_content=view.content, include_calendar=True)
     assert result["body"].split() == ["decrypted", "body", "label"] and result["attachments"] == ["encrypted.asc"]
+    [event] = result["calendar_events"]
+    assert event.summary == "Private invite" and event.meeting_urls == []
     attachment = client._find_attachment_part(view.content, "encrypted.asc", signed_content_only=True)
     assert attachment is not None and client._attachment_content(attachment) == b"private bytes"
     assert client._find_attachment_part(view.content, "signature.asc", signed_content_only=True) is None
