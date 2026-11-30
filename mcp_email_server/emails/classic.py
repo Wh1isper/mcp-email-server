@@ -242,10 +242,7 @@ def _parse_ics_part(part) -> str:
         url = get_value("URL")
         status = get_value("STATUS").upper()
 
-        is_cancelled = (
-            calendar_method == "CANCEL"
-            or status == "CANCELLED"
-        )
+        is_cancelled = calendar_method == "CANCEL" or status == "CANCELLED"
 
         start = _parse_ics_datetime(get_value("DTSTART"), start_tz)
         end = _parse_ics_datetime(get_value("DTEND"), end_tz)
@@ -279,11 +276,7 @@ def _parse_ics_part(part) -> str:
         if location:
             lines.append(f"Location: {location}")
         if organizer:
-            display_name = (
-                f"{organizer_name} ({organizer})"
-                if organizer_name
-                else organizer
-            )
+            display_name = f"{organizer_name} ({organizer})" if organizer_name else organizer
             lines.append(f"Organizer: {display_name}")
 
         if urls:
@@ -292,9 +285,7 @@ def _parse_ics_part(part) -> str:
 
         # Include the description, but avoid duplicating long meeting URLs.
         if description:
-            description_without_urls = re.sub(
-                r"https?://[^\s<>\"']+", "", description
-            ).strip()
+            description_without_urls = re.sub(r"https?://[^\s<>\"']+", "", description).strip()
             if description_without_urls:
                 lines.append(f"Description: {description_without_urls}")
 
@@ -1910,7 +1901,7 @@ class EmailClient:
         html_body = ""  # Fallback if no text/plain
         attachments = []
         calendar_body = ""
-        
+
         content = email_message if decrypted_content is None else decrypted_content
         for part, is_attachment in self._iter_content_parts(content, signed_content_only=decrypted_content is not None):
             content_type = part.get_content_type()
