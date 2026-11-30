@@ -161,7 +161,7 @@ def _parse_ics_datetime(value: str, tzid: str = "") -> str:
 
 
 def _parse_ics_part(part) -> str:
-    """Extract meeting information from an ICS MIME part."""
+    """Extract meeting information from all VEVENT components in an ICS MIME part."""
     payload = part.get_payload(decode=True)
 
     if payload is None:
@@ -175,7 +175,8 @@ def _parse_ics_part(part) -> str:
     # RFC 5545: unfold lines that continue with a space or tab.
     content = re.sub(r"\r?\n[ \t]", "", content)
 
-    event = {}
+    events = []
+    event = None
     event_params = {}
     in_event = False
     calendar_method = ""
@@ -184,20 +185,26 @@ def _parse_ics_part(part) -> str:
         line = line.strip()
 
         if line.upper() == "BEGIN:VEVENT":
+            event = {}
+            event_params = {}
             in_event = True
             continue
 
         if line.upper() == "END:VEVENT":
-            break
+            if event:
+                events.append((event, event_params))
+            event = None
+            in_event = False
+            continue
 
         if ":" not in line:
             continue
-        
+
         # METHOD belongs to VCALENDAR, not VEVENT.
         if not in_event and line.upper().startswith("METHOD:"):
             calendar_method = line.split(":", 1)[1].strip().upper()
             continue
-        
+
         if not in_event:
             continue
 
@@ -215,74 +222,85 @@ def _parse_ics_part(part) -> str:
             event[name] = value
             event_params[name] = params
 
-    if not event:
+    if not events:
         return ""
 
-    def get_value(name):
-        return _ics_unescape(event.get(name, "")).strip()
+    event_details = []
 
-    start_tz = event_params.get("DTSTART", {}).get("TZID", "")
-    end_tz = event_params.get("DTEND", {}).get("TZID", "")
+    for event, event_params in events:
 
-    summary = get_value("SUMMARY")
-    location = get_value("LOCATION")
-    description = get_value("DESCRIPTION")
-    url = get_value("URL")
-    status = get_value("STATUS").upper()
-    
-    is_cancelled = (
-        calendar_method == "CANCEL"
-        or status == "CANCELLED"
-    )
+        def get_value(name):
+            return _ics_unescape(event.get(name, "")).strip()
 
-    start = _parse_ics_datetime(get_value("DTSTART"), start_tz)
-    end = _parse_ics_datetime(get_value("DTEND"), end_tz)
+        start_tz = event_params.get("DTSTART", {}).get("TZID", "")
+        end_tz = event_params.get("DTEND", {}).get("TZID", "")
 
-    organizer = get_value("ORGANIZER")
-    organizer_name = event_params.get("ORGANIZER", {}).get("CN", "")
+        summary = get_value("SUMMARY")
+        location = get_value("LOCATION")
+        description = get_value("DESCRIPTION")
+        url = get_value("URL")
+        status = get_value("STATUS").upper()
 
-    if organizer.lower().startswith("mailto:"):
-        organizer = organizer[7:]
+        is_cancelled = (
+            calendar_method == "CANCEL"
+            or status == "CANCELLED"
+        )
 
-    # Find Teams, Zoom, or other meeting URLs in the event fields.
-    urls = []
-    for text_value in (url, description, location):
-        found = re.findall(r"https?://[^\s<>\"']+", text_value)
-        for link in found:
-            link = link.rstrip(".,;)]}")
-            if link not in urls:
-                urls.append(link)
+        start = _parse_ics_datetime(get_value("DTSTART"), start_tz)
+        end = _parse_ics_datetime(get_value("DTEND"), end_tz)
 
-    lines = ["[Calendar Meeting Details]"]
-    if is_cancelled:
-        lines.append("Status: CANCELLED")
+        organizer = get_value("ORGANIZER")
+        organizer_name = event_params.get("ORGANIZER", {}).get("CN", "")
 
-    if summary:
-        lines.append(f"Subject: {summary}")
-    if start:
-        lines.append(f"Start: {start}")
-    if end:
-        lines.append(f"End: {end}")
-    if location:
-        lines.append(f"Location: {location}")
-    if organizer:
-        display_name = f"{organizer_name} ({organizer})" if organizer_name else organizer
-        lines.append(f"Organizer: {display_name}")
+        if organizer.lower().startswith("mailto:"):
+            organizer = organizer[7:]
 
-    if urls:
-        lines.append("Meeting Links:")
-        lines.extend(urls)
+        # Find Teams, Zoom, or other meeting URLs in the event fields.
+        urls = []
+        for text_value in (url, description, location):
+            found = re.findall(r"https?://[^\s<>\"']+", text_value)
+            for link in found:
+                link = link.rstrip(".,;)]}")
+                if link not in urls:
+                    urls.append(link)
 
-    # Include the description, but avoid duplicating long meeting URLs.
-    if description:
-        description_without_urls = re.sub(r"https?://[^\s<>\"']+", "", description).strip()
-        if description_without_urls:
-            lines.append(f"Description: {description_without_urls}")
+        lines = ["[Calendar Meeting Details]"]
 
-    return "\n".join(lines) if len(lines) > 1 else ""
+        if is_cancelled:
+            lines.append("Status: CANCELLED")
 
+        if summary:
+            lines.append(f"Subject: {summary}")
+        if start:
+            lines.append(f"Start: {start}")
+        if end:
+            lines.append(f"End: {end}")
+        if location:
+            lines.append(f"Location: {location}")
+        if organizer:
+            display_name = (
+                f"{organizer_name} ({organizer})"
+                if organizer_name
+                else organizer
+            )
+            lines.append(f"Organizer: {display_name}")
 
-# ============================================================================
+        if urls:
+            lines.append("Meeting Links:")
+            lines.extend(urls)
+
+        # Include the description, but avoid duplicating long meeting URLs.
+        if description:
+            description_without_urls = re.sub(
+                r"https?://[^\s<>\"']+", "", description
+            ).strip()
+            if description_without_urls:
+                lines.append(f"Description: {description_without_urls}")
+
+        if len(lines) > 1:
+            event_details.append("\n".join(lines))
+
+    return "\n\n".join(event_details)
 
 
 def _addresses_for_header(message: Message, field_name: str) -> list[Address]:
