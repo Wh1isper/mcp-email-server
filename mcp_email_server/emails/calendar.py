@@ -86,9 +86,13 @@ def _calendar_blocks(text: str) -> Iterator[tuple[str | None, list[list[_Content
                     method, events = None, []
                 stack.pop()
             case "METHOD" if stack == _CALENDAR_PATH:
-                method = method or line.value.strip() or None
+                method = method or _token(line.value)
             case _ if stack == _EVENT_PATH:
                 events[-1].append(line)
+
+
+def _token(value: str | None) -> str | None:
+    return (value.strip().upper() or None) if value else None
 
 
 def _scalar(value: str | None) -> str | None:
@@ -122,7 +126,7 @@ def _person(line: _ContentLine, *, participation: bool = False) -> str | None:
         return None
     name = line.params.get("CN", "").strip()
     person = f"{name} <{address}>" if name else address
-    if participation and (status := line.params.get("PARTSTAT", "").strip()):
+    if participation and (status := _token(line.params.get("PARTSTAT"))):
         person += f" ({status})"
     return _scalar(person)
 
@@ -159,11 +163,13 @@ def _http_url(value: str) -> str | None:
         return None
 
 
-def _meeting_url_values(lines: Iterable[_ContentLine]) -> Iterator[str | None]:
+def _meeting_url_values(lines: list[_ContentLine]) -> Iterator[str | None]:
+    # Prose often contains boilerplate links; reserve the first slots for explicit URLs.
     for line in lines:
         if line.name in _URL_PROPERTIES:
             yield _http_url(line.value.strip())
-        elif line.name in _TEXT_URL_PROPERTIES:
+    for line in lines:
+        if line.name in _TEXT_URL_PROPERTIES:
             text = _unescape_text(line.value)
             for match in _TEXT_URL.finditer(text):
                 delimited = (
@@ -183,7 +189,9 @@ def _build_event(
         return (line.value.strip() or None) if (line := first.get(name)) is not None else None
 
     def text(name: str) -> str | None:
-        return _unescape_text(line.value) if (line := first.get(name)) and line.value else None
+        line = first.get(name)
+        value = _unescape_text(line.value) if line is not None else ""
+        return value if value.strip() else None
 
     def timezone(name: str) -> str | None:
         return _scalar(line.params.get("TZID")) if (line := first.get(name)) else None
@@ -193,7 +201,7 @@ def _build_event(
     organizer = first.get("ORGANIZER")
     event = CalendarEvent(
         method=_scalar(method),
-        status=_scalar(value("STATUS")),
+        status=_scalar(_token(value("STATUS"))),
         uid=_scalar(uid),
         recurrence_id=_scalar(recurrence_id),
         summary=_scalar(text("SUMMARY")),
@@ -246,7 +254,7 @@ def parse_calendar_events(
     if len(data) > APPLICATION_LIMITS.calendar_part_bytes:
         return
     text = _decode(data, "utf-8" if isinstance(payload, str) else charset)
-    fallback_method = mime_method.strip() if mime_method else None
+    fallback_method = _token(mime_method)
     for method, events in _calendar_blocks(text):
         for lines in events:
             if lines:

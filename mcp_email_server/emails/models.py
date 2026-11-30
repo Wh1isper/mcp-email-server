@@ -102,7 +102,8 @@ class CalendarEvent(BaseModel):
     meeting_urls: list[_CalendarScalar] = Field(
         default_factory=list,
         max_length=APPLICATION_LIMITS.calendar_meeting_urls,
-        description="Untrusted HTTP(S) URLs in event order; empty for decrypted OpenPGP/MIME.",
+        description="Untrusted HTTP(S) URLs: dedicated properties before prose, in source order within each group; "
+        "empty for decrypted OpenPGP/MIME.",
     )
     description: str | None = Field(
         default=None,

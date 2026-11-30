@@ -369,9 +369,13 @@ Each event may include `method`, `status`, `uid`, `recurrence_id`, `summary`,
 `location`, `organizer`, and `description`, plus `attendees` and `meeting_urls`
 arrays. Dates and recognized date-times use ISO 8601 forms; named time zones
 retain the original `TZID` and recurrence rules are not expanded. Attendees
-include available names and participation status. Meeting URLs are distinct
-HTTP(S) observations, in source order, from conference fields, `URL`,
-`LOCATION`, or `DESCRIPTION`. The description keeps its URLs.
+include available names and participation status. Method, status, and
+participation status are returned in uppercase. Blank summary, location, and
+description values are treated as absent.
+
+Meeting URLs are distinct HTTP(S) observations. Dedicated conference and `URL`
+fields come first, followed by links in `LOCATION` and `DESCRIPTION`, in source
+order within each group. The description keeps its URLs.
 
 The server skips parts larger than 1 MiB after transfer decoding and returns up
 to 20 events per message, 50 attendees and 20 meeting URLs per event. Scalar

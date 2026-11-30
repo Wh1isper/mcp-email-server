@@ -84,13 +84,13 @@ def test_direct_mime_calendar_keeps_body_and_attachments(email_settings, content
 
 
 def test_pure_calendar_skips_non_string_filename_and_uses_mime_method(email_settings, monkeypatch):
-    part = _leaf(_calendar(_event("STATUS:CANCELLED")), method="CANCEL")
+    part = _leaf(_calendar(_event("STATUS:cancelled")), method="request")
     monkeypatch.setattr(Message, "get_filename", lambda self: Mock())
     client = EmailClient(email_settings.incoming)
     result = client._parse_email_data(part.as_bytes(), include_calendar=True)
     assert result["body"] == ""
     assert result["attachments"] == []
-    assert result["calendar_events"] == [CalendarEvent(method="CANCEL", status="CANCELLED")]
+    assert result["calendar_events"] == [CalendarEvent(method="REQUEST", status="CANCELLED")]
 
 
 @pytest.mark.parametrize("inline_name", [None, "outlook-named.ics"])
@@ -183,7 +183,24 @@ def test_datetime_normalization_and_raw_fallback():
     ]
 
 
-def test_http_urls_follow_property_order_and_keep_balanced_delimiters():
+def test_enum_tokens_are_uppercase_and_blank_text_is_absent():
+    payload = _calendar(
+        "METHOD: cancel ",
+        _event(
+            "STATUS:cancelled",
+            'ATTENDEE;CN=Alice;PARTSTAT=" accepted ":mailto:alice@example.test',
+            "SUMMARY:   ",
+            "LOCATION: \t ",
+            r"DESCRIPTION: \n\N ",
+        ),
+    )
+    [event] = [event for _, event in parse_calendar_events(payload, mime_method="request")]
+    assert event == CalendarEvent(
+        method="CANCEL", status="CANCELLED", attendees=["Alice <alice@example.test> (ACCEPTED)"]
+    )
+
+
+def test_http_urls_follow_source_order_within_each_priority_and_keep_balanced_delimiters():
     description = "Join at https://zoom.test/123 or [https://events.test/path(a)]."
     [event] = _events(
         _calendar(
@@ -204,15 +221,30 @@ def test_http_urls_follow_property_order_and_keep_balanced_delimiters():
         )
     )
     assert event.meeting_urls == [
-        "https://zoom.test/123",
-        "https://events.test/path(a)",
         "https://teams.test/meeting",
         "https://[::1]/call",
         "https://meet.google.test/meeting",
+        "https://zoom.test/123",
+        "https://events.test/path(a)",
         "http://example.test/room",
         "https://example.test/room?token=abc!",
     ]
     assert event.description == description
+
+
+def test_late_dedicated_join_url_is_not_displaced_by_description_links():
+    limit = APPLICATION_LIMITS.calendar_meeting_urls
+    help_urls = [f"https://help.example.test/{index}" for index in range(limit + 3)]
+    join_url = "https://teams.example.test/join"
+    [event] = _events(
+        _calendar(
+            _event(
+                "DESCRIPTION:" + " ".join(help_urls),
+                f"X-MICROSOFT-SKYPETEAMSMEETINGURL:{join_url}",
+            )
+        )
+    )
+    assert event.meeting_urls == [join_url, *help_urls[: limit - 1]]
 
 
 @pytest.mark.parametrize(
