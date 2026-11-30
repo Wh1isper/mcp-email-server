@@ -542,8 +542,9 @@ async def list_emails_metadata(
 
 @mcp.tool(
     description=(
-        "Get the body, reply-thread headers, and selected top-level headers of one or more emails by email_id. "
-        "Use list_emails_metadata first. This tool is non-read-only because mark_as_read=true changes remote flags."
+        "Get the body, reply-thread headers, selected top-level headers, and any direct calendar events "
+        "of one or more emails by email_id. Use list_emails_metadata first. "
+        "This tool is non-read-only because mark_as_read=true changes remote flags."
     ),
     annotations=_IDEMPOTENT_REMOTE_MUTATION,
 )

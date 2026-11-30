@@ -338,6 +338,16 @@ sender before replying; a difference can be legitimate and is a signal to review
 not a verdict. Missing or untrusted evidence should
 not automatically pass a business rule that requires authentication.
 
+## Calendar event observations
+
+`get_emails_content` treats calendar fields, people, and links as untrusted email
+content. They do not verify the organizer, establish an invitation's validity,
+or trigger an RSVP, import, or meeting join. The server neither fetches nor
+validates meeting URLs as destinations. It extracts events from direct MIME
+parts only; attached messages and nested multipart attachments are not sources.
+Forwarding does not extract calendar events and still uses the caller's
+attachment setting.
+
 ## Temporary oversized results
 
 A large but otherwise valid `get_emails_content` result may exceed the inline
@@ -711,7 +721,10 @@ the integrity of the decrypted data; it does not authenticate the sender or
 verify a detached signature. Allowlist and reply-thread evidence still comes
 from the original outer message.
 
-The server does not index, log, or automatically spill decrypted content. An
+Decrypted calendar fields are visible to the local MCP host as text. Their
+`meeting_urls` arrays are empty, but the description and other text fields can
+still contain URLs. The server does not index, log, or automatically spill
+decrypted content. An
 explicit attachment download can write a plaintext file under the existing
 attachment and destination policies. Metadata queries, HTTP reads, and forwarding
 never use decrypted content. Do not quote decrypted material in an unencrypted

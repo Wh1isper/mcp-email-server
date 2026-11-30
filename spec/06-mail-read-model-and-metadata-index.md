@@ -275,6 +275,35 @@ Body reads:
 
 Marking read is a separate mutation under spec 07.
 
+### Direct calendar event observations
+
+Full content reads may add structured `VEVENT` observations from direct
+`text/calendar`, `application/ics`, `text/x-vcalendar`, and leaf `.ics` MIME
+parts in the same authorized message read. Reuse the attachment-pruning MIME
+traversal: exclude encapsulated `message/*` parts and do not enter multipart
+attachments.
+Keep body selection and the attachment namespace unchanged. Do not extract
+calendar observations for metadata, indexing, attachment retrieval, or forwarding.
+
+Prefer inline events to attachment copies. Preserve source order within each
+priority and keep the first event per `(UID, RECURRENCE-ID)` when UID is present,
+or per matching normalized observation otherwise. Calendar-level `METHOD`
+takes precedence over the MIME `method` parameter. Read event properties only
+from the event itself, never from alarms or other nested components. Preserve
+TZID labels and recurrence rules without interpreting them. Only unescape
+`SUMMARY`, `LOCATION`, and `DESCRIPTION` as iCalendar text; keep description
+content intact up to its character budget. Treat DNS label encodings as
+unsupported MIME charsets and decode those parts with UTF-8 replacement.
+
+Extract distinct HTTP(S) meeting URL observations in event source order from
+conference, URL, location, and description properties without accessing those
+URLs. Calendar fields are untrusted data and do not authorize calendar actions.
+Skip parts above 1 MiB after transfer decoding; cap the output to 20 events per
+message, 50 attendees and 20 URLs per event, and 1,000 characters per scalar or
+list entry. Omit URLs above the character limit to avoid modifying destinations.
+Cap each description at 4,000 characters, including `...[TRUNCATED]` when cut.
+Include the observations in the existing serialized result budgets.
+
 ### Local OpenPGP/MIME reads
 
 Only the three focused content and attachment read tools MAY use an ephemeral
@@ -287,11 +316,14 @@ protocols retain their original behavior. GnuPG runs locally without pinentry,
 with bounded output, diagnostic bytes and time, and is killed/reaped when work
 is interrupted. Only completed integrity-protected decryptions are usable.
 
-The decrypted MIME tree supplies the body and attachment namespace only. The
+The decrypted MIME tree supplies the body, attachment namespace, and calendar
+observations. The
 outer headers remain the sole source for sender filtering, metadata, selected
 headers and threading; no detached signature is reported as verified. A signed
 container contributes only its signed subtree. Decrypted HTML contributes text
-without extracting link targets. `get_emails_content` reports `decrypted`,
+without extracting link targets. Decrypted calendar observations leave
+`meeting_urls` empty while preserving the ordinary text fields.
+`get_emails_content` reports `decrypted`,
 `disabled`, or `unavailable` as `pgp_status` for recognized PGP/MIME envelopes;
 other messages omit the field. Disabled or unavailable body reads return the
 original view and keep ordinary mark-as-read semantics. With decryption enabled,
@@ -479,3 +511,7 @@ catalog authority or secret binding state.
 13. Content header tests cover defaults, custom selection, explicit opt-out,
     case-insensitive matching, folded and repeated fields in message order,
     exclusion of attached-message headers, and bounded results.
+14. Calendar read tests cover direct MIME types, inline precedence, recurrence
+    exceptions, component and attachment isolation, character decoding and
+    unfolding, URL and field bounds, forwarding parity, and decrypted no-spill
+    behavior.

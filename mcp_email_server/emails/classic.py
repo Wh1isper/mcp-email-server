@@ -7,7 +7,7 @@ import re
 import ssl
 import time
 import unicodedata
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -77,10 +77,12 @@ from mcp_email_server.config import (
     sender_allowed,
 )
 from mcp_email_server.emails import EmailHandler, charsets
+from mcp_email_server.emails.calendar import CalendarEventKey, parse_calendar_events
 from mcp_email_server.emails.content_view import read_content_view
 from mcp_email_server.emails.headers import ContentHeaderLimitError, select_content_headers
 from mcp_email_server.emails.models import (
     AttachmentDownloadResponse,
+    CalendarEvent,
     EmailBodyResponse,
     EmailContentBatchResponse,
     EmailMetadata,
@@ -907,6 +909,63 @@ def _decoded_payload(message: Message) -> bytes | None:
     return payload if isinstance(payload, bytes) else None
 
 
+_CALENDAR_CONTENT_TYPES = frozenset({"text/calendar", "application/ics", "text/x-vcalendar"})
+
+
+def _calendar_part_priority(part: Message, is_attachment: bool) -> int | None:
+    """Return inline/attachment priority for an eligible leaf, without changing MIME classification."""
+    content_type = part.get_content_type()
+    if part.is_multipart() or content_type == "message/rfc822":
+        return None
+    filename = part.get_filename()
+    calendar_type = content_type in _CALENDAR_CONTENT_TYPES
+    if not calendar_type and not (isinstance(filename, str) and filename.lower().endswith(".ics")):
+        return None
+    disposition = part.get_content_disposition()
+    # The ordinary body/attachment view classifies any named leaf as an attachment.
+    # For calendar precedence, a named invite without attachment disposition can still be inline.
+    if not is_attachment or disposition == "inline" or (calendar_type and disposition is None):
+        return 0
+    return 1
+
+
+def _calendar_part_events(
+    part: Message, *, include_meeting_urls: bool
+) -> Iterator[tuple[CalendarEventKey, CalendarEvent]]:
+    payload = _decoded_payload(part)
+    if payload is None:
+        raw = part.get_payload()
+        if not isinstance(raw, str):
+            return
+        payload = raw
+    method = part.get_param("method")
+    yield from parse_calendar_events(
+        payload,
+        charset=part.get_content_charset("utf-8"),
+        mime_method=method if isinstance(method, str) else None,
+        include_meeting_urls=include_meeting_urls,
+    )
+
+
+def _calendar_events(parts: Iterable[tuple[Message, bool]], *, include_meeting_urls: bool) -> list[CalendarEvent]:
+    candidates = [
+        (priority, part)
+        for part, is_attachment in parts
+        if (priority := _calendar_part_priority(part, is_attachment)) is not None
+    ]
+    result: list[CalendarEvent] = []
+    seen: set[CalendarEventKey] = set()
+    for _, part in sorted(candidates, key=lambda item: item[0]):
+        for key, event in _calendar_part_events(part, include_meeting_urls=include_meeting_urls):
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(event)
+            if len(result) == APPLICATION_LIMITS.calendar_events:
+                return result
+    return result
+
+
 def _is_content_href(href: str) -> bool:
     """Whether an anchor href is a useful content link (not empty, a fragment, mailto or script)."""
     normalized_href_scheme = re.sub(r"[\x00-\x20]+", "", href).lower()
@@ -1597,9 +1656,12 @@ class EmailClient:
         *,
         related_root_only: bool = False,
         signed_content_only: bool = False,
+        exclude_encapsulated: bool = False,
         root: bool = True,
     ) -> Iterator[tuple[Message, bool]]:
         """Yield body leaves and attachment roots without entering attachments."""
+        if exclude_encapsulated and part.get_content_maintype() == "message":
+            return
         signed_container = signed_content_only and part.get_content_type() == "multipart/signed" and part.is_multipart()
         # The decrypted signed root is a content wrapper, even if it has a MIME name.
         if not (root and signed_container) and self._is_attachment_part(part):
@@ -1628,6 +1690,7 @@ class EmailClient:
                             child,
                             related_root_only=related_root_only,
                             signed_content_only=signed_content_only,
+                            exclude_encapsulated=exclude_encapsulated,
                             root=False,
                         )
             return
@@ -1687,12 +1750,13 @@ class EmailClient:
         include_headers: tuple[str, ...] = (),
         *,
         decrypted_content: Message | None = None,
+        include_calendar: bool = False,
     ) -> dict[str, Any]:
         """Parse raw email data into a structured dictionary.
 
         ``parsed`` lets a caller that already holds the ``policy=default`` parse of
         ``raw_email`` share it instead of paying a second full parse. The read
-        path can supply a different root solely for body and attachment data.
+        path can supply a different root for body, attachment, and calendar data.
         """
         email_message = parsed if parsed is not None else BytesParser(policy=default).parsebytes(raw_email)
         headers = select_content_headers(email_message, include_headers)
@@ -1720,8 +1784,9 @@ class EmailClient:
         html_body = ""  # Fallback if no text/plain
         attachments = []
 
+        decrypted = decrypted_content is not None
         content = email_message if decrypted_content is None else decrypted_content
-        for part, is_attachment in self._iter_content_parts(content, signed_content_only=decrypted_content is not None):
+        for part, is_attachment in self._iter_content_parts(content, signed_content_only=decrypted):
             content_type = part.get_content_type()
             if is_attachment:
                 filename = part.get_filename()
@@ -1773,6 +1838,14 @@ class EmailClient:
             "date": date,
             "attachments": attachments,
             "links": links,
+            "calendar_events": (
+                _calendar_events(
+                    self._iter_content_parts(content, signed_content_only=decrypted, exclude_encapsulated=True),
+                    include_meeting_urls=not decrypted,
+                )
+                if include_calendar
+                else []
+            ),
         }
 
     @staticmethod
@@ -2915,6 +2988,7 @@ class EmailClient:
                     include_headers=include_headers,
                     parsed=outer,
                     decrypted_content=view.content if view.pgp_status == "decrypted" else None,
+                    include_calendar=True,
                 )
                 if view.pgp_status is not None:
                     email_data["pgp_status"] = view.pgp_status
@@ -4673,6 +4747,7 @@ class ClassicEmailHandler(EmailHandler):
                         body=email_data["body"],
                         attachments=email_data["attachments"],
                         links=email_data.get("links", []),
+                        calendar_events=email_data.get("calendar_events", []),
                     )
                 )
             except Exception as e:
