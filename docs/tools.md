@@ -340,7 +340,23 @@ unbounded projection.
 
 ### `get_emails_content`
 
-Fetches the body of one or more messages by `email_id`.
+Fetches the plain-text `body` of one or more messages by `email_id`. Pass
+`include_html=true` to also receive `html_body`: the complete decoded markup
+from the first eligible, nonblank `text/html` MIME part. Attachment subtrees,
+encapsulated messages, and non-root parts of `multipart/related` are excluded.
+`body_offset` and `max_body_length` only affect the plain-text `body`.
+
+If HTML is absent, the selected part cannot be represented within 1 MiB of
+UTF-8, or an OpenPGP/MIME status is reported, `html_body` is omitted. The
+message is still returned with its usual `body`; use that for a plain-text
+reply. Returned HTML counts alongside plain text toward the 50 MiB batch body
+budget and the serialized response limit.
+
+For a formatted reply draft in Thunderbird, compose the reply and its quoted
+content from `html_body`, then call `save_to_mailbox(html=true)` with the reply
+threading headers. This does not require `email_command`. The markup is
+untrusted and is returned without sanitization. Embedded MIME images referenced
+by `cid:` are not copied into the draft.
 
 Each returned message includes the same `provider_keywords` and `semantic_tags`
 fields as `list_emails_metadata`.
@@ -390,9 +406,10 @@ See [calendar event security](security.md#calendar-event-observations).
 | `email_ids`       | Required | IDs returned by `list_emails_metadata`.                                                                                                  |
 | `mailbox`         | `INBOX`  | Mailbox containing the messages.                                                                                                         |
 | `mark_as_read`    | `false`  | Mark successfully retrieved messages as read.                                                                                            |
-| `body_offset`     | `0`      | Character offset at which body output starts.                                                                                            |
-| `max_body_length` | `20000`  | Maximum body characters returned per message, from 1 to 100000.                                                                          |
+| `body_offset`     | `0`      | Character offset at which plain-text body output starts.                                                                                 |
+| `max_body_length` | `20000`  | Maximum plain-text body characters returned per message, from 1 to 100000.                                                               |
 | `include_headers` | `null`   | Select top-level header names; `null` or omission selects `Authentication-Results`, `Received`, and `Reply-To`, while `[]` selects none. |
+| `include_html`    | `false`  | Include the complete decoded HTML body when available.                                                                                   |
 
 If a body extends beyond the requested window, the returned body ends with
 `...[TRUNCATED]`. Fetch the next chunk by increasing `body_offset` by

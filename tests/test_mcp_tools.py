@@ -1528,3 +1528,13 @@ async def test_attachment_blob_survives_fastmcp_tool_adapter_without_structured_
     assert isinstance(embedded.resource, BlobResourceContents)
     assert embedded.resource.blob == "cG5n"
     assert embedded.meta == {"filename": "photo.png", "size": 3}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("options", [{}, {"include_html": True}])
+async def test_get_emails_content_maps_optional_html_flag_to_query(options):
+    query_handler = AsyncMock()
+    with patch("mcp_email_server.app.get_email_content_query", query_handler):
+        await get_emails_content("test", ["123"], **options)
+
+    assert query_handler.await_args.args[0].include_html is options.get("include_html", False)

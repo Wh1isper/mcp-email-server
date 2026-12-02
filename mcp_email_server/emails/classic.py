@@ -1751,6 +1751,7 @@ class EmailClient:
         *,
         decrypted_content: Message | None = None,
         include_calendar: bool = False,
+        include_html: bool = False,
     ) -> dict[str, Any]:
         """Parse raw email data into a structured dictionary.
 
@@ -1824,7 +1825,7 @@ class EmailClient:
             if body_offset + max_body_length < len(body):
                 window += "...[TRUNCATED]"
             body = window
-        return {
+        email_data = {
             "email_id": email_id or "",
             "message_id": message_id,
             "in_reply_to": in_reply_to,
@@ -1847,6 +1848,24 @@ class EmailClient:
                 else []
             ),
         }
+        if include_html and not decrypted:
+            for part, is_attachment in self._iter_content_parts(
+                content, related_root_only=True, exclude_encapsulated=True
+            ):
+                if is_attachment or part.get_content_type() != "text/html":
+                    continue
+                decoded = self._decode_text_part(part)
+                if not decoded.strip():
+                    continue
+                try:
+                    html_bytes = len(decoded.encode("utf-8"))
+                except UnicodeEncodeError:
+                    # Invalid Unicode in an optional field must not drop the message.
+                    break
+                if html_bytes <= APPLICATION_LIMITS.body_bytes:
+                    email_data["html_body"] = decoded
+                break
+        return email_data
 
     @staticmethod
     def _sanitize_imap_value(
@@ -2942,6 +2961,7 @@ class EmailClient:
         include_headers: tuple[str, ...] = (),
         *,
         enable_pgp_decryption: bool = False,
+        include_html: bool = False,
     ) -> dict[str, Any] | None:
         del mark_as_read  # Compatibility argument; the application owns the mutation.
         validate_imap_uid(email_id)
@@ -2989,6 +3009,7 @@ class EmailClient:
                     parsed=outer,
                     decrypted_content=view.content if view.pgp_status == "decrypted" else None,
                     include_calendar=True,
+                    include_html=include_html and view.pgp_status is None,
                 )
                 if view.pgp_status is not None:
                     email_data["pgp_status"] = view.pgp_status

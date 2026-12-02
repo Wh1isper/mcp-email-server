@@ -108,6 +108,7 @@ class GetEmailContentQuery:
     body_offset: int = 0
     max_body_length: int = 20_000
     include_headers: tuple[str, ...] = DEFAULT_CONTENT_HEADERS
+    include_html: bool = False
 
     def validate(self) -> None:
         _validate_account_name(self.account_name)
@@ -251,9 +252,12 @@ def _validate_content_result(response: EmailContentBatchResponse) -> bytes:
     if len(response.failed_ids) > APPLICATION_LIMITS.warning_items:
         raise ReadProviderError(f"limit_exceeded: failed ID count exceeds {APPLICATION_LIMITS.warning_items}")
     body_sizes = [len(email.body.encode("utf-8")) for email in response.emails]
+    html_sizes = [len(email.html_body.encode("utf-8")) for email in response.emails if email.html_body is not None]
     if any(size > APPLICATION_LIMITS.body_bytes for size in body_sizes):
         raise ReadProviderError(f"limit_exceeded: an email body exceeds {APPLICATION_LIMITS.body_bytes} bytes")
-    if sum(body_sizes) > APPLICATION_LIMITS.aggregate_body_bytes:
+    if any(size > APPLICATION_LIMITS.body_bytes for size in html_sizes):
+        raise ReadProviderError(f"limit_exceeded: an email HTML body exceeds {APPLICATION_LIMITS.body_bytes} bytes")
+    if sum(body_sizes) + sum(html_sizes) > APPLICATION_LIMITS.aggregate_body_bytes:
         raise ReadProviderError(
             f"limit_exceeded: email bodies exceed {APPLICATION_LIMITS.aggregate_body_bytes} bytes in total"
         )
