@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -212,6 +213,133 @@ def test_windows_managed_bootstrap_catalog_and_private_sqlite_secret_round_trip(
     assert catalog.secret_store.delete(locator)
 
 
+def test_windows_wal_sidecar_with_everyone_read_access_is_not_repaired(tmp_path: Path) -> None:
+    catalog = ManagedCatalog.initialize(_private_root(tmp_path) / "catalog.sqlite3")
+    wal = Path(f"{catalog.path}-wal")
+    atomic_write_private(wal, b"")
+    descriptor = win32security.GetNamedSecurityInfo(
+        os.fspath(wal), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
+    )
+    dacl = descriptor.GetSecurityDescriptorDacl()
+    everyone = win32security.CreateWellKnownSid(win32security.WinWorldSid, None)
+    dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION, 0, ntsecuritycon.FILE_GENERIC_READ, everyone)
+    win32security.SetNamedSecurityInfo(
+        os.fspath(wal),
+        win32security.SE_FILE_OBJECT,
+        win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        dacl,
+        None,
+    )
+
+    with pytest.raises(WindowsSecurityError, match="another principal"):
+        windows_security_module.harden_private_file(wal)
+    with pytest.raises(ManagedCatalogSecurityError, match="sidecar") as caught:
+        catalog.catalog_revision()
+    assert isinstance(caught.value.__cause__, WindowsSecurityError)
+    assert "another principal" in str(caught.value.__cause__)
+    with pytest.raises(WindowsSecurityError, match="another principal"):
+        validate_private_file(wal)
+
+
+@pytest.mark.parametrize(
+    ("before_links", "after_links", "acl_error", "unlinked"),
+    [
+        pytest.param(0, 0, False, True, id="before-hardening"),
+        pytest.param(1, 0, False, True, id="after-hardening"),
+        pytest.param(1, 0, True, True, id="access-denied-after-unlink"),
+        pytest.param(1, 1, True, False, id="access-denied-while-linked"),
+        pytest.param(2, 2, False, False, id="extra-hard-link-before-hardening"),
+        pytest.param(1, 2, False, False, id="extra-hard-link-after-hardening"),
+    ],
+)
+def test_windows_sidecar_hardening_only_ignores_confirmed_unlinks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    before_links: int,
+    after_links: int,
+    acl_error: bool,
+    unlinked: bool,
+) -> None:
+    database = _private_root(tmp_path) / "catalog.sqlite3"
+    wal = Path(f"{database}-wal")
+    atomic_write_private(wal, b"")
+    wal_key = validate_private_file(wal).key
+    original_information = windows_security_module._information
+    original_apply = windows_security_module._apply_private_security
+    applying = False
+
+    def information(handle: Any) -> windows_security_module.WindowsFileIdentity:
+        identity = original_information(handle)
+        # Inject the NTFS handle state at a deterministic point in the open.
+        if identity.key == wal_key:
+            return replace(identity, links=after_links if applying else before_links)
+        return identity
+
+    def apply(handle: Any) -> None:
+        nonlocal applying
+        applying = True
+        if acl_error:
+            raise OSError(5, "Access denied")
+        original_apply(handle)
+
+    monkeypatch.setattr(windows_security_module, "_information", information)
+    monkeypatch.setattr(windows_security_module, "_apply_private_security", apply)
+    error = FileNotFoundError if unlinked else WindowsSecurityError
+    with pytest.raises(error):
+        windows_security_module.harden_private_file(wal)
+
+    applying = False
+    with managed_module._application_path_lock(database):
+        if unlinked:
+            assert managed_module._harden_windows_sidecars(database) == {}
+        else:
+            with pytest.raises(ManagedCatalogSecurityError, match="sidecar"):
+                managed_module._harden_windows_sidecars(database)
+
+
+def test_windows_schema_preflight_hardens_active_writer_sidecar_before_sqlite_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    catalog = ManagedCatalog.initialize(_private_root(tmp_path) / "catalog.sqlite3")
+    wal = Path(f"{catalog.path}-wal")
+    original_lock = managed_module._application_path_lock
+    original_connect = sqlite3.connect
+    lock_depth = 0
+    opens = 0
+
+    @contextlib.contextmanager
+    def tracked_lock(path: Path):
+        nonlocal lock_depth
+        with original_lock(path):
+            lock_depth += 1
+            try:
+                yield
+            finally:
+                lock_depth -= 1
+
+    def checked_connect(path: Path, *, timeout: float) -> sqlite3.Connection:
+        nonlocal opens
+        assert lock_depth == 1
+        validate_private_file(wal)
+        opens += 1
+        return original_connect(path, timeout=timeout)
+
+    with contextlib.closing(original_connect(catalog.path)) as writer, monkeypatch.context() as patch:
+        # The catalog is already in WAL mode; keep its SQLite-created sidecars unhardened.
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute("UPDATE catalog SET revision = 2 WHERE id = 'local'")
+        with pytest.raises(WindowsSecurityError, match="DACL must be protected"):
+            validate_private_file(wal)
+
+        patch.setattr(managed_module, "_application_path_lock", tracked_lock)
+        patch.setattr(sqlite3, "connect", checked_connect)
+        assert catalog.catalog_revision() == 1  # The writer has not committed.
+        assert opens == 2  # Schema preflight and the WAL-enabled open.
+
+
 def test_windows_wal_sidecars_are_rehardened_after_last_connection_recreates_them(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -271,11 +399,11 @@ def test_windows_post_close_sidecar_hardening_remains_under_application_lock(
             finally:
                 lock_depth -= 1
 
-    def checked_harden(path: Path) -> None:
+    def checked_harden(path: Path) -> dict[str, tuple[int, int]]:
         nonlocal harden_calls
         assert lock_depth > 0
         harden_calls += 1
-        original_harden(path)
+        return original_harden(path)
 
     monkeypatch.setattr(managed_module, "_application_path_lock", tracked_lock)
     monkeypatch.setattr(managed_module, "_harden_windows_sidecars", checked_harden)

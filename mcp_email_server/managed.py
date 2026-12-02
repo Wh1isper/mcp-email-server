@@ -386,6 +386,8 @@ def _prepare_new_file(path: Path) -> None:
 
 
 def _validate_sidecars(path: Path) -> dict[str, tuple[int, int]]:
+    if os.name == "nt":  # pragma: no cover - native Windows CI
+        return _harden_windows_sidecars(path)
     identities: dict[str, tuple[int, int]] = {}
     for suffix in ("-wal", "-shm"):
         sidecar = Path(f"{path}{suffix}")
@@ -410,18 +412,21 @@ def _prevalidate_sidecars_before_lock(path: Path) -> None:
         _validate_sidecars(path)
 
 
-def _harden_windows_sidecars(path: Path) -> None:
-    if os.name == "nt":  # pragma: no cover - native Windows CI
-        for suffix in ("-wal", "-shm"):
-            sidecar = Path(f"{path}{suffix}")
-            try:
-                harden_private_file(sidecar)
-            except FileNotFoundError:
-                continue
-            except WindowsSecurityError as exc:
-                raise ManagedCatalogSecurityError(
-                    "New managed catalog sidecar could not be secured on Windows"
-                ) from exc
+def _harden_windows_sidecars(path: Path) -> dict[str, tuple[int, int]]:  # pragma: no cover - native Windows CI
+    # Harden and validate from one handle: another SQLite connection can create
+    # or delete a sidecar between separate pathname checks, even under our lock.
+    identities: dict[str, tuple[int, int]] = {}
+    for suffix in ("-wal", "-shm"):
+        sidecar = Path(f"{path}{suffix}")
+        try:
+            identities[suffix] = harden_private_file(sidecar).key
+        except FileNotFoundError:
+            continue
+        except WindowsSecurityError as exc:
+            raise ManagedCatalogSecurityError(
+                "Managed catalog sidecar does not satisfy the Windows private-file policy"
+            ) from exc
+    return identities
 
 
 def _reconcile_windows_sidecars(path: Path) -> None:
@@ -429,7 +434,6 @@ def _reconcile_windows_sidecars(path: Path) -> None:
     if os.name == "nt":  # pragma: no cover - native Windows CI
         try:
             with _application_path_lock(path):
-                _harden_windows_sidecars(path)
                 _validate_sidecars(path)
         except ManagedCatalogError:
             # The transaction may already be committed. Do not invite an unsafe
@@ -536,6 +540,7 @@ def _connect(
         _prevalidate_sidecars_before_lock(path)
         with _application_path_lock(path):
             before = _validate_existing_path(path)
+            # Schema preflight may open an already WAL-mode database too.
             _validate_sidecars(path)
             sidecar_setup_started = True
             try:
@@ -550,7 +555,6 @@ def _connect(
             connection.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
             if enable_wal:
                 _enable_wal(connection)
-                _harden_windows_sidecars(path)
                 _validate_sidecars(path)
             final = _assert_private_file(path)
             if _identity_key(before) != _identity_key(final):

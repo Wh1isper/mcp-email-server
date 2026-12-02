@@ -231,11 +231,11 @@ Windows cross-process locks use the maintained `filelock` `NtCreateFile` and
 reparse points, deny delete sharing, use a fixed byte range, time out in a bounded
 period, and are released by process termination. SQLite DB/WAL/SHM/lock objects
 are validated before open and again after WAL setup. On Windows, sidecar
-validation runs under the setup lock because SQLite creates an inherited-DACL
-sidecar before the adapter can harden it; concurrent local opens wait rather than
-rejecting that bounded intermediate state. Every current SQLite sidecar is
-rehardened and revalidated because another connection's final close
-may delete and recreate WAL/SHM under a new identity. Post-commit reconciliation
+validation runs under the setup lock even for schema preflight. SQLite can
+create WAL/SHM with inherited ACLs during a transaction, and may delete or
+recreate them at close. The adapter verifies private access before protecting
+the DACL and revalidates the same handle. It rejects unsafe sidecars without
+repairing their permissions. Post-commit reconciliation
 contention is logged and deferred rather than misreporting a committed mutation
 as failed; the next open still performs strict prevalidation before SQLite.
 These NTFS identity and DACL controls protect both catalog state and the
