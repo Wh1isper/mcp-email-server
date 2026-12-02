@@ -412,7 +412,7 @@ def _prevalidate_sidecars_before_lock(path: Path) -> None:
         _validate_sidecars(path)
 
 
-def _harden_windows_sidecars(path: Path) -> dict[str, tuple[int, int]]:
+def _harden_windows_sidecars(path: Path) -> dict[str, tuple[int, int]]:  # pragma: no cover - native Windows CI
     # Harden and validate from one handle: another SQLite connection can create
     # or delete a sidecar between separate pathname checks, even under our lock.
     identities: dict[str, tuple[int, int]] = {}
