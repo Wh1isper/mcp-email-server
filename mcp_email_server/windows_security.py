@@ -542,10 +542,11 @@ def _validate_hardenable_sidecar(handle: Any) -> None:
         raise WindowsSecurityError("Windows sidecar type is unsafe")
     if before.links != 1:
         raise WindowsSecurityError("Windows sidecar has an unsafe hard-link count")
+    _validate_acl(handle, private=True, directory=False, require_protected=False)
 
 
 def harden_private_file(path: Path) -> WindowsFileIdentity:
-    """Apply the private protected DACL to a newly SQLite-created sidecar."""
+    """Protect and revalidate a sidecar that already has private access."""
     with pinned_parent(path, create=False, private=True) as normalized:
         deadline = time.monotonic() + _OPEN_RETRY_SECONDS
         while True:

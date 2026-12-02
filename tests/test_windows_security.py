@@ -212,6 +212,77 @@ def test_windows_managed_bootstrap_catalog_and_private_sqlite_secret_round_trip(
     assert catalog.secret_store.delete(locator)
 
 
+def test_windows_wal_sidecar_with_everyone_read_access_is_not_repaired(tmp_path: Path) -> None:
+    catalog = ManagedCatalog.initialize(_private_root(tmp_path) / "catalog.sqlite3")
+    wal = Path(f"{catalog.path}-wal")
+    atomic_write_private(wal, b"")
+    descriptor = win32security.GetNamedSecurityInfo(
+        os.fspath(wal), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
+    )
+    dacl = descriptor.GetSecurityDescriptorDacl()
+    everyone = win32security.CreateWellKnownSid(win32security.WinWorldSid, None)
+    dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION, 0, ntsecuritycon.FILE_GENERIC_READ, everyone)
+    win32security.SetNamedSecurityInfo(
+        os.fspath(wal),
+        win32security.SE_FILE_OBJECT,
+        win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        dacl,
+        None,
+    )
+
+    with pytest.raises(WindowsSecurityError, match="another principal"):
+        windows_security_module.harden_private_file(wal)
+    with pytest.raises(ManagedCatalogSecurityError, match="sidecar") as caught:
+        catalog.catalog_revision()
+    assert isinstance(caught.value.__cause__, WindowsSecurityError)
+    assert "another principal" in str(caught.value.__cause__)
+    with pytest.raises(WindowsSecurityError, match="another principal"):
+        validate_private_file(wal)
+
+
+def test_windows_schema_preflight_hardens_active_writer_sidecar_before_sqlite_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    catalog = ManagedCatalog.initialize(_private_root(tmp_path) / "catalog.sqlite3")
+    wal = Path(f"{catalog.path}-wal")
+    original_lock = managed_module._application_path_lock
+    original_connect = sqlite3.connect
+    lock_depth = 0
+    opens = 0
+
+    @contextlib.contextmanager
+    def tracked_lock(path: Path):
+        nonlocal lock_depth
+        with original_lock(path):
+            lock_depth += 1
+            try:
+                yield
+            finally:
+                lock_depth -= 1
+
+    def checked_connect(path: Path, *, timeout: float) -> sqlite3.Connection:
+        nonlocal opens
+        assert lock_depth == 1
+        validate_private_file(wal)
+        opens += 1
+        return original_connect(path, timeout=timeout)
+
+    with contextlib.closing(original_connect(catalog.path)) as writer, monkeypatch.context() as patch:
+        # The catalog is already in WAL mode; keep its SQLite-created sidecars unhardened.
+        writer.execute("BEGIN IMMEDIATE")
+        writer.execute("UPDATE catalog SET revision = 2 WHERE id = 'local'")
+        with pytest.raises(WindowsSecurityError, match="DACL must be protected"):
+            validate_private_file(wal)
+
+        patch.setattr(managed_module, "_application_path_lock", tracked_lock)
+        patch.setattr(sqlite3, "connect", checked_connect)
+        assert catalog.catalog_revision() == 1  # The writer has not committed.
+        assert opens == 2  # Schema preflight and the WAL-enabled open.
+
+
 def test_windows_wal_sidecars_are_rehardened_after_last_connection_recreates_them(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -271,11 +342,11 @@ def test_windows_post_close_sidecar_hardening_remains_under_application_lock(
             finally:
                 lock_depth -= 1
 
-    def checked_harden(path: Path) -> None:
+    def checked_harden(path: Path) -> dict[str, tuple[int, int]]:
         nonlocal harden_calls
         assert lock_depth > 0
         harden_calls += 1
-        original_harden(path)
+        return original_harden(path)
 
     monkeypatch.setattr(managed_module, "_application_path_lock", tracked_lock)
     monkeypatch.setattr(managed_module, "_harden_windows_sidecars", checked_harden)
