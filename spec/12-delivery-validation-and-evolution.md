@@ -33,6 +33,14 @@ before release.
 | agent integration and safe setup handoff           | 11                     | Codex/Claude Code install fixtures, scenario, drift, and no-secret tests                                     |
 | release artifacts and container delivery           | 12                     | exact source/version, restricted image, raw stdio, multi-platform, and publication gates                     |
 
+### Optional HTML body read gate
+
+Verify spec 06's MIME selection, omission, UTF-8 body budgets, and OpenPGP/MIME
+isolation. Snapshot the additive input and output schemas and exercise an opt-in
+HTML read and formatted reply draft through GreenMail stdio without
+`email_command`. Document the option and untrusted-markup boundary in
+`docs/tools.md` and `docs/security.md`.
+
 ### Calendar event read gate
 
 Verify spec 06's MIME and component boundaries, inline precedence and event

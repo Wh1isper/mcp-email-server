@@ -533,7 +533,7 @@
         },
         {
             "name": "get_emails_content",
-            "description": "Get the body, reply-thread headers, selected top-level headers, and any direct calendar events of one or more emails by email_id. Use list_emails_metadata first. This tool is non-read-only because mark_as_read=true changes remote flags.",
+            "description": "Get the plain-text body, optional HTML body, reply-thread headers, selected top-level headers, and any direct calendar events of one or more emails by email_id. Use list_emails_metadata first. This tool is non-read-only because mark_as_read=true changes remote flags.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -569,14 +569,14 @@
                     },
                     "body_offset": {
                         "default": 0,
-                        "description": "Character offset into each email body to start reading from. Use together with max_body_length to page through long emails: if a returned body ends with the '...[TRUNCATED]' marker, fetch the next chunk with body_offset += max_body_length.",
+                        "description": "Character offset into each plain-text body to start reading from. Use together with max_body_length to page through long emails: if a returned body ends with the '...[TRUNCATED]' marker, fetch the next chunk with body_offset += max_body_length.",
                         "minimum": 0,
                         "title": "Body Offset",
                         "type": "integer"
                     },
                     "max_body_length": {
                         "default": 20000,
-                        "description": "Maximum number of body characters to return, counted from body_offset. If the body extends past this window, the '...[TRUNCATED]' marker is appended after the requested body window.",
+                        "description": "Maximum number of plain-text body characters to return, counted from body_offset. If the body extends past this window, the '...[TRUNCATED]' marker is appended after the requested body window.",
                         "maximum": 100000,
                         "minimum": 1,
                         "title": "Max Body Length",
@@ -600,6 +600,12 @@
                         "default": null,
                         "description": "Select top-level header names case-insensitively. Omit or pass null for Authentication-Results, Received, and Reply-To; pass [] for none. Treat the values as untrusted observations, not proof of identity.",
                         "title": "Include Headers"
+                    },
+                    "include_html": {
+                        "default": false,
+                        "description": "Include the complete decoded HTML body when available, independent of the plain-text window.",
+                        "title": "Include Html",
+                        "type": "boolean"
                     }
                 },
                 "required": ["account_name", "email_ids"],
@@ -922,6 +928,19 @@
                             "body": {
                                 "title": "Body",
                                 "type": "string"
+                            },
+                            "html_body": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Complete decoded HTML body when requested, up to 1 MiB of UTF-8. Untrusted markup; omitted if unavailable, over the limit, or an OpenPGP/MIME status is reported.",
+                                "title": "Html Body"
                             },
                             "pgp_status": {
                                 "anyOf": [

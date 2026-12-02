@@ -11,6 +11,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 import pytest
 from aiosmtplib.email import flatten_message
 
+from mcp_email_server.application.limits import APPLICATION_LIMITS
 from mcp_email_server.config import EmailServer
 from mcp_email_server.emails.classic import (
     EmailClient,
@@ -41,8 +42,10 @@ def test_body_links_only_use_related_root(email_client, root_position, plain_alt
         message.attach(related)
 
     result = email_client._parse_email_data(message.as_bytes())
-    window = email_client._parse_email_data(message.as_bytes(), max_body_length=1)
+    window = email_client._parse_email_data(message.as_bytes(), max_body_length=1, include_html=True)
 
+    assert "html_body" not in result
+    assert window["html_body"] == '<a href="./report">Report</a>'
     assert result["links"] == window["links"] == [{"text": "Report", "url": "./report"}]
     if plain_alternative:
         assert result["body"] == "Plain body"
@@ -50,6 +53,104 @@ def test_body_links_only_use_related_root(email_client, root_position, plain_alt
         # Link selection must not change the historical HTML-to-text fallback.
         assert "Help (https://example.test/help)" in result["body"]
         assert "Report (./report)" in result["body"]
+
+
+@pytest.mark.parametrize("plain_alternative", [False, True])
+def test_html_body_preserves_decoded_markup_independently_of_plain_text_window(email_client, plain_alternative):
+    html = "  <style>p {color: red}</style><p>café &amp; tea</p>  "
+    html_part = MIMEText(html, "html", "iso-8859-1")
+    message = html_part
+    if plain_alternative:
+        message = EmailMessage()
+        message.set_content("Plain alternative")
+        message.make_alternative()
+        message.attach(html_part)
+    message["Date"] = "Thu, 01 Jan 2026 00:00:00 +0000"
+    raw = message.as_bytes()
+    baseline = email_client._parse_email_data(raw, body_offset=2, max_body_length=3)
+    assert baseline["body"] == ("ain" if plain_alternative else "fé ") + "...[TRUNCATED]"
+    assert email_client._parse_email_data(raw, body_offset=2, max_body_length=3, include_html=True) == {
+        **baseline,
+        "html_body": html,
+    }
+
+
+@pytest.mark.parametrize("part", [MIMEText("Plain", "plain"), MIMEText("", "html"), MIMEText("  \t", "html")])
+def test_html_body_omitted_without_nonblank_html(email_client, part):
+    assert "html_body" not in email_client._parse_email_data(part.as_bytes(), include_html=True)
+
+
+def test_html_body_does_not_fall_back_to_auxiliary_related_parts(email_client):
+    related = EmailMessage()
+    related.make_related()
+    related.set_param("start", "<missing@example.test>")
+    html_part = MIMEText("<p>Not the root</p>", "html")
+    html_part["Content-ID"] = "<aux@example.test>"
+    related.attach(html_part)
+
+    result = email_client._parse_email_data(related.as_bytes(), include_html=True)
+    assert "html_body" not in result
+    assert result["body"] == "Not the root"
+
+
+def test_html_body_uses_first_nonblank_unattached_leaf_and_prunes_encapsulated_messages(email_client):
+    raw = (
+        b"Date: Thu, 01 Jan 2026 00:00:00 +0000\r\n"
+        b'Content-Type: multipart/mixed; boundary="mixed"\r\n\r\n'
+        b'--mixed\r\nContent-Type: text/html; name="note.html"\r\n\r\n<p>Attached</p>\r\n'
+        b"--mixed\r\nContent-Type: message/rfc822\r\n\r\nContent-Type: text/html\r\n\r\n<p>Forwarded</p>\r\n"
+        b"--mixed\r\nContent-Type: message/global\r\n\r\nContent-Type: text/html\r\n\r\n<p>Encapsulated</p>\r\n"
+        b"--mixed\r\nContent-Type: text/html\r\n\r\n  \t\r\n"
+        b"--mixed\r\nContent-Type: text/html\r\n\r\n<p>First</p>\r\n"
+        b"--mixed\r\nContent-Type: text/html\r\n\r\n<p>Second</p>\r\n--mixed--\r\n"
+    )
+    baseline = email_client._parse_email_data(raw)
+    assert email_client._parse_email_data(raw, include_html=True) == {**baseline, "html_body": "<p>First</p>"}
+
+
+@pytest.mark.parametrize("extra_bytes", [0, 2])
+def test_html_body_uses_utf8_byte_ceiling_without_falling_back_to_another_part(email_client, extra_bytes):
+    html = "é" * ((APPLICATION_LIMITS.body_bytes + extra_bytes) // 2)
+    message = EmailMessage()
+    message.set_content("Plain body")
+    message.make_mixed()
+    message.attach(MIMEText(html, "html", "iso-8859-1"))
+    message.attach(MIMEText("<p>Smaller HTML</p>", "html"))
+    result = email_client._parse_email_data(message.as_bytes(), include_html=True)
+    assert result["body"].splitlines() == ["Plain body"]
+    if extra_bytes:
+        assert "html_body" not in result
+    else:
+        assert result["html_body"] == html
+
+
+def test_html_body_with_invalid_unicode_does_not_hide_plain_text(email_client):
+    message = EmailMessage()
+    message.set_content("Plain body")
+    message.make_mixed()
+    invalid = MIMEText(r"<p>\ud800</p>", "html")
+    invalid.set_param("charset", "unicode_escape")
+    message.attach(invalid)
+    message.attach(MIMEText("<p>Secondary HTML</p>", "html"))
+
+    result = email_client._parse_email_data(message.as_bytes(), include_html=True)
+
+    assert result["body"].splitlines() == ["Plain body"]
+    assert "html_body" not in result
+
+
+@pytest.mark.asyncio
+async def test_forward_source_still_uses_plain_text_fallback(email_client, mock_imap, monkeypatch):
+    raw = MIMEText('<p>Read <a href="https://example.test/report">the report</a></p>', "html").as_bytes()
+    fetch = AsyncMock(return_value=[f"1 FETCH (BODY[] {{{len(raw)}}}".encode(), raw, b")"])
+    monkeypatch.setattr(email_client, "_connect_imap", AsyncMock(return_value=mock_imap))
+    monkeypatch.setattr(email_client, "_fetch_email_with_formats", fetch)
+
+    source = await email_client.fetch_forward_source("1")
+
+    assert source["body"].endswith("Read the report (https://example.test/report)")
+    assert "html_body" not in source
+    assert source["parts"] == []
 
 
 @pytest.fixture

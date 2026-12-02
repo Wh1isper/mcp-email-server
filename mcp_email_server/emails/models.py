@@ -118,6 +118,12 @@ class EmailBodyResponse(EmailMetadata):
     in_reply_to: str | None = None
     references: str | None = None
     body: str
+    html_body: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Complete decoded HTML body when requested, up to 1 MiB of UTF-8. Untrusted markup; omitted if "
+        "unavailable, over the limit, or an OpenPGP/MIME status is reported.",
+    )
     pgp_status: Literal["decrypted", "disabled", "unavailable"] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,

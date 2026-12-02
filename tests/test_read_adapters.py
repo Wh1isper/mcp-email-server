@@ -6,6 +6,7 @@ import stat
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime
+from email.message import EmailMessage
 from pathlib import Path
 from unittest.mock import ANY, AsyncMock, Mock
 
@@ -13,14 +14,18 @@ import pytest
 
 import mcp_email_server.adapters.reads as reads_adapter
 from mcp_email_server.adapters.reads import ClassicReadProvider, LocalArtifactWriter
+from mcp_email_server.application.mutations import BatchMutationOutcome, TargetMutationOutcome
 from mcp_email_server.application.reads import (
     AttachmentPayload,
     DownloadAttachmentCommand,
+    EmailContentService,
     GetEmailContentQuery,
     ListMailboxesQuery,
     ReadAccountSnapshot,
+    ReadProviderAccess,
     ReadProviderError,
 )
+from mcp_email_server.emails.classic import ClassicEmailHandler
 from mcp_email_server.emails.models import MailboxInfo
 
 
@@ -56,7 +61,13 @@ async def test_content_adapter_forwards_snapshot_sender_policy_and_collapses_per
     )
     provider = ClassicReadProvider(handler)
     query = GetEmailContentQuery(
-        "work", ("1", "2"), mailbox="Archive", body_offset=10, max_body_length=20, include_headers=("X-Notice",)
+        "work",
+        ("1", "2"),
+        mailbox="Archive",
+        body_offset=10,
+        max_body_length=20,
+        include_headers=("X-Notice",),
+        include_html=True,
     )
 
     response = await provider.get_content(query, _account())
@@ -71,11 +82,12 @@ async def test_content_adapter_forwards_snapshot_sender_policy_and_collapses_per
     assert first.kwargs["body_offset"] == 10
     assert first.kwargs["max_body_length"] == 20
     assert first.kwargs["include_headers"] == ("X-Notice",)
+    assert first.kwargs["include_html"] is True
     assert response.emails[0].model_dump()["headers"] == [{"name": "X-Notice", "value": "observed"}]
 
 
 @pytest.mark.asyncio
-async def test_content_adapter_stops_at_provider_time_aggregate_body_budget(
+async def test_content_adapter_stops_at_provider_time_combined_body_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -103,7 +115,8 @@ async def test_content_adapter_stops_at_provider_time_aggregate_body_budget(
                 "from": "allowed@example.test",
                 "to": ["work@example.test"],
                 "date": datetime.now(UTC),
-                "body": "éa",
+                "body": "a",
+                "html_body": "é",
                 "attachments": [],
             },
             RuntimeError("must not be fetched"),
@@ -112,11 +125,74 @@ async def test_content_adapter_stops_at_provider_time_aggregate_body_budget(
 
     with pytest.raises(ReadProviderError, match="4 bytes in total"):
         await ClassicReadProvider(handler).get_content(
-            GetEmailContentQuery("work", ("1", "2", "3")),
+            GetEmailContentQuery("work", ("1", "2", "3"), include_html=True),
             _account(),
         )
 
     assert handler.incoming_client.get_email_body_by_id.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_content_adapter_rejects_oversized_html_returned_by_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reads_adapter, "APPLICATION_LIMITS", replace(reads_adapter.APPLICATION_LIMITS, body_bytes=4))
+    handler = Mock()
+    fetch = AsyncMock(
+        return_value={
+            "email_id": "1",
+            "subject": "Subject",
+            "from": "allowed@example.test",
+            "to": ["work@example.test"],
+            "date": datetime.now(UTC),
+            "body": "a",
+            "html_body": "ééa",
+            "attachments": [],
+        }
+    )
+    handler.incoming_client.get_email_body_by_id = fetch
+
+    with pytest.raises(ReadProviderError, match="limit_exceeded: an email HTML body exceeds 4 bytes"):
+        await ClassicReadProvider(handler).get_content(
+            GetEmailContentQuery("work", ("1", "2"), include_html=True), _account()
+        )
+
+    assert fetch.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_oversized_html_keeps_batch_rows_and_mark_as_read(email_settings, mock_imap, monkeypatch) -> None:
+    handler = ClassicEmailHandler(email_settings)
+    client = handler.incoming_client
+    monkeypatch.setattr(client, "_connect_imap", AsyncMock(return_value=mock_imap))
+    monkeypatch.setattr(
+        client, "_batch_fetch_senders", AsyncMock(return_value=dict.fromkeys(("1", "2"), "allowed@example.test"))
+    )
+    raw_by_uid = {}
+    for uid, html in [("1", "x" * (reads_adapter.APPLICATION_LIMITS.body_bytes + 1)), ("2", "<b>Small</b>")]:
+        message = EmailMessage()
+        message.set_content("Plain")
+        message.add_alternative(html, subtype="html", cte="base64")
+        raw = message.as_bytes()
+        raw_by_uid[uid] = [f"{uid} FETCH (BODY[] {{{len(raw)}}}".encode(), raw, b")"]
+    fetch = AsyncMock(side_effect=lambda _imap, uid: raw_by_uid[uid])
+    monkeypatch.setattr(client, "_fetch_email_with_formats", fetch)
+    account = _account()
+    authority = Mock(resolve=Mock(return_value=account))
+    factory = Mock(open=Mock(return_value=ReadProviderAccess(account, ClassicReadProvider(handler))))
+    mark = Mock(
+        execute=AsyncMock(
+            return_value=BatchMutationOutcome(tuple(TargetMutationOutcome(uid, "succeeded") for uid in ("1", "2")))
+        )
+    )
+    result = await EmailContentService(authority, factory, mark).execute(
+        GetEmailContentQuery("work", ("1", "2"), mark_as_read=True, include_html=True)
+    )
+
+    large, small = result.emails
+    assert (large.email_id, small.email_id) == ("1", "2")
+    assert large.body.splitlines() == ["Plain"] and "html_body" not in large.model_dump(mode="json")
+    assert small.html_body == "<b>Small</b>\n"
+    assert result.retrieved_count == 2 and result.failed_ids == []
+    assert mark.execute.await_args.args[0].email_ids == ("1", "2")
 
 
 @pytest.mark.asyncio
