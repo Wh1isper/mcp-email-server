@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -240,6 +241,62 @@ def test_windows_wal_sidecar_with_everyone_read_access_is_not_repaired(tmp_path:
     assert "another principal" in str(caught.value.__cause__)
     with pytest.raises(WindowsSecurityError, match="another principal"):
         validate_private_file(wal)
+
+
+@pytest.mark.parametrize(
+    ("before_links", "after_links", "acl_error", "unlinked"),
+    [
+        pytest.param(0, 0, False, True, id="before-hardening"),
+        pytest.param(1, 0, False, True, id="after-hardening"),
+        pytest.param(1, 0, True, True, id="access-denied-after-unlink"),
+        pytest.param(1, 1, True, False, id="access-denied-while-linked"),
+        pytest.param(2, 2, False, False, id="extra-hard-link-before-hardening"),
+        pytest.param(1, 2, False, False, id="extra-hard-link-after-hardening"),
+    ],
+)
+def test_windows_sidecar_hardening_only_ignores_confirmed_unlinks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    before_links: int,
+    after_links: int,
+    acl_error: bool,
+    unlinked: bool,
+) -> None:
+    database = _private_root(tmp_path) / "catalog.sqlite3"
+    wal = Path(f"{database}-wal")
+    atomic_write_private(wal, b"")
+    wal_key = validate_private_file(wal).key
+    original_information = windows_security_module._information
+    original_apply = windows_security_module._apply_private_security
+    applying = False
+
+    def information(handle: Any) -> windows_security_module.WindowsFileIdentity:
+        identity = original_information(handle)
+        # Inject the NTFS handle state at a deterministic point in the open.
+        if identity.key == wal_key:
+            return replace(identity, links=after_links if applying else before_links)
+        return identity
+
+    def apply(handle: Any) -> None:
+        nonlocal applying
+        applying = True
+        if acl_error:
+            raise OSError(5, "Access denied")
+        original_apply(handle)
+
+    monkeypatch.setattr(windows_security_module, "_information", information)
+    monkeypatch.setattr(windows_security_module, "_apply_private_security", apply)
+    error = FileNotFoundError if unlinked else WindowsSecurityError
+    with pytest.raises(error):
+        windows_security_module.harden_private_file(wal)
+
+    applying = False
+    with managed_module._application_path_lock(database):
+        if unlinked:
+            assert managed_module._harden_windows_sidecars(database) == {}
+        else:
+            with pytest.raises(ManagedCatalogSecurityError, match="sidecar"):
+                managed_module._harden_windows_sidecars(database)
 
 
 def test_windows_schema_preflight_hardens_active_writer_sidecar_before_sqlite_open(

@@ -331,6 +331,7 @@ def _validate_handle(
     expected_size: int | None = None,
     sensitive_parent: bool = False,
     require_protected: bool = True,
+    allow_disappearing: bool = False,
 ) -> WindowsFileIdentity:
     identity = _information(handle)
     if identity.attributes & win32con.FILE_ATTRIBUTE_REPARSE_POINT:
@@ -339,6 +340,8 @@ def _validate_handle(
     if is_directory is not directory:
         raise WindowsSecurityError("Windows object type is unsafe")
     if not directory and identity.links != 1:
+        if allow_disappearing and identity.links == 0:
+            raise FileNotFoundError("Windows file was deleted during validation")
         raise WindowsSecurityError("Windows private files must have exactly one hard link")
     if expected_size is not None and identity.size != expected_size:
         raise WindowsSecurityError("Windows file size verification failed")
@@ -540,6 +543,8 @@ def _validate_hardenable_sidecar(handle: Any) -> None:
     before = _information(handle)
     if before.attributes & (win32con.FILE_ATTRIBUTE_REPARSE_POINT | win32con.FILE_ATTRIBUTE_DIRECTORY):
         raise WindowsSecurityError("Windows sidecar type is unsafe")
+    if before.links == 0:
+        raise FileNotFoundError("Windows sidecar was deleted before hardening")
     if before.links != 1:
         raise WindowsSecurityError("Windows sidecar has an unsafe hard-link count")
     _validate_acl(handle, private=True, directory=False, require_protected=False)
@@ -574,10 +579,18 @@ def harden_private_file(path: Path) -> WindowsFileIdentity:
         try:
             _validate_hardenable_sidecar(handle)
             _apply_private_security(handle)
-            return _validate_handle(handle, directory=False, private=True)
-        except WindowsSecurityError:
+            return _validate_handle(handle, directory=False, private=True, allow_disappearing=True)
+        except (FileNotFoundError, WindowsSecurityError):
             raise
         except Exception as exc:
+            # Access denied and missing-path errors are ambiguous. Treat them as
+            # deletion only when the original handle confirms it is unlinked.
+            if _error_code(exc) in {2, 3, 5, 303}:  # File/path not found, access denied, delete pending.
+                unlinked = False
+                with contextlib.suppress(Exception):
+                    unlinked = _information(handle).links == 0
+                if unlinked:
+                    raise FileNotFoundError("Windows sidecar was deleted during hardening") from exc
             raise WindowsSecurityError("Windows sidecar DACL hardening failed") from exc
         finally:
             _close(handle)
