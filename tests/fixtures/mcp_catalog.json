@@ -1199,7 +1199,7 @@
         },
         {
             "name": "send_email",
-            "description": "Send one email using the specified account. Supports reply threading. Partial or ambiguous SMTP delivery reports per-recipient succeeded/failed/unknown status and reports the independent Sent-copy outcome separately; ambiguous effects are not retried automatically. The response names the delivered message's RFC Message-Id once the provider accepts the message data, and reports no identifier for an ambiguous delivery.",
+            "description": "Send one email using the specified account. Supports reply threading; with reply_email_id the server reads the replied message, sets the threading headers, and quotes the original below body. Partial or ambiguous SMTP delivery reports per-recipient succeeded/failed/unknown status and reports the independent Sent-copy outcome separately; ambiguous effects are not retried automatically. The response names the delivered message's RFC Message-Id once the provider accepts the message data, and reports no identifier for an ambiguous delivery.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -1220,7 +1220,7 @@
                         "type": "array"
                     },
                     "subject": {
-                        "description": "The subject of the email.",
+                        "description": "The subject of the email. In reply mode an empty subject becomes 'Re: <original subject>'.",
                         "maxLength": 65536,
                         "title": "Subject",
                         "type": "string"
@@ -1318,6 +1318,35 @@
                         "default": null,
                         "description": "Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition. Usually includes in_reply_to plus ancestors.",
                         "title": "References"
+                    },
+                    "reply_email_id": {
+                        "anyOf": [
+                            {
+                                "maxLength": 10,
+                                "pattern": "^[1-9][0-9]*$",
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Reply mode: UID of the message this email answers. The server reads that message, sets In-Reply-To and References from it, uses 'Re: <original subject>' when subject is empty, and quotes the original below body as plain text after an attribution line. Do not pass in_reply_to or references with it; html must be false.",
+                        "title": "Reply Email Id"
+                    },
+                    "reply_mailbox": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Mailbox that holds reply_email_id. Defaults to INBOX.",
+                        "title": "Reply Mailbox"
                     },
                     "reply_to": {
                         "anyOf": [
@@ -1636,7 +1665,7 @@
         },
         {
             "name": "save_draft",
-            "description": "Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags.",
+            "description": "Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags. For a reply, pass reply_email_id: the server reads the replied message, sets the threading headers, and quotes the original below body.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -1646,7 +1675,7 @@
                         "type": "string"
                     },
                     "subject": {
-                        "description": "The subject of the email.",
+                        "description": "The subject of the email. In reply mode an empty subject becomes 'Re: <original subject>'.",
                         "maxLength": 65536,
                         "title": "Subject",
                         "type": "string"
@@ -1762,6 +1791,35 @@
                         "default": null,
                         "description": "Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
                         "title": "References"
+                    },
+                    "reply_email_id": {
+                        "anyOf": [
+                            {
+                                "maxLength": 10,
+                                "pattern": "^[1-9][0-9]*$",
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Reply mode: UID of the message this draft answers. The server reads that message, sets In-Reply-To and References from it, uses 'Re: <original subject>' when subject is empty, and quotes the original below body as plain text after an attribution line. Do not pass in_reply_to or references with it; html must be false.",
+                        "title": "Reply Email Id"
+                    },
+                    "reply_mailbox": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Mailbox that holds reply_email_id. Defaults to INBOX.",
+                        "title": "Reply Mailbox"
                     }
                 },
                 "required": ["account_name", "subject", "body"],

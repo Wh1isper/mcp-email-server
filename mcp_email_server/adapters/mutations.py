@@ -35,6 +35,7 @@ from mcp_email_server.application.mutations import (
     MutationProviderAccess,
     MutationProviderError,
     MutationProviderPurpose,
+    ReplyCommand,
     SaveToMailboxCommand,
     SendCommand,
     SentCopyMutationOutcome,
@@ -42,6 +43,7 @@ from mcp_email_server.application.mutations import (
     SetEmailTagsCommand,
     _validate_recipient_policy,
 )
+from mcp_email_server.application.replies import ReplySource
 from mcp_email_server.config import EmailSettings, Settings
 from mcp_email_server.emails.classic import ClassicEmailHandler, _validate_flags
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
@@ -102,7 +104,10 @@ class ClassicMutationProvider:
             else:
                 require_mutation(current.allowed_mutations, grant)
             if (
-                grant in ("organize", "delete") or isinstance(command, ForwardCommand)
+                grant in ("organize", "delete")
+                or isinstance(command, ForwardCommand)
+                or (isinstance(command, DraftAppendCommand) and command.quotes_reply)
+                or (isinstance(command, SendCommand) and command.reply_email_id is not None)
             ) and current.allowed_senders != account.allowed_senders:
                 raise PermissionError("Mutation sender policy changed; retry")
             if check_tags and current.tag_registry != account.tag_registry:
@@ -320,6 +325,37 @@ class ClassicMutationProvider:
         # Sentinel ValueErrors (missing, blocked, unreadable, oversized, unparseable)
         # reach the workflow unchanged; anything else is sanitized before it escapes.
         return await _bounded_mutation_call(self._read_forward_source(command, account))
+
+    async def _read_reply_source(
+        self,
+        command: ReplyCommand,
+        account: MutationAccountSnapshot,
+    ) -> ReplySource:
+        if command.reply_email_id is None:
+            raise ValueError("reply_email_id is required to read a reply source")
+        source = await self._handler.incoming_client.fetch_reply_source(
+            command.reply_email_id,
+            command.reply_mailbox or "INBOX",
+            list(account.allowed_senders),
+        )
+        return ReplySource(
+            subject=source["subject"],
+            sender=source["from"],
+            date=source["date"],
+            message_id=source["message_id"],
+            in_reply_to=source["in_reply_to"],
+            references=source["references"],
+            body_text=source["body"],
+        )
+
+    async def fetch_reply_source(
+        self,
+        command: ReplyCommand,
+        account: MutationAccountSnapshot,
+    ) -> ReplySource:
+        # Same contract as the forward source: sentinel ValueErrors (missing,
+        # blocked, unreadable, oversized, unparseable) pass through unchanged.
+        return await _bounded_mutation_call(self._read_reply_source(command, account))
 
     async def forward(
         self,

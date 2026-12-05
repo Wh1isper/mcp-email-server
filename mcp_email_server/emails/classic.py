@@ -1042,6 +1042,60 @@ def _html_to_text(html: str, *, include_link_targets: bool = True) -> str:
     return text.strip()
 
 
+_QUOTE_BLOCK_TAGS = (
+    "address",
+    "article",
+    "blockquote",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tr",
+    "ul",
+)
+
+
+def _html_to_quote_text(html: str) -> str:
+    """Convert an HTML-only body to text for quoting in a reply.
+
+    Unlike ``_html_to_text``, inline markup (``<b>``, ``<span>``, links) stays on
+    its line and only block elements and ``<br>`` break lines, so a quoted
+    paragraph reads the way the sender's client showed it.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    for element in soup(["script", "style", "head", "title"]):
+        element.decompose()
+    for link in soup.find_all("a"):
+        href = str(link.get("href") or "").strip()
+        if not _is_content_href(href):
+            continue
+        link_text = link.get_text(" ", strip=True)
+        link.replace_with(href if not link_text or link_text == href else f"{link_text} ({href})")
+    for line_break in soup.find_all("br"):
+        line_break.replace_with("\n")
+    for block in soup.find_all(_QUOTE_BLOCK_TAGS):
+        block.insert_before("\n")
+        block.insert_after("\n")
+    text = soup.get_text()
+    lines = [re.sub(r"[ \t\r\f\v\u00a0]+", " ", line).strip() for line in text.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def _discard_imap_after_sync_failure(
     imap: aioimaplib.IMAP4 | aioimaplib.IMAP4_SSL,
     command: aioimaplib.Command,
@@ -3136,14 +3190,14 @@ class EmailClient:
             "saved_path": str(save_file.resolve()),
         }
 
-    async def fetch_forward_source(
+    async def _read_source_message(
         self,
         email_id: str,
-        mailbox: str = "INBOX",
-        allowed_senders: list[str] | None = None,
-        include_attachments: bool = True,
-    ) -> dict[str, Any]:
-        """Read one source message and return everything a forward needs to compose.
+        mailbox: str,
+        allowed_senders: list[str] | None,
+        purpose: str,
+    ) -> tuple[EmailMessage, dict[str, Any]]:
+        """Read and parse one message that a forward or reply is derived from.
 
         The whole read runs inside a single IMAP session: the sender allowlist is
         checked against the same SELECTed mailbox view that the body is then fetched
@@ -3151,29 +3205,9 @@ class EmailClient:
         could be replaced between the authority check and the read.
 
         Every unreadable-source outcome raises instead of degrading to an empty or
-        partial result. A forward delivered without the parts it was supposed to carry
-        is silent content loss, not partial success, so the caller must never be able
-        to confuse "the source had no attachments" with "the source could not be read".
-        A blocked sender raises the identical not-found-shaped error as a missing UID,
-        keeping the allowlist from acting as an existence oracle.
-
-        Args:
-            email_id: UID of the source message to forward.
-            mailbox: Mailbox that holds the source message (default: "INBOX").
-            allowed_senders: Optional sender allowlist; a non-allowed sender's message
-                is treated as not found and its body is never fetched.
-            include_attachments: Re-attach the source's attachment parts when True.
-
-        Returns:
-            ``subject``, ``from``, ``recipients`` and ``date`` from the source headers,
-            ``body`` holding the complete composed forwarded-message block, and
-            ``parts`` holding the source's attachment parts normalized for
-            re-attachment (empty when ``include_attachments`` is False).
-
-        Raises:
-            ValueError: The UID is malformed, the message is missing or blocked, the
-                source exceeds the raw message size limit, or it cannot be parsed.
-            RuntimeError: An IMAP command returned a non-OK status.
+        partial result. A blocked sender raises the identical not-found-shaped error
+        as a missing UID, keeping the allowlist from acting as an existence oracle.
+        ``purpose`` only names the workflow in the parse error ("forwarding").
         """
         validate_imap_uid(email_id)
         imap = await self._connect_imap()
@@ -3203,9 +3237,9 @@ class EmailClient:
 
             try:
                 email_message = BytesParser(policy=default).parsebytes(raw_email)
-                # The read-path 20k display window must not decide what a forward
-                # carries: parse past the compose byte limit so the application
-                # layer's body validation stays authoritative for oversize.
+                # The read-path 20k display window must not decide what a derived
+                # message carries: parse past the compose byte limit so the
+                # application layer's body validation stays authoritative.
                 email_data = self._parse_email_data(
                     raw_email,
                     email_id,
@@ -3215,45 +3249,127 @@ class EmailClient:
             except Exception as error:
                 # The public message stays fixed-shape: parser exception text can
                 # embed fragments of the offending header or payload.
-                logger.error(f"Could not parse email {email_id} for forwarding: {error}")
-                msg = f"Could not parse email {email_id} for forwarding"
+                logger.error(f"Could not parse email {email_id} for {purpose}: {error}")
+                msg = f"Could not parse email {email_id} for {purpose}"
                 raise ValueError(msg) from error
-
-            # Collect attachment roots without descending into them, so a nested
-            # subtree (a multipart/related gallery, a message/rfc822 capsule) is
-            # carried across whole instead of being flattened into its leaves.
-            parts: list[Message] = []
-            if include_attachments:
-                # A root that is itself the attachment is stripped to its content
-                # headers so the source's envelope block never rides along.
-                parts = [
-                    _strip_to_content_headers(part) if part is email_message else normalize_forwarded_part(part)
-                    for part, is_attachment in self._iter_content_parts(email_message)
-                    if is_attachment
-                ]
-
-            recipients = email_data["to"]
-            # No fabricated provenance: a source without a Date header yields an
-            # empty date and the quoting block omits the line entirely.
-            date = _first_thread_header(email_message, "Date") or ""
-            return {
-                # The policy=default Subject is a structured header object (a str
-                # subclass); coerce so both derived-subject branches downstream
-                # carry a plain str with uniform folding behavior.
-                "subject": str(email_data["subject"]),
-                "from": email_data["from"],
-                "recipients": recipients,
-                "date": date,
-                "body": _format_forwarded_text(
-                    email_data["from"], recipients, date, email_data["subject"], email_data["body"]
-                ),
-                "parts": parts,
-            }
+            if not isinstance(email_message, EmailMessage):  # pragma: no cover - policy invariant
+                raise TypeError("default policy parser did not produce an EmailMessage")
+            return email_message, email_data
         finally:
             try:
                 await imap.logout()
             except Exception:
                 logger.info("IMAP logout failed")
+
+    async def fetch_forward_source(
+        self,
+        email_id: str,
+        mailbox: str = "INBOX",
+        allowed_senders: list[str] | None = None,
+        include_attachments: bool = True,
+    ) -> dict[str, Any]:
+        """Read one source message and return everything a forward needs to compose.
+
+        A forward delivered without the parts it was supposed to carry is silent
+        content loss, not partial success, so every unreadable-source outcome
+        raises (see ``_read_source_message``) and the caller can never confuse
+        "the source had no attachments" with "the source could not be read".
+
+        Args:
+            email_id: UID of the source message to forward.
+            mailbox: Mailbox that holds the source message (default: "INBOX").
+            allowed_senders: Optional sender allowlist; a non-allowed sender's message
+                is treated as not found and its body is never fetched.
+            include_attachments: Re-attach the source's attachment parts when True.
+
+        Returns:
+            ``subject``, ``from``, ``recipients`` and ``date`` from the source headers,
+            ``body`` holding the complete composed forwarded-message block, and
+            ``parts`` holding the source's attachment parts normalized for
+            re-attachment (empty when ``include_attachments`` is False).
+
+        Raises:
+            ValueError: The UID is malformed, the message is missing or blocked, the
+                source exceeds the raw message size limit, or it cannot be parsed.
+            RuntimeError: An IMAP command returned a non-OK status.
+        """
+        email_message, email_data = await self._read_source_message(email_id, mailbox, allowed_senders, "forwarding")
+
+        # Collect attachment roots without descending into them, so a nested
+        # subtree (a multipart/related gallery, a message/rfc822 capsule) is
+        # carried across whole instead of being flattened into its leaves.
+        parts: list[Message] = []
+        if include_attachments:
+            # A root that is itself the attachment is stripped to its content
+            # headers so the source's envelope block never rides along.
+            parts = [
+                _strip_to_content_headers(part) if part is email_message else normalize_forwarded_part(part)
+                for part, is_attachment in self._iter_content_parts(email_message)
+                if is_attachment
+            ]
+
+        recipients = email_data["to"]
+        # No fabricated provenance: a source without a Date header yields an
+        # empty date and the quoting block omits the line entirely.
+        date = _first_thread_header(email_message, "Date") or ""
+        return {
+            # The policy=default Subject is a structured header object (a str
+            # subclass); coerce so both derived-subject branches downstream
+            # carry a plain str with uniform folding behavior.
+            "subject": str(email_data["subject"]),
+            "from": email_data["from"],
+            "recipients": recipients,
+            "date": date,
+            "body": _format_forwarded_text(
+                email_data["from"], recipients, date, email_data["subject"], email_data["body"]
+            ),
+            "parts": parts,
+        }
+
+    async def fetch_reply_source(
+        self,
+        email_id: str,
+        mailbox: str = "INBOX",
+        allowed_senders: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Read the message a reply answers and return what the reply derives from it.
+
+        The read follows the same single-session, fail-closed rules as a forward
+        source (see ``_read_source_message``): a reply is never composed without
+        the quote it was meant to carry.
+
+        Returns:
+            ``subject``, ``from`` and ``date`` (the raw Date header, empty when
+            missing), the thread headers ``message_id``, ``in_reply_to`` and
+            ``references`` (``None`` when missing), and ``body`` holding the
+            original's plain text; an HTML-only original is converted to text.
+        """
+        email_message, email_data = await self._read_source_message(email_id, mailbox, allowed_senders, "replying")
+        message_id = _first_thread_header(email_message, "Message-ID")
+        body = email_data["body"]
+        body_parts = [part for part, is_attachment in self._iter_content_parts(email_message) if not is_attachment]
+        if not any(part.get_content_type() == "text/plain" for part in body_parts):
+            # HTML-only original: the read path's converter breaks a line at
+            # every inline element, so quote from a block-aware conversion.
+            html = next(
+                (
+                    decoded
+                    for part in body_parts
+                    if part.get_content_type() == "text/html" and (decoded := self._decode_text_part(part)).strip()
+                ),
+                "",
+            )
+            if html:
+                body = _html_to_quote_text(html)
+        return {
+            "subject": str(email_data["subject"]),
+            "from": str(email_data["from"]),
+            "date": _first_thread_header(email_message, "Date") or "",
+            "message_id": message_id,
+            "in_reply_to": email_data["in_reply_to"],
+            "references": email_data["references"],
+            "body": body,
+        }
 
     def _validate_attachment(self, file_path: str) -> Path:
         """Validate attachment file path."""

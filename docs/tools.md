@@ -514,6 +514,8 @@ Sends a message through the selected account's SMTP server. It supports:
 - Plain-text or HTML bodies.
 - Attachments from file paths available to the server process. Relative paths use the process working directory; absolute paths are recommended.
 - `Reply-To`, `In-Reply-To`, and `References` headers.
+- A reply mode that quotes the original message. See
+  [Quoted replies](#quoted-replies).
 
 The tool is always present in the stable MCP catalog. The selected
 `account_name` must itself be enabled and send-capable; an IMAP-only account is
@@ -589,6 +591,54 @@ the account field; no mailbox is guessed or created. It shares the MIME/CRLF,
 UTF-8 negotiation, attachment limits, and APPEND evidence behavior described
 below for `save_to_mailbox`. A successful APPEND can have an unknown assigned
 UID; an ambiguous result must not be replayed automatically.
+
+For a reply, pass `reply_email_id` instead of threading headers. See
+[Quoted replies](#quoted-replies).
+
+### Quoted replies
+
+`save_draft` and `send_email` have a reply mode. The caller names the message
+being answered, and the server derives everything else from it:
+
+| Parameter        | Default | Description                                         |
+| ---------------- | ------- | --------------------------------------------------- |
+| `reply_email_id` | None    | UID of the message being answered.                  |
+| `reply_mailbox`  | `INBOX` | Mailbox that holds that message. Needs the UID set. |
+
+The server reads that message over IMAP and then:
+
+- sets `In-Reply-To` to its Message-ID and `References` to its References (or
+  its single In-Reply-To ID when it has no References) followed by its
+  Message-ID. A chain longer than 64 KiB keeps the first ID and drops the
+  oldest ancestors after it.
+- uses `Re: <original subject>` when `subject` is empty. A subject that already
+  starts with `Re:` in any letter case is not prefixed again. A non-empty
+  `subject` from the caller is kept.
+- appends the original below `body`: an empty line, an attribution line such as
+  `On 2026-10-25 09:21, Alice wrote:`, and the original's plain text with every
+  line prefixed by `> `. Lines that are already quoted gain another `>`, so
+  nested quotes read `>>`. An HTML-only original is converted to text, keeping
+  inline markup on its line and breaking lines at block elements.
+
+The quote is plain text, so `html` must be `false`, and `in_reply_to` and
+`references` must be omitted; both are rejected in reply mode instead of being
+silently replaced. The attribution format and its time zone are server settings,
+see [Reply quoting](configuration.md#reply-quoting). If the quote would push the
+body over the 1 MiB compose limit, its trailing lines are replaced by `> [...]`;
+the caller's own text is never shortened.
+
+Reading the replied message is a mail read with the same rules as the
+`forward_email` source read. The call fails before any APPEND or SMTP session
+when the message cannot be read, so a reply is never stored or sent without its
+quote. When a sender allowlist is configured, a message from a blocked sender
+gives the same error as a missing UID, and the sender is checked again against
+fresh policy before the APPEND or SMTP submission.
+
+An operator can require reply mode with
+`MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES`. Then `save_draft` and `send_email`
+reject `in_reply_to` or `references` without `reply_email_id`, and
+`save_to_mailbox` rejects them altogether. The error tells the caller to use
+`reply_email_id`. Requests without threading headers are not affected.
 
 ### `save_to_mailbox`
 
@@ -1004,7 +1054,12 @@ the selected configuration authority.
 
 ## Reply threading
 
-To preserve conversation threading:
+The simplest way to reply is the reply mode of `save_draft` and `send_email`:
+pass the original's `email_id` as `reply_email_id` (and its mailbox as
+`reply_mailbox` when it is not in `INBOX`). The server sets the threading
+headers and quotes the original. See [Quoted replies](#quoted-replies).
+
+To set the threading headers yourself instead:
 
 1. Fetch the original message with `get_emails_content`.
 2. Use its RFC `message_id` as `in_reply_to`.

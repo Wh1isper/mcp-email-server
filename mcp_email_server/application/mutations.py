@@ -21,6 +21,14 @@ from mcp_email_server.application.mutation_policy import (
     require_append_permissions,
     require_mutation,
 )
+from mcp_email_server.application.replies import (
+    QUOTED_REPLY_REQUIRED_APPEND_MESSAGE,
+    QUOTED_REPLY_REQUIRED_MESSAGE,
+    ReplySource,
+    derive_reply,
+    quoted_replies_required,
+    reply_quote_settings,
+)
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 
 MutationStatus = Literal["succeeded", "failed", "unknown"]
@@ -379,22 +387,62 @@ class SaveToMailboxCommand(ComposeCommand):
 
 @dataclass(frozen=True)
 class DraftAppendCommand(SaveToMailboxCommand):
-    """Internal trusted draft APPEND, never accepted directly from MCP."""
+    """Internal trusted draft APPEND, never accepted directly from MCP.
+
+    ``quotes_reply`` marks a draft whose body quotes a message read under the
+    sender policy, so the provider guard rechecks that policy before APPEND.
+    """
+
+    quotes_reply: bool = False
+
+
+def _validate_reply_source(
+    command: ComposeCommand,
+    reply_email_id: str | None,
+    reply_mailbox: str | None,
+) -> None:
+    """Validate the reply mode fields shared by save_draft and send_email."""
+
+    if reply_email_id is None:
+        if reply_mailbox is not None:
+            raise ValueError("reply_mailbox requires reply_email_id")
+        return
+    validate_imap_uid(reply_email_id, field_name="reply_email_id")
+    if reply_mailbox is not None:
+        validate_mailbox_name(reply_mailbox)
+    # The reply mode derives the threading headers and composes a plain-text
+    # quote; caller-supplied values would be silently overwritten or mislabel
+    # the quote, so they are rejected instead.
+    if command.in_reply_to is not None or command.references is not None:
+        raise ValueError("in_reply_to and references are derived from reply_email_id; omit them in reply mode")
+    if command.html:
+        raise ValueError("a quoted reply is composed as plain text; html is not supported with reply_email_id")
 
 
 @dataclass(frozen=True)
 class SaveDraftCommand(ComposeCommand):
+    reply_email_id: str | None = None
+    reply_mailbox: str | None = None
+
     def validate(self) -> None:
         self._validate_compose(allow_recipientless=True)
+        _validate_reply_source(self, self.reply_email_id, self.reply_mailbox)
 
 
 @dataclass(frozen=True)
 class SendCommand(ComposeCommand):
     reply_to: str | None = None
+    reply_email_id: str | None = None
+    reply_mailbox: str | None = None
 
     def validate(self) -> None:
         super().validate()
         _validate_optional_header("reply_to", self.reply_to)
+        _validate_reply_source(self, self.reply_email_id, self.reply_mailbox)
+
+
+ReplyCommand = SaveDraftCommand | SendCommand
+ReplyCommandT = TypeVar("ReplyCommandT", SaveDraftCommand, SendCommand)
 
 
 @dataclass(frozen=True)
@@ -516,6 +564,12 @@ class MutationProvider(Protocol):
         command: ForwardCommand,
         account: MutationAccountSnapshot,
     ) -> ForwardSource: ...
+
+    async def fetch_reply_source(
+        self,
+        command: ReplyCommand,
+        account: MutationAccountSnapshot,
+    ) -> ReplySource: ...
 
     async def forward(
         self,
@@ -712,6 +766,70 @@ def _validate_forward_sender_policy(
 
     if not sender_allowed(source.sender, list(account.allowed_senders)):
         raise ValueError(f"Failed to fetch email with UID {command.source_email_id}")
+
+
+def _validate_reply_source_evidence(source: ReplySource) -> None:
+    for name in ("subject", "sender", "date", "body_text"):
+        if not isinstance(getattr(source, name), str):
+            raise ValueError(f"reply source {name} must be a string")  # noqa: TRY004 - stable validation contract
+    for name in ("message_id", "in_reply_to", "references"):
+        value = getattr(source, name)
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"reply source {name} must be a string or null")
+
+
+def _validate_reply_sender_policy(command: ReplyCommand, source: ReplySource, account: MutationAccountSnapshot) -> None:
+    """Apply the current sender policy without turning a blocked UID into an oracle."""
+
+    from mcp_email_server.config import sender_allowed
+
+    if not sender_allowed(source.sender, list(account.allowed_senders)):
+        raise ValueError(f"Failed to fetch email with UID {command.reply_email_id}")
+
+
+def _reject_unquoted_reply(command: ComposeCommand, *, message: str = QUOTED_REPLY_REQUIRED_MESSAGE) -> None:
+    """Refuse threading headers without a reply source when the server requires quotes."""
+
+    if not quoted_replies_required():
+        return
+    if getattr(command, "reply_email_id", None) is not None:
+        return
+    if command.in_reply_to is not None or command.references is not None:
+        raise ValueError(message)
+
+
+async def _with_reply_source(
+    command: ReplyCommandT,
+    provider: MutationProvider,
+    account: MutationAccountSnapshot,
+) -> tuple[ReplyCommandT, ReplySource | None]:
+    """Read the replied-to message and derive subject, quote, and threading headers.
+
+    Commands without ``reply_email_id`` pass through unchanged. Retrieval is a
+    read: it fails the call instead of composing a reply without its quote.
+    """
+
+    if command.reply_email_id is None:
+        return command, None
+    settings = reply_quote_settings()
+    try:
+        source = await _bounded_provider_effect(provider.fetch_reply_source(command, account))
+    except TimeoutError:
+        raise MutationProviderError("reply source retrieval timed out") from None
+    _validate_reply_source_evidence(source)
+    _validate_reply_sender_policy(command, source, account)
+    reply = derive_reply(subject=command.subject, body=command.body, source=source, settings=settings)
+    derived = replace(
+        command,
+        subject=reply.subject,
+        body=reply.body,
+        in_reply_to=reply.in_reply_to,
+        references=reply.references,
+    )
+    # The derived fields go through the shared compose contract (subject and
+    # body limits, controlled header strings) like any caller-supplied value.
+    derived._validate_compose(allow_recipientless=isinstance(derived, SaveDraftCommand))
+    return derived, source
 
 
 def _validate_optional_header(name: str, value: str | None) -> None:
@@ -1095,6 +1213,7 @@ class MarkReadService:
 class SaveToMailboxService(_MutationWorkflow):
     async def execute(self, command: SaveToMailboxCommand) -> AppendMutationOutcome:
         command.validate()
+        _reject_unquoted_reply(command, message=QUOTED_REPLY_REQUIRED_APPEND_MESSAGE)
         account = self._resolve(command.account_name)
         require_append_permissions(account.allowed_mutations, command.flags)
         _validate_recipient_policy(command, account)
@@ -1134,6 +1253,7 @@ class SaveToMailboxService(_MutationWorkflow):
 class SaveDraftService(_MutationWorkflow):
     async def execute(self, command: SaveDraftCommand) -> AppendMutationOutcome:
         command.validate()
+        _reject_unquoted_reply(command)
         account = self._resolve(command.account_name)
         require_mutation(account.allowed_mutations, "draft")
         _validate_recipient_policy(command, account)
@@ -1143,14 +1263,32 @@ class SaveDraftService(_MutationWorkflow):
         if mailbox is None:
             mailbox = await _bounded_provider_effect(access.provider.find_drafts_mailbox())
         validate_mailbox_name(mailbox)
-        # Discovery is a read; reopen fresh authority before the independent APPEND.
+        command, source = await _with_reply_source(command, access.provider, access.account)
+        # Discovery and the reply source are reads; reopen fresh authority before
+        # the independent APPEND.
         access = self._open(account)
         require_mutation(access.account.allowed_mutations, "draft")
         if access.account.drafts_mailbox != account.drafts_mailbox:
             raise PermissionError("Draft mailbox authority changed; retry")
+        if source is not None:
+            _validate_reply_sender_policy(command, source, access.account)
         _validate_recipient_policy(command, access.account)
         _preflight_attachment_sizes(command.attachments)
-        append = DraftAppendCommand(**vars(command), mailbox=mailbox, flags=(r"\Draft",))
+        append = DraftAppendCommand(
+            account_name=command.account_name,
+            recipients=command.recipients,
+            subject=command.subject,
+            body=command.body,
+            cc=command.cc,
+            bcc=command.bcc,
+            html=command.html,
+            attachments=command.attachments,
+            in_reply_to=command.in_reply_to,
+            references=command.references,
+            mailbox=mailbox,
+            flags=(r"\Draft",),
+            quotes_reply=source is not None,
+        )
         try:
             outcome = _validate_append_result(
                 await _bounded_provider_effect(access.provider.save_to_mailbox(append, access.account))
@@ -1322,14 +1460,29 @@ class CreateMailboxService(_MutationWorkflow):
 class SendService(_MutationWorkflow):
     async def execute(self, command: SendCommand) -> SendMutationOutcome:
         command.validate()
+        _reject_unquoted_reply(command)
         account = self._resolve(command.account_name)
         require_mutation(account.allowed_mutations, "send")
         # In compatibility mode the outgoing open does not itself enforce role
         # presence, so both submission workflows check the same non-secret flag.
         self._require_send_capability(account)
         _validate_recipient_policy(command, account)
+        source: ReplySource | None = None
+        if command.reply_email_id is not None:
+            # The replied-to message lives in the incoming store. Reading it is a
+            # read, so the outgoing authority below is resolved fresh afterwards,
+            # and a reply is never submitted without its quote.
+            incoming = self._open(account, purpose="incoming")
+            require_mutation(incoming.account.allowed_mutations, "send")
+            self._require_send_capability(incoming.account)
+            _validate_recipient_policy(command, incoming.account)
+            command, source = await _with_reply_source(command, incoming.provider, incoming.account)
         access = self._open(account, purpose="outgoing")
         require_mutation(access.account.allowed_mutations, "send")
+        if source is not None:
+            # Protect source privacy before reporting other tightened policy,
+            # as forward_email does.
+            _validate_reply_sender_policy(command, source, access.account)
         self._require_send_capability(access.account)
         _validate_recipient_policy(command, access.account)
         _preflight_attachment_sizes(command.attachments)

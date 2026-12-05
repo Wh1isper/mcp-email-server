@@ -775,6 +775,45 @@ The server also adds `User-Agent: mcp-email-server` and
 compatibility with providers that inspect sender-software identification. These
 identifiers are fixed and contain no account-specific information.
 
+## Reply quoting
+
+The reply mode of `save_draft` and `send_email` (see
+[Quoted replies](tools.md#quoted-replies)) quotes the original below an
+attribution line. Four process environment variables shape it. They are read
+each time a reply is composed, apply to every account in legacy and managed
+mode, and do not belong in the TOML file.
+
+`MCP_EMAIL_SERVER_REPLY_ATTRIBUTION` is a template with the fields `{date}`,
+`{name}`, and `{address}`. `{name}` is the original sender's display name, or
+the address when there is none. `{date}` takes a `strftime` format after a
+colon, and it may appear more than once. The default is
+`On {date:%Y-%m-%d %H:%M}, {name} wrote:`. Thunderbird's German style is:
+
+```text
+MCP_EMAIL_SERVER_REPLY_ATTRIBUTION=Am {date:%d.%m.%y} um {date:%H:%M} schrieb {name}:
+MCP_EMAIL_SERVER_REPLY_ATTRIBUTION_NO_DATE={name} schrieb:
+MCP_EMAIL_SERVER_REPLY_TIMEZONE=Europe/Berlin
+```
+
+`MCP_EMAIL_SERVER_REPLY_ATTRIBUTION_NO_DATE` is used when the original has no
+Date header or one that cannot be parsed, so no time is made up. It takes
+`{name}` and `{address}` only. The default is `{name} wrote:`.
+
+`MCP_EMAIL_SERVER_REPLY_TIMEZONE` is an IANA time zone name. The original's date
+is converted to it before formatting. Unset, the date keeps the UTC offset of the
+original's Date header. `strftime` names such as `%a` or `%b` follow the
+process locale; numeric fields avoid that dependency.
+
+`MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES` makes reply mode mandatory. When it is
+true, `save_draft` and `send_email` reject a request that carries `in_reply_to`
+or `references` without `reply_email_id`, and `save_to_mailbox` rejects those
+headers altogether, because it cannot quote. The default `false` keeps the
+historical behavior.
+
+Templates may only use the fields above, without conversions such as `!r`, and
+only `{date}` takes a format spec. An invalid template or time zone fails the
+reply that would use it, before any IMAP or SMTP access.
+
 ## Global settings
 
 | Setting                      | Default  | Description                                                                                          |
@@ -863,24 +902,28 @@ values are treated as false. Do not add surrounding whitespace to these values.
 
 ### Global variables
 
-| Variable                                            | Default                                  | Description                                                                                                                                                                                                       |
-| --------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MCP_EMAIL_SERVER_CONFIG_PATH`                      | `~/.config/mcp-email-server/config.toml` | Use a custom TOML path.                                                                                                                                                                                           |
-| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD`       | `false`                                  | Override attachment file-download access.                                                                                                                                                                         |
-| `MCP_EMAIL_SERVER_ENABLE_PGP_DECRYPTION`            | `false`                                  | Override local PGP/MIME decryption for legacy stdio.                                                                                                                                                              |
-| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT`        | `false`                                  | Override attachment MCP-content transfer access.                                                                                                                                                                  |
-| `MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS`               | Empty                                    | Comma-separated recipients; empty disables sending.                                                                                                                                                               |
-| `MCP_EMAIL_SERVER_ALLOWED_SENDERS`                  | Empty                                    | Comma-separated sender globs; empty does not restrict reading.                                                                                                                                                    |
-| `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS`                | All five classes                         | CSV global grants (`draft,organize,delete,send,append`); empty blocks writes for inheriting accounts.                                                                                                             |
-| `MCP_EMAIL_SERVER_REPORT_BLOCKED_MUTATIONS`         | `false`                                  | Override blocked mutation reporting.                                                                                                                                                                              |
-| `MCP_EMAIL_SERVER_CREDENTIAL_STORAGE`               | TOML value or `auto`                     | Override credential storage with `auto`, `keyring`, or `plaintext`.                                                                                                                                               |
-| `MCP_EMAIL_SERVER_LOG_LEVEL`                        | `INFO`                                   | Set the Loguru logging level, such as `DEBUG` or `WARNING`.                                                                                                                                                       |
-| `MCP_EMAIL_SERVER_IMAP_NON_ASCII_SEARCH`            | `auto`                                   | `literal`, `quoted`, or `auto`. `auto` quotes non-ASCII IMAP SEARCH text for `imap.qq.com` and uses synchronizing UTF-8 literals elsewhere. A legacy account field overrides it.                                  |
-| `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE`                 | `server`                                 | `server` or `local`. `server` sends subject, from, and to to IMAP SEARCH. `local` filters those headers from the metadata observation. The host name does not choose a mode. A legacy account field overrides it. |
-| `MCP_EMAIL_SERVER_METADATA_SNAPSHOT_ROWS`           | `1000`                                   | Maximum rows in one metadata projection. An integer from 1 through 100000. Mailboxes above this stay partial and are listed from IMAP.                                                                            |
-| `MCP_EMAIL_SERVER_METADATA_REFRESH_TIMEOUT_SECONDS` | `60`                                     | Per-batch timeout for a metadata projection refresh, from 1 to 3600 seconds. It does not change other IMAP or SMTP deadlines.                                                                                     |
-| `MCP_EMAIL_SERVER_METADATA_HEADER_BUDGET_BYTES`     | `4194304`                                | Aggregate raw-header budget. 65536 through 67108864 bytes. A refresh applies it to each UID batch; a filtered metadata query applies it once.                                                                     |
-| `MCP_EMAIL_SERVER_METADATA_REFRESH_BATCH_SIZE`      | `100`                                    | Newest-first UID count for one refresh batch, from 1 to 1000. The batch is also capped so maximum-size headers cannot exceed the header budget.                                                                   |
+| Variable                                            | Default                                   | Description                                                                                                                                                                                                       |
+| --------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MCP_EMAIL_SERVER_CONFIG_PATH`                      | `~/.config/mcp-email-server/config.toml`  | Use a custom TOML path.                                                                                                                                                                                           |
+| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_DOWNLOAD`       | `false`                                   | Override attachment file-download access.                                                                                                                                                                         |
+| `MCP_EMAIL_SERVER_ENABLE_PGP_DECRYPTION`            | `false`                                   | Override local PGP/MIME decryption for legacy stdio.                                                                                                                                                              |
+| `MCP_EMAIL_SERVER_ENABLE_ATTACHMENT_CONTENT`        | `false`                                   | Override attachment MCP-content transfer access.                                                                                                                                                                  |
+| `MCP_EMAIL_SERVER_ALLOWED_RECIPIENTS`               | Empty                                     | Comma-separated recipients; empty disables sending.                                                                                                                                                               |
+| `MCP_EMAIL_SERVER_ALLOWED_SENDERS`                  | Empty                                     | Comma-separated sender globs; empty does not restrict reading.                                                                                                                                                    |
+| `MCP_EMAIL_SERVER_ALLOWED_MUTATIONS`                | All five classes                          | CSV global grants (`draft,organize,delete,send,append`); empty blocks writes for inheriting accounts.                                                                                                             |
+| `MCP_EMAIL_SERVER_REPORT_BLOCKED_MUTATIONS`         | `false`                                   | Override blocked mutation reporting.                                                                                                                                                                              |
+| `MCP_EMAIL_SERVER_CREDENTIAL_STORAGE`               | TOML value or `auto`                      | Override credential storage with `auto`, `keyring`, or `plaintext`.                                                                                                                                               |
+| `MCP_EMAIL_SERVER_LOG_LEVEL`                        | `INFO`                                    | Set the Loguru logging level, such as `DEBUG` or `WARNING`.                                                                                                                                                       |
+| `MCP_EMAIL_SERVER_IMAP_NON_ASCII_SEARCH`            | `auto`                                    | `literal`, `quoted`, or `auto`. `auto` quotes non-ASCII IMAP SEARCH text for `imap.qq.com` and uses synchronizing UTF-8 literals elsewhere. A legacy account field overrides it.                                  |
+| `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE`                 | `server`                                  | `server` or `local`. `server` sends subject, from, and to to IMAP SEARCH. `local` filters those headers from the metadata observation. The host name does not choose a mode. A legacy account field overrides it. |
+| `MCP_EMAIL_SERVER_METADATA_SNAPSHOT_ROWS`           | `1000`                                    | Maximum rows in one metadata projection. An integer from 1 through 100000. Mailboxes above this stay partial and are listed from IMAP.                                                                            |
+| `MCP_EMAIL_SERVER_METADATA_REFRESH_TIMEOUT_SECONDS` | `60`                                      | Per-batch timeout for a metadata projection refresh, from 1 to 3600 seconds. It does not change other IMAP or SMTP deadlines.                                                                                     |
+| `MCP_EMAIL_SERVER_METADATA_HEADER_BUDGET_BYTES`     | `4194304`                                 | Aggregate raw-header budget. 65536 through 67108864 bytes. A refresh applies it to each UID batch; a filtered metadata query applies it once.                                                                     |
+| `MCP_EMAIL_SERVER_METADATA_REFRESH_BATCH_SIZE`      | `100`                                     | Newest-first UID count for one refresh batch, from 1 to 1000. The batch is also capped so maximum-size headers cannot exceed the header budget.                                                                   |
+| `MCP_EMAIL_SERVER_REPLY_ATTRIBUTION`                | `On {date:%Y-%m-%d %H:%M}, {name} wrote:` | Attribution line above a quoted reply. See [Reply quoting](#reply-quoting).                                                                                                                                       |
+| `MCP_EMAIL_SERVER_REPLY_ATTRIBUTION_NO_DATE`        | `{name} wrote:`                           | Attribution line when the original has no usable Date header.                                                                                                                                                     |
+| `MCP_EMAIL_SERVER_REPLY_TIMEZONE`                   | Unset                                     | IANA time zone for the attribution date. Unset keeps the original's UTC offset.                                                                                                                                   |
+| `MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES`           | `false`                                   | Reject threading headers without `reply_email_id`.                                                                                                                                                                |
 
 `MCP_EMAIL_SERVER_IMAP_NON_ASCII_SEARCH` is read when a search runs. It is not
 copied onto an environment-created account. A legacy `[[emails]]` entry can set

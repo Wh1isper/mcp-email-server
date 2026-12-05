@@ -243,9 +243,41 @@ internationalized syntax, the IMAP endpoint must support RFC 6855
 `ENABLE`/`UTF8=ACCEPT`; otherwise the save fails before mailbox selection with
 `utf8-append-unsupported` and is not retried.
 
+## Reply with a quote
+
+Pass the original's `email_id` as `reply_email_id` and leave `subject` empty.
+The server reads the message, sets `In-Reply-To` and `References`, uses
+`Re: <original subject>`, and quotes the original below your text:
+
+```python
+await save_draft(
+    account_name="work",
+    recipients=["alice@example.com"],
+    subject="",
+    body="Thanks, the numbers look right to me.",
+    reply_email_id="123",
+    reply_mailbox="INBOX",
+)
+```
+
+The stored draft body then reads:
+
+```text
+Thanks, the numbers look right to me.
+
+On 2026-10-25 09:21, Alice wrote:
+> Here are the Q3 numbers.
+>
+>> Can you send the Q3 numbers?
+```
+
+`send_email` takes the same two parameters. The attribution line is configured
+by the operator, see [Reply quoting](configuration.md#reply-quoting).
+
 ## Reply with proper threading
 
-First fetch the original message and read its RFC thread headers:
+To set the threading headers yourself, first fetch the original message and
+read its RFC thread headers:
 
 ```python
 result = await get_emails_content(
