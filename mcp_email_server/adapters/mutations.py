@@ -43,6 +43,7 @@ from mcp_email_server.application.mutations import (
     _validate_recipient_policy,
     _validate_sender_identity,
 )
+from mcp_email_server.application.replies import ReplyOriginal
 from mcp_email_server.config import EmailSettings, Settings
 from mcp_email_server.emails.classic import ClassicEmailHandler, _validate_flags
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
@@ -237,13 +238,13 @@ class ClassicMutationProvider:
             raise ValueError("Configure drafts_mailbox or provide exactly one special-use Drafts mailbox")
         return drafts[0]
 
-    async def find_reply_identity(
+    async def find_reply_original(
         self,
         in_reply_to: str,
         account: MutationAccountSnapshot,
-    ) -> str | None:
+    ) -> ReplyOriginal | None:
         return await _bounded_mutation_call(
-            self._handler.incoming_client.find_reply_identity(
+            self._handler.incoming_client.find_reply_original(
                 in_reply_to,
                 list(account.allowed_from_addresses),
                 list(account.allowed_senders),

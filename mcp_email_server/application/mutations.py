@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Awaitable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -21,6 +22,7 @@ from mcp_email_server.application.mutation_policy import (
     require_append_permissions,
     require_mutation,
 )
+from mcp_email_server.application.replies import ReplyOriginal, quoted_reply_body
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 
 MutationStatus = Literal["succeeded", "failed", "unknown"]
@@ -508,11 +510,11 @@ class MutationProvider(Protocol):
 
     async def find_drafts_mailbox(self) -> str: ...
 
-    async def find_reply_identity(
+    async def find_reply_original(
         self,
         in_reply_to: str,
         account: MutationAccountSnapshot,
-    ) -> str | None: ...
+    ) -> ReplyOriginal | None: ...
 
     async def find_archive_mailbox(self, source_mailbox: str) -> str: ...
 
@@ -789,30 +791,55 @@ def _reply_identity_applies(command: ComposeCommand, account: MutationAccountSna
     )
 
 
-async def _with_reply_identity(
+def _reply_lookup_applies(command: ComposeCommand, account: MutationAccountSnapshot) -> bool:
+    """A plain-text reply is quoted; any reply may need its From derived."""
+    return command.in_reply_to is not None and (not command.html or _reply_identity_applies(command, account))
+
+
+async def _with_reply_original(
     command: ComposeCommandT,
     provider: MutationProvider,
     account: MutationAccountSnapshot,
-) -> ComposeCommandT:
-    """Answer from the own address the replied-to message was sent to.
+) -> tuple[ComposeCommandT, bool]:
+    """Find the replied-to message once, quote it, and answer from its alias.
 
-    Only applies to replies without an explicit from_address, on accounts with
-    derive_reply_from enabled and a nonempty allowlist. No matching message or
-    address keeps the account From; a failed lookup fails the operation rather
-    than silently falling back.
+    The quote goes below the caller's text of a plain-text reply. The From is
+    derived only for replies without an explicit from_address, on accounts with
+    derive_reply_from enabled and a nonempty allowlist. No matching message
+    leaves the command unchanged; a failed lookup fails the operation rather
+    than silently dropping the quote. Returns the command and whether it quotes.
     """
     in_reply_to = command.in_reply_to
-    if in_reply_to is None or not _reply_identity_applies(command, account):
-        return command
+    if in_reply_to is None:
+        return command, False
     try:
-        identity = await _bounded_provider_effect(provider.find_reply_identity(in_reply_to, account))
+        original = await _bounded_provider_effect(provider.find_reply_original(in_reply_to, account))
     except TimeoutError:
-        raise MutationProviderError("reply identity lookup timed out") from None
-    if identity is None:
-        return command
-    derived = replace(command, from_address=identity)
-    _validate_sender_identity(derived, account)
-    return derived
+        raise MutationProviderError("reply original lookup timed out") from None
+    if original is None:
+        return command, False
+    if original.identity is not None and _reply_identity_applies(command, account):
+        command = replace(command, from_address=original.identity)
+        _validate_sender_identity(command, account)
+    if command.html:
+        return command, False
+    command = replace(command, body=quoted_reply_body(command.body, original))
+    _validate_content(command.subject, command.body, command.attachments)
+    return command, True
+
+
+def _require_quoted_reply(command: ComposeCommand, quoted: bool) -> None:
+    """With MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES, refuse a reply that does not quote."""
+    from mcp_email_server.config import _parse_bool_env
+
+    if quoted or (command.in_reply_to is None and command.references is None):
+        return
+    if _parse_bool_env(os.getenv("MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES")):
+        raise ValueError(
+            "This server requires replies to quote the original message, and this one could not be quoted. "
+            "Use save_draft or send_email with html=false and in_reply_to set to the Message-ID of a message "
+            "in this account; the server then appends the quote."
+        )
 
 
 def _result_limit_error() -> MutationProviderError:
@@ -1161,6 +1188,7 @@ class MarkReadService:
 class SaveToMailboxService(_MutationWorkflow):
     async def execute(self, command: SaveToMailboxCommand) -> AppendMutationOutcome:
         command.validate()
+        _require_quoted_reply(command, quoted=False)
         account = self._resolve(command.account_name)
         require_append_permissions(account.allowed_mutations, command.flags)
         _validate_recipient_policy(command, account)
@@ -1212,12 +1240,18 @@ class SaveDraftService(_MutationWorkflow):
         if mailbox is None:
             mailbox = await _bounded_provider_effect(access.provider.find_drafts_mailbox())
         validate_mailbox_name(mailbox)
-        command = await _with_reply_identity(command, access.provider, access.account)
-        # Discovery is a read; reopen fresh authority before the independent APPEND.
+        quoted = False
+        if _reply_lookup_applies(command, access.account):
+            command, quoted = await _with_reply_original(command, access.provider, access.account)
+        _require_quoted_reply(command, quoted)
+        read_senders = access.account.allowed_senders
+        # Discovery and the reply lookup are reads; reopen fresh authority before the independent APPEND.
         access = self._open(account)
         require_mutation(access.account.allowed_mutations, "draft")
         if access.account.drafts_mailbox != account.drafts_mailbox:
             raise PermissionError("Draft mailbox authority changed; retry")
+        if quoted and access.account.allowed_senders != read_senders:
+            raise PermissionError("Mutation sender policy changed; retry")
         _validate_recipient_policy(command, access.account)
         _validate_sender_identity(command, access.account)
         _preflight_attachment_sizes(command.attachments)
@@ -1400,14 +1434,20 @@ class SendService(_MutationWorkflow):
         self._require_send_capability(account)
         _validate_recipient_policy(command, account)
         _validate_sender_identity(command, account)
-        if _reply_identity_applies(command, account):
-            # The replied-to message lives in the incoming store; derivation is a
+        read_senders = None
+        quoted = False
+        if _reply_lookup_applies(command, account):
+            # The replied-to message lives in the incoming store; the lookup is a
             # read, so the outgoing authority below is resolved fresh afterwards.
             incoming = self._open(account, purpose="incoming")
             require_mutation(incoming.account.allowed_mutations, "send")
-            command = await _with_reply_identity(command, incoming.provider, incoming.account)
+            command, quoted = await _with_reply_original(command, incoming.provider, incoming.account)
+            read_senders = incoming.account.allowed_senders
+        _require_quoted_reply(command, quoted)
         access = self._open(account, purpose="outgoing")
         require_mutation(access.account.allowed_mutations, "send")
+        if quoted and access.account.allowed_senders != read_senders:
+            raise PermissionError("Mutation sender policy changed; retry")
         self._require_send_capability(access.account)
         _validate_recipient_policy(command, access.account)
         _validate_sender_identity(command, access.account)

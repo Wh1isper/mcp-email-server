@@ -684,11 +684,17 @@ addresses compose tools may write for that account (see
   resolved, again against freshly opened authority, and again at the provider
   effect boundary right before APPEND or SMTP `DATA`. Revoking an alias stops an
   operation that is already connected.
-- **Automatic selection.** `derive_reply_from` is a separate opt-in. When it is
-  off, no reply triggers an IMAP lookup, and send does not depend on one. When it
-  is on, the lookup reads only `BODY.PEEK` headers, treats a source blocked by
-  `allowed_senders` as not found, and only ever selects an address that the
-  list allows. A lookup failure fails the call rather than falling back.
+- **Automatic selection.** `derive_reply_from` is a separate opt-in. It uses the
+  replied-to message that a plain-text reply looks up anyway to quote it (see
+  [Quoted replies](tools.md#quoted-replies)); an HTML reply looks it up only
+  with this opt-in. The lookup reads with `BODY.PEEK`, treats a source blocked
+  by `allowed_senders` as not found without fetching its body, and only ever
+  selects an address that the list allows. A lookup failure fails the call
+  rather than falling back.
+- **Quoted content.** A reply quotes a message this account can already read,
+  into a draft or a message the caller asked to save or send. If
+  `allowed_senders` changes after the lookup, the fresh authority check before
+  APPEND or SMTP fails the call with a retry error instead of using the quote.
 - **Header versus envelope.** Only the RFC 5322 `From` header changes. The SMTP
   reverse-path stays the account address, and the provider decides whether that
   login may send with the alias. This setting does not make an address

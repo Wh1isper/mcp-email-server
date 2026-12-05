@@ -13,12 +13,14 @@ from mcp_email_server.application.mutations import (
     SendCommand,
     SenderIdentityDeniedError,
 )
+from mcp_email_server.application.replies import ReplyOriginal
 from mcp_email_server.config import EmailSettings, from_address_allowed
 from mcp_email_server.emails.classic import EmailClient
 from tests.test_mutation_application import _account, _services
 from tests.test_mutation_provider_outcomes import _imap
 
 IDENTITIES = ("*@lukaselsner.de", "*@lukius.de")
+ORIGINAL = ReplyOriginal(sender="x@example.test", date="", body="original", identity="lu@lukius.de")
 
 
 @pytest.mark.parametrize(
@@ -67,7 +69,7 @@ def test_env_account_defaults_to_account_address_only(monkeypatch: pytest.Monkey
 def _draft_services(**account_changes: object) -> tuple[object, MagicMock]:
     provider = MagicMock()
     provider.save_to_mailbox = AsyncMock(return_value=AppendMutationOutcome("succeeded", "draft-id", mailbox="Drafts"))
-    provider.find_reply_identity = AsyncMock(return_value="lu@lukius.de")
+    provider.find_reply_original = AsyncMock(return_value=ORIGINAL)
     account = _account(**{
         "drafts_mailbox": "Drafts",
         "email_address": "mail@account.test",
@@ -80,13 +82,12 @@ def _draft_services(**account_changes: object) -> tuple[object, MagicMock]:
 
 
 @pytest.mark.asyncio
-async def test_draft_uses_allowed_explicit_from_without_lookup() -> None:
+async def test_draft_keeps_allowed_explicit_from_on_reply() -> None:
     services, provider = _draft_services()
     await services.save_draft.execute(
         SaveDraftCommand("primary", (), "subject", "body", in_reply_to="<a@b>", from_address="Lu <lu@lukaselsner.de>")
     )
     assert provider.save_to_mailbox.await_args.args[0].from_address == "Lu <lu@lukaselsner.de>"
-    provider.find_reply_identity.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -112,14 +113,14 @@ async def test_explicit_account_address_is_allowed_without_allowlist() -> None:
 async def test_reply_draft_derives_from_replied_to_message() -> None:
     services, provider = _draft_services()
     await services.save_draft.execute(SaveDraftCommand("primary", (), "Re: x", "body", in_reply_to="<a@b>"))
-    assert provider.find_reply_identity.await_args.args[0] == "<a@b>"
+    assert provider.find_reply_original.await_args.args[0] == "<a@b>"
     assert provider.save_to_mailbox.await_args.args[0].from_address == "lu@lukius.de"
 
 
 @pytest.mark.asyncio
 async def test_reply_draft_keeps_account_from_when_nothing_matches() -> None:
     services, provider = _draft_services()
-    provider.find_reply_identity.return_value = None
+    provider.find_reply_original.return_value = None
     await services.save_draft.execute(SaveDraftCommand("primary", (), "Re: x", "body", in_reply_to="<a@b>"))
     assert provider.save_to_mailbox.await_args.args[0].from_address is None
 
@@ -130,12 +131,13 @@ async def test_reply_draft_keeps_account_from_when_nothing_matches() -> None:
     [(None, IDENTITIES, True), ("<a@b>", (), True), ("<a@b>", IDENTITIES, False)],
     ids=["not-a-reply", "no-identities", "derivation-off"],
 )
-async def test_no_lookup_without_reply_identities_or_opt_in(
+async def test_no_derived_from_without_reply_identities_or_opt_in(
     in_reply_to: str | None, allowed: tuple[str, ...], derive: bool
 ) -> None:
     services, provider = _draft_services(allowed_from_addresses=allowed, derive_reply_from=derive)
     await services.save_draft.execute(SaveDraftCommand("primary", (), "subject", "body", in_reply_to=in_reply_to))
-    provider.find_reply_identity.assert_not_awaited()
+    # A reply still looks the original up, to quote it.
+    assert provider.find_reply_original.await_count == (in_reply_to is not None)
     assert provider.save_to_mailbox.await_args.args[0].from_address is None
 
 
@@ -143,7 +145,7 @@ async def test_no_lookup_without_reply_identities_or_opt_in(
 async def test_draft_rechecks_identity_against_fresh_authority() -> None:
     provider = MagicMock()
     provider.save_to_mailbox = AsyncMock()
-    provider.find_reply_identity = AsyncMock(return_value="lu@lukius.de")
+    provider.find_reply_original = AsyncMock(return_value=ORIGINAL)
     account = _account(drafts_mailbox="Drafts", allowed_from_addresses=IDENTITIES, derive_reply_from=True)
     services, _, factory, _ = _services(account=account, provider=provider)
     factory.open.side_effect = [
@@ -158,7 +160,7 @@ async def test_draft_rechecks_identity_against_fresh_authority() -> None:
 @pytest.mark.asyncio
 async def test_reply_send_derives_from_through_incoming_lookup() -> None:
     provider = MagicMock()
-    provider.find_reply_identity = AsyncMock(return_value="lu@lukius.de")
+    provider.find_reply_original = AsyncMock(return_value=ORIGINAL)
     provider.send = AsyncMock(side_effect=RuntimeError("stop after capture"))
     account = _account(allowed_from_addresses=IDENTITIES, derive_reply_from=True)
     services, _, factory, _ = _services(account=account, provider=provider)
@@ -179,7 +181,7 @@ async def test_save_to_mailbox_never_derives_reply_identity() -> None:
     await services.save_to_mailbox.execute(
         SaveToMailboxCommand("primary", ("recipient@example.test",), "Re: x", "body", in_reply_to="<a@b>")
     )
-    provider.find_reply_identity.assert_not_awaited()
+    provider.find_reply_original.assert_not_awaited()
     assert provider.save_to_mailbox.await_args.args[0].from_address is None
 
 
@@ -246,12 +248,9 @@ def test_compose_uses_per_message_from_with_account_name_fallback(email_server) 
     assert client.envelope_sender == "mail@lukaselsner.de"
 
 
-def _headers_fetch(uid: str, headers: str) -> tuple[str, list[object]]:
+def _headers_fetch(uid: str, headers: str, item: str = "BODY[HEADER.FIELDS (MESSAGE-ID)]") -> tuple[str, list[object]]:
     raw = headers.replace("\n", "\r\n").encode()
-    return (
-        "OK",
-        [f"{uid} FETCH (UID {uid} BODY[HEADER.FIELDS (MESSAGE-ID)] {{{len(raw)}}}".encode(), bytearray(raw), b")"],
-    )
+    return ("OK", [f"{uid} FETCH (UID {uid} {item} {{{len(raw)}}}".encode(), bytearray(raw), b")"])
 
 
 def _reply_imap(search: dict[str, list[bytes]], fetches: dict[str, str]) -> AsyncMock:
@@ -271,13 +270,21 @@ def _reply_imap(search: dict[str, list[bytes]], fetches: dict[str, str]) -> Asyn
         return ("OK", search.get(selected[-1], [b""]))
 
     async def uid(command: str, uid_value: str, item: str) -> tuple[str, list[object]]:
-        return _headers_fetch(uid_value, fetches[uid_value])
+        # The header check comes first; the whole message is fetched only for the match.
+        return _headers_fetch(uid_value, fetches[uid_value], "BODY[]" if "BODY.PEEK[]" in item else "BODY[HEADER]")
 
     imap.select.side_effect = select
     imap.uid_search = AsyncMock(side_effect=uid_search)
     imap.uid.side_effect = uid
     imap.selected = selected
     return imap
+
+
+async def _identity(
+    client: EmailClient, in_reply_to: str, allowed: list[str], senders: list[str] | None = None
+) -> str | None:
+    original = await client.find_reply_original(in_reply_to, allowed, senders)
+    return None if original is None else original.identity
 
 
 @pytest.mark.asyncio
@@ -291,7 +298,7 @@ async def test_reply_identity_prefers_to_over_delivery_mailbox(email_server) -> 
         },
     )
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        identity = await client.find_reply_identity("<a@b>", list(IDENTITIES))
+        identity = await _identity(client, "<a@b>", list(IDENTITIES))
     assert identity == "Lu <LU@lukius.de>"
     assert imap.selected == ["INBOX"]
     assert imap.timeout == 30.0
@@ -308,7 +315,7 @@ async def test_reply_identity_searches_other_mailboxes_and_requires_exact_messag
         },
     )
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        identity = await client.find_reply_identity("<a@b>", list(IDENTITIES))
+        identity = await _identity(client, "<a@b>", list(IDENTITIES))
     assert identity == "info@lukaselsner.de"
     assert imap.selected == ["INBOX", "Archive"]
 
@@ -318,7 +325,7 @@ async def test_reply_identity_respects_read_sender_allowlist(email_server) -> No
     client = _client(email_server)
     imap = _reply_imap({"INBOX": [b"7"]}, {"7": "Message-ID: <a@b>\nFrom: blocked@example.test\nTo: lu@lukius.de\n\n"})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        identity = await client.find_reply_identity("<a@b>", list(IDENTITIES), ["friend@example.test"])
+        identity = await _identity(client, "<a@b>", list(IDENTITIES), ["friend@example.test"])
     assert identity is None
 
 
@@ -333,10 +340,10 @@ async def test_reply_identity_uses_first_hop_envelope_recipient_only(email_serve
     bcc = "X-Original-To: alias@lukius.de\nDelivered-To: mail@lukaselsner.de\nTo: list@example.test\nMessage-ID: <c@d>\n\n"
     imap = _reply_imap({"INBOX": [b"7"]}, {"7": forwarded})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        assert await client.find_reply_identity("<a@b>", list(IDENTITIES)) is None
+        assert await _identity(client, "<a@b>", list(IDENTITIES)) is None
     imap = _reply_imap({"INBOX": [b"8"]}, {"8": bcc})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        assert await client.find_reply_identity("<c@d>", list(IDENTITIES)) == "alias@lukius.de"
+        assert await _identity(client, "<c@d>", list(IDENTITIES)) == "alias@lukius.de"
 
 
 @pytest.mark.asyncio
@@ -345,7 +352,7 @@ async def test_reply_identity_accepts_bare_and_bracketed_message_ids(email_serve
     client = _client(email_server)
     imap = _reply_imap({"INBOX": [b"7"]}, {"7": "Message-ID: <parent@example.test>\nTo: lu@lukius.de\n\n"})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        assert await client.find_reply_identity(in_reply_to, list(IDENTITIES)) == "lu@lukius.de"
+        assert await _identity(client, in_reply_to, list(IDENTITIES)) == "lu@lukius.de"
 
 
 @pytest.mark.asyncio
@@ -354,7 +361,7 @@ async def test_reply_identity_supports_internationalized_mailbox(email_server) -
     raw = "Message-ID: <a@b>\nTo: User <用户@example.test>\n\n"
     imap = _reply_imap({"INBOX": [b"7"]}, {"7": raw})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        identity = await client.find_reply_identity("<a@b>", ["*@example.test"])
+        identity = await _identity(client, "<a@b>", ["*@example.test"])
     assert identity == '"User" <用户@example.test>'
     message = client.compose_message(["to@example.test"], "s", "b", from_address=identity)
     assert email.utils.parseaddr(str(message["From"])) == ("User", "用户@example.test")
@@ -366,7 +373,7 @@ async def test_reply_identity_ignores_foreign_recipients(email_server) -> None:
     client = _client(email_server)
     imap = _reply_imap({"INBOX": [b"7"]}, {"7": "Message-ID: <a@b>\nTo: someone@example.test\n\n"})
     with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
-        assert await client.find_reply_identity("<a@b>", list(IDENTITIES)) is None
+        assert await _identity(client, "<a@b>", list(IDENTITIES)) is None
 
 
 @pytest.mark.asyncio

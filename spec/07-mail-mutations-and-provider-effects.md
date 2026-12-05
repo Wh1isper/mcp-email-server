@@ -164,6 +164,18 @@ Send opens incoming authority for this read and resolves outgoing authority
 fresh afterwards. `save_to_mailbox` and `forward_email` never derive an
 identity. The SMTP reverse-path is unaffected (see SMTP Delivery).
 
+A plain-text `save_draft` or `send_email` reply quotes its original, found by the
+same lookup, which then also fetches the body of the match (the first copy, INBOX
+first). The quote is an attribution line from a process-wide template (date in
+the process's local time zone, its date part dropped when the `Date` header is
+missing or out of range) followed by the original as `> ` lines, an HTML-only
+body converted to text first. It is appended below the caller's body and cut at
+a line boundary so the whole body stays within the body limit; the caller's text
+is never shortened. No match leaves the body unchanged; a process-wide
+require switch turns every reply that does not quote into a rejection before
+the effect. A sender policy change between the lookup and the fresh authority
+before the effect fails the operation.
+
 ## Save or Append
 
 `save_to_mailbox` requires `append`, even when its destination happens to be a
@@ -493,6 +505,10 @@ enter public errors.
 - Draft-only authority exposes no caller mailbox/flags, chooses only configured
   or unique special-use Drafts, never creates/guesses a mailbox, and shares MIME
   serialization/UTF-8/attachment/APPEND evidence with the existing append path.
+- A quoted reply ending exactly at the body limit keeps every line; one byte more
+  cuts it with a marker line. An extreme `Date` header or an HTML table original
+  never fails the reply, and the require switch rejects a reply without a quote
+  before any effect.
 - Junk moves preserve explicit-destination compatibility, reject conflicting
   selectors and non-selectable/ambiguous discovery, reopen authority before
   moving, report resolved placement, and restore with newly listed source UIDs.

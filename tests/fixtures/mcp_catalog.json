@@ -966,7 +966,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "Message-ID of the email being replied to. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
+                        "description": "Message-ID of the email being replied to. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition. The server looks the message up in this account and, for a plain-text reply, appends an attribution line and the original quoted with '> ' below body; do not quote it yourself.",
                         "title": "In Reply To"
                     },
                     "references": {
@@ -1438,7 +1438,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "Message-ID of the email being replied to. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
+                        "description": "Message-ID of the email being replied to. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition. The server looks the message up in this account and, for a plain-text reply, appends an attribution line and the original quoted with '> ' below body; do not quote it yourself.",
                         "title": "In Reply To"
                     },
                     "references": {

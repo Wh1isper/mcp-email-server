@@ -36,6 +36,7 @@ from aiosmtplib.errors import (
     SMTPTimeoutError,
 )
 from bs4 import BeautifulSoup
+from bs4.element import NavigableString
 
 from mcp_email_server.application.limits import (
     APPLICATION_LIMITS,
@@ -67,6 +68,7 @@ from mcp_email_server.application.mutations import (
     normalize_thread_message_ids,
     validate_mailbox_name,
 )
+from mcp_email_server.application.replies import ReplyOriginal
 from mcp_email_server.config import (
     EmailServer,
     EmailSettings,
@@ -868,12 +870,8 @@ def _decoded_payload(message: Message) -> bytes | None:
     return payload if isinstance(payload, bytes) else None
 
 
-def _html_to_text(html: str) -> str:
-    """Convert an HTML email body to readable plain text."""
-    soup = BeautifulSoup(html, "html.parser")
-    for element in soup(["script", "style"]):
-        element.decompose()
-
+def _inline_link_targets(soup: BeautifulSoup) -> None:
+    """Replace each content link with its text followed by the target."""
     for link in soup.find_all("a"):
         href = str(link.get("href") or "").strip()
         normalized_href_scheme = re.sub(r"[\x00-\x20]+", "", href).lower()
@@ -884,11 +882,56 @@ def _html_to_text(html: str) -> str:
         replacement = href if not link_text or link_text == href else f"{link_text} ({href})"
         link.replace_with(replacement)
 
+
+def _html_to_text(html: str) -> str:
+    """Convert an HTML email body to readable plain text."""
+    soup = BeautifulSoup(html, "html.parser")
+    for element in soup(["script", "style"]):
+        element.decompose()
+    _inline_link_targets(soup)
     soup.smooth()
     text = soup.get_text(separator="\n")
     text = re.sub(r"\n\s*\n", "\n\n", text)
     text = re.sub(r"[ \t]+", " ", text)
     return text.strip()
+
+
+_HTML_BLOCK_TAGS = re.compile(
+    r"^(?:address|article|blockquote|div|dl|footer|h[1-6]|header|hr|ol|p|pre|section|table|ul)$"
+)
+# Rows and list items end their line without the blank line that separates blocks.
+_HTML_LINE_TAGS = ["dd", "dt", "li", "tr"]
+
+
+def _html_to_quote_text(html: str) -> str:
+    """Convert an HTML-only body to text for a reply quote.
+
+    Unlike ``_html_to_text``, inline markup stays on its line: only block
+    elements and ``<br>`` break lines, and the cells of a table row are joined
+    with `` | ``.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    for element in soup(["head", "script", "style", "title"]):
+        element.decompose()
+    _inline_link_targets(soup)
+    # Source line breaks are layout whitespace; only the markup below breaks lines.
+    for text in soup.find_all(string=True):
+        if type(text) is NavigableString and text.find_parent("pre") is None:
+            text.replace_with(re.sub(r"\s+", " ", text))
+    for line_break in soup.find_all("br"):
+        line_break.replace_with("\n")
+    for cell in soup.find_all(["td", "th"]):
+        if cell.find_previous_sibling(["td", "th"]) is not None:
+            cell.insert_before(" | ")
+    for item in soup.find_all(_HTML_LINE_TAGS):
+        item.insert_after("\n")
+    for block in soup.find_all(_HTML_BLOCK_TAGS):
+        block.insert_before("\n")
+        block.insert_after("\n")
+    lines = [" ".join(line.split()) for line in soup.get_text().split("\n")]
+    # A separator next to a cell that holds whole blocks ends up alone or at a line edge.
+    text = "\n".join("" if line == "|" else line.removeprefix("| ").removesuffix(" |") for line in lines)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def _discard_imap_after_sync_failure(
@@ -2880,27 +2923,31 @@ class EmailClient:
             "saved_path": str(save_file.resolve()),
         }
 
-    async def find_reply_identity(
+    async def find_reply_original(
         self,
         in_reply_to: str,
         allowed_from_addresses: list[str],
         allowed_senders: list[str] | None = None,
-    ) -> str | None:
-        """Return the allowed own address a replied-to message was sent to.
+    ) -> ReplyOriginal | None:
+        """Find the message a reply answers and return what the reply takes from it.
 
         Looks the single Message-ID in ``in_reply_to`` up in INBOX first, then in
-        every other selectable mailbox, all in one IMAP session. Candidates are
-        To, Cc, then the original envelope recipient: the bottom-most
-        X-Original-To. Later hops (forwarding aliases) and Delivered-To (the
-        final mailbox) never count, so a forwarded message cannot pick an
-        internal relay address.
-        A message whose sender the read allowlist blocks counts as not found.
-        The match keeps the display name the message showed for it, if any.
-        Returns None when nothing matches; the caller then keeps the account From.
-        A bare Message-ID is bracketed first, as threading headers are.
+        every other selectable mailbox, all in one IMAP session. The first message
+        with exactly that Message-ID is the original; one whose sender the read
+        allowlist blocks counts as not found, and its body is never fetched.
+        Returns its From, Date, and plain-text body (an HTML-only body is
+        converted), plus the reply identity: the allowed own address it was sent
+        to. Candidates are To, Cc, then the original envelope recipient: the
+        bottom-most X-Original-To. Later hops (forwarding aliases) and
+        Delivered-To (the final mailbox) never count, so a forwarded message
+        cannot pick an internal relay address. The identity keeps the display
+        name the message showed for it, if any.
+        Returns None when nothing matches; the caller then neither quotes nor
+        changes the From. A bare Message-ID is bracketed first, as threading
+        headers are.
         """
         message_ids = normalize_thread_message_ids(in_reply_to).split()
-        if len(message_ids) != 1 or not allowed_from_addresses:
+        if len(message_ids) != 1:
             return None
         message_id = message_ids[0]
         imap = await self._connect_imap()
@@ -2930,23 +2977,23 @@ class EmailClient:
                 )
                 _raise_for_imap_command_failure(search_response, f"SEARCH mailbox {mailbox}")
                 for uid in _normalize_search_uids(search_response[1]):
-                    identity = await self._reply_identity_for_uid(
+                    original = await self._reply_original_for_uid(
                         imap, uid, message_id, allowed_from_addresses, allowed_senders
                     )
-                    if identity is not None:
-                        return identity
+                    if original is not None:
+                        return original
             return None
         finally:
             await _best_effort_imap_logout(imap)
 
-    async def _reply_identity_for_uid(
+    async def _reply_original_for_uid(
         self,
         imap: aioimaplib.IMAP4_SSL | aioimaplib.IMAP4,
         uid: str,
         message_id: str,
         allowed_from_addresses: list[str],
         allowed_senders: list[str] | None,
-    ) -> str | None:
+    ) -> ReplyOriginal | None:
         fetch_response = await imap.uid(
             "fetch",
             uid,
@@ -2962,6 +3009,28 @@ class EmailClient:
             return None
         if allowed_senders and not sender_allowed(str(headers.get("From", "")), allowed_senders):
             return None
+        data = await self._fetch_email_with_formats(imap, uid)
+        raw_email = self._extract_raw_email(data) if data else None
+        # Found but unreadable fails the reply rather than dropping its quote.
+        if not raw_email:
+            raise ValueError("Could not read the message named by in_reply_to")
+        if len(raw_email) > MAX_RAW_EMAIL_BYTES:
+            raise ValueError("The message named by in_reply_to exceeds the raw message size limit")
+        message = BytesParser(policy=default).parsebytes(raw_email)
+        parts = [part for part, is_attachment in self._iter_content_parts(message) if not is_attachment]
+        body = "".join(self._decode_text_part(part) for part in parts if part.get_content_type() == "text/plain")
+        if not body.strip():
+            html = "".join(self._decode_text_part(part) for part in parts if part.get_content_type() == "text/html")
+            body = _html_to_quote_text(html)
+        return ReplyOriginal(
+            sender=str(message.get("From", "")),
+            date=_first_thread_header(message, "Date") or "",
+            body=body,
+            identity=self._reply_identity(headers, allowed_from_addresses) if allowed_from_addresses else None,
+        )
+
+    @staticmethod
+    def _reply_identity(headers: Message, allowed_from_addresses: list[str]) -> str | None:
         # Trace headers are prepended per hop: the last one is the first hop.
         original_recipients = [str(value) for value in headers.get_all("X-Original-To", [])][-1:]
         candidates = [

@@ -331,6 +331,27 @@ Only the `From` header changes. The SMTP reverse-path (`MAIL FROM`) is always th
 account address, so the SMTP provider must accept that account sending with an
 alias `From`.
 
+## Quoted replies
+
+`save_draft` and `send_email` quote the original below a plain-text reply (see
+[Quoted replies](tools.md#quoted-replies)). Two process environment variables
+shape it. They are read on every reply and apply to all accounts.
+
+- `MCP_EMAIL_SERVER_REPLY_ATTRIBUTION` is the line above the quote, by default
+  `On {date:%Y-%m-%d %H:%M}, {name} wrote:`. It may use `{date}` with an
+  optional strftime format, `{name}` (the display name, or the address when
+  there is none) and `{address}`. The date is shown in the local time zone of
+  the server process, so set `TZ` where the default is UTC, as in most
+  containers. When the original has no usable `Date` header, the line drops
+  everything up to the last `{date}` field: the default then reads
+  `{name} wrote:`. A German example is
+  `Am {date:%d.%m.%y} um {date:%H:%M} schrieb {name}:`. Any other field makes
+  replies fail.
+- `MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES` (default `false`) rejects a reply
+  that would go out without the quote: the original is not found, `html` is
+  true, only `references` is set, or the call is `save_to_mailbox` with
+  threading headers.
+
 ## Mail mutation permissions
 
 `allowed_mutations` controls mail writes independently of recipient/sender
@@ -907,6 +928,8 @@ values are treated as false. Do not add surrounding whitespace to these values.
 | `MCP_EMAIL_SERVER_METADATA_REFRESH_TIMEOUT_SECONDS` | `60`                                     | Per-batch timeout for a metadata projection refresh, from 1 to 3600 seconds. It does not change other IMAP or SMTP deadlines.                                                                                     |
 | `MCP_EMAIL_SERVER_METADATA_HEADER_BUDGET_BYTES`     | `4194304`                                | Aggregate raw-header budget. 65536 through 67108864 bytes. A refresh applies it to each UID batch; a filtered metadata query applies it once.                                                                     |
 | `MCP_EMAIL_SERVER_METADATA_REFRESH_BATCH_SIZE`      | `100`                                    | Newest-first UID count for one refresh batch, from 1 to 1000. The batch is also capped so maximum-size headers cannot exceed the header budget.                                                                   |
+| `MCP_EMAIL_SERVER_REPLY_ATTRIBUTION`                | `On {date}, {name} wrote:`               | Line above the quote in replies; the default formats `{date}` as `%Y-%m-%d %H:%M`. See [Quoted replies](#quoted-replies).                                                                                         |
+| `MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES`           | `false`                                  | Reject replies that cannot quote the original. See [Quoted replies](#quoted-replies).                                                                                                                             |
 
 `MCP_EMAIL_SERVER_IMAP_NON_ASCII_SEARCH` is read when a search runs. It is not
 copied onto an environment-created account. A legacy `[[emails]]` entry can set
