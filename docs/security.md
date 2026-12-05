@@ -677,6 +677,9 @@ The allowlist protects:
 - The `forward_email` source read and SMTP handoff. A blocked source is
   indistinguishable from a missing message, and a sender policy tightened after
   the read is rechecked before SMTP, so a forward never reveals or delivers it.
+- The source read of a quoted reply (`reply_email_id` on `save_draft` and
+  `send_email`). It follows the same rules as the `forward_email` source read,
+  and the sender is rechecked before the APPEND or SMTP submission.
 - Deletion and approved flag/read-state mutations.
 - Move and archive operations.
 

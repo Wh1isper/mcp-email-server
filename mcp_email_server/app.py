@@ -656,7 +656,9 @@ async def list_allowed_senders() -> PolicyDiscoveryResult:
 
 @mcp.tool(
     description=(
-        "Send one email using the specified account. Supports reply threading. Partial or ambiguous SMTP "
+        "Send one email using the specified account. Supports reply threading; with reply_email_id the server "
+        "reads the replied message, sets the threading headers, and quotes the original below body. Partial or "
+        "ambiguous SMTP "
         "delivery reports per-recipient succeeded/failed/unknown status and reports the independent Sent-copy "
         "outcome separately; ambiguous effects are not retried automatically. The response names the delivered "
         "message's RFC Message-Id once the provider accepts the message data, and reports no identifier for an "
@@ -680,7 +682,10 @@ async def send_email(
     ],
     subject: Annotated[
         str,
-        Field(max_length=APPLICATION_LIMITS.subject_bytes, description="The subject of the email."),
+        Field(
+            max_length=APPLICATION_LIMITS.subject_bytes,
+            description="The subject of the email. In reply mode an empty subject becomes 'Re: <original subject>'.",
+        ),
     ],
     body: Annotated[
         str,
@@ -722,6 +727,26 @@ async def send_email(
             description="Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition. Usually includes in_reply_to plus ancestors.",
         ),
     ] = None,
+    reply_email_id: Annotated[
+        UidInput | None,
+        Field(
+            default=None,
+            description=(
+                "Reply mode: UID of the message this email answers. The server reads that message, sets "
+                "In-Reply-To and References from it, uses 'Re: <original subject>' when subject is empty, and "
+                "quotes the original below body as plain text after an attribution line. Do not pass "
+                "in_reply_to or references with it; html must be false."
+            ),
+        ),
+    ] = None,
+    reply_mailbox: Annotated[
+        str | None,
+        Field(
+            default=None,
+            max_length=APPLICATION_LIMITS.mailbox_bytes,
+            description="Mailbox that holds reply_email_id. Defaults to INBOX.",
+        ),
+    ] = None,
     reply_to: Annotated[
         str | None,
         Field(
@@ -745,6 +770,8 @@ async def send_email(
                 in_reply_to=in_reply_to,
                 references=references,
                 reply_to=reply_to,
+                reply_email_id=reply_email_id,
+                reply_mailbox=reply_mailbox,
             )
         )
     except RecipientPolicyDeniedError as exc:
@@ -955,7 +982,7 @@ async def save_to_mailbox(
 
 
 @mcp.tool(
-    description="Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags.",
+    description="Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags. For a reply, pass reply_email_id: the server reads the replied message, sets the threading headers, and quotes the original below body.",
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True),
 )
 async def save_draft(
@@ -964,7 +991,10 @@ async def save_draft(
     ],
     subject: Annotated[
         str,
-        Field(max_length=APPLICATION_LIMITS.subject_bytes, description="The subject of the email."),
+        Field(
+            max_length=APPLICATION_LIMITS.subject_bytes,
+            description="The subject of the email. In reply mode an empty subject becomes 'Re: <original subject>'.",
+        ),
     ],
     body: Annotated[
         str,
@@ -1014,6 +1044,26 @@ async def save_draft(
             description="Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
         ),
     ] = None,
+    reply_email_id: Annotated[
+        UidInput | None,
+        Field(
+            default=None,
+            description=(
+                "Reply mode: UID of the message this draft answers. The server reads that message, sets "
+                "In-Reply-To and References from it, uses 'Re: <original subject>' when subject is empty, and "
+                "quotes the original below body as plain text after an attribution line. Do not pass "
+                "in_reply_to or references with it; html must be false."
+            ),
+        ),
+    ] = None,
+    reply_mailbox: Annotated[
+        str | None,
+        Field(
+            default=None,
+            max_length=APPLICATION_LIMITS.mailbox_bytes,
+            description="Mailbox that holds reply_email_id. Defaults to INBOX.",
+        ),
+    ] = None,
 ) -> str:
     outcome = await get_application_runtime().mutations.save_draft.execute(
         SaveDraftCommand(
@@ -1027,6 +1077,8 @@ async def save_draft(
             attachments=tuple(attachments or ()),
             in_reply_to=in_reply_to,
             references=references,
+            reply_email_id=reply_email_id,
+            reply_mailbox=reply_mailbox,
         )
     )
     warning = "; warning: reconciliation needed" if outcome.reconciliation_needed else ""

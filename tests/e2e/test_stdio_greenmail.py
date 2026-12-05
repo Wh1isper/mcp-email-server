@@ -885,6 +885,83 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
 
 
 @pytest.mark.asyncio
+async def test_quoted_reply_draft_and_required_quote_over_stdio(tmp_path: Path) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["INBOX", "Drafts"])
+    message = EmailMessage()
+    message["From"] = f"Jörg Bob <{BOB[0]}>"
+    message["To"] = ALICE[0]
+    message["Subject"] = "Grüße zum Angebot"
+    message["Date"] = "Sun, 25 Oct 2026 08:21:00 +0000"
+    message["Message-ID"] = "<quote-source@example.test>"
+    message["References"] = "<quote-root@example.test>"
+    message.set_content("<p>Hallo <b>Alice</b>,</p><p>anbei das Angebot.</p><blockquote>&gt; alt</blockquote>", "html")
+    with _imap_session(ALICE) as client:
+        status, _ = client.append("INBOX", None, None, message.as_bytes(policy=policy.SMTP))
+        assert status == "OK"
+    original = _wait_for_message(ALICE, "INBOX", "Grüße zum Angebot")
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        CONFIG_TEMPLATE.replace('account_name = "alice"\n', 'account_name = "alice"\ndrafts_mailbox = "Drafts"\n'),
+        encoding="utf-8",
+    )
+    config_path.chmod(0o600)
+    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env.update({
+        "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
+        "MCP_EMAIL_SERVER_REPLY_ATTRIBUTION": "Am {date:%d.%m.%y} um {date:%H:%M} schrieb {name}:",
+        "MCP_EMAIL_SERVER_REPLY_TIMEZONE": "Europe/Berlin",
+        "MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES": "true",
+    })
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=server_env, cwd=Path.cwd()
+    )
+    async with stdio_client(server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
+            await session.initialize()
+            rejected = await session.call_tool(
+                "save_draft",
+                arguments={
+                    "account_name": "alice",
+                    "recipients": [BOB[0]],
+                    "subject": "Re: unquoted",
+                    "body": "No quote",
+                    "in_reply_to": "<quote-source@example.test>",
+                },
+            )
+            assert rejected.isError is True
+            assert "reply_email_id" in _text_content(rejected)
+            await _call_tool(
+                session,
+                "save_draft",
+                {
+                    "account_name": "alice",
+                    "recipients": [BOB[0]],
+                    "subject": "",
+                    "body": "Danke, passt.",
+                    "reply_email_id": original.uid,
+                },
+            )
+
+    draft = _wait_for_message(ALICE, "Drafts", "Re: Grüße zum Angebot")
+    assert _find_message(ALICE, "Drafts", "Re: unquoted") is None
+    assert r"\Draft" in draft.flags
+    assert draft.message["In-Reply-To"] == "<quote-source@example.test>"
+    assert draft.message["References"] == "<quote-root@example.test> <quote-source@example.test>"
+    assert draft.message.get_content_charset() == "utf-8"
+    assert draft.message.get_content().splitlines() == [
+        "Danke, passt.",
+        "",
+        "Am 25.10.26 um 09:21 schrieb Jörg Bob:",
+        "> Hallo Alice,",
+        ">",
+        "> anbei das Angebot.",
+        ">",
+        ">> alt",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(BOB, ["INBOX"])

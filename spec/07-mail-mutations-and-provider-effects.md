@@ -418,6 +418,42 @@ outcomes are represented independently under the rules above; an ambiguous SMTP
 outcome is `unknown`, sets `reconciliation_needed`, and is never automatically
 replayed.
 
+## Quoted Replies
+
+`save_draft` and `send_email` accept a reply source: the UID and mailbox of the
+message being answered. With a reply source, the workflow reads that message
+under the same rules as the forward source read above (bounded, single IMAP
+session, sender allowlist with a not-found-shaped denial, fail closed) before
+the APPEND or SMTP effect, and derives the reply from it:
+
+- In-Reply-To is the source's Message-ID; References is the source's References,
+  or its single In-Reply-To ID when it has none, followed by its Message-ID. A
+  chain over the header limit keeps the first ID and drops the oldest ancestors
+  after it. A source without a usable Message-ID yields no In-Reply-To.
+- An empty caller subject becomes `Re: <source subject>`, not prefixed again
+  when the source subject already starts with `Re:` in any letter case. A
+  non-empty caller subject is kept.
+- The body is the caller's text, an attribution line, and the source's plain
+  text with each line quoted (`> `, or `>` before an existing quote marker). An
+  HTML-only source is converted to text with block-level line breaks. The
+  attribution template, its date-free variant, and its time zone are process
+  settings; an absent or unparseable Date header uses the date-free variant and
+  no date is fabricated. When the quote would exceed the compose body limit,
+  trailing quoted lines are replaced by one `> [...]` line; the caller's text is
+  never shortened.
+
+Caller-supplied In-Reply-To or References and HTML bodies are rejected with a
+reply source instead of being overwritten. A failed, denied, cancelled, or
+timed-out source read aborts the workflow before the APPEND or SMTP effect; a
+reply is never stored or sent without its quote. The source sender is checked
+again against freshly resolved sender policy before the effect, and the provider
+guard rechecks it at the effect boundary.
+
+The process setting `MCP_EMAIL_SERVER_REQUIRE_QUOTED_REPLIES` (default off)
+makes the reply source mandatory: `save_draft` and `send_email` reject
+In-Reply-To or References without a reply source, and `save_to_mailbox` rejects
+them altogether, before account resolution or provider access.
+
 ## Authority Changes Between Effects
 
 Before sent-copy, destination creation, or another independent effect, the
@@ -542,3 +578,12 @@ enter public errors.
     revocation between existence check and CREATE, and that no other workflow
     issues CREATE. The explicitly opted-in protocol executor is a separate native
     primitive surface, not a focused workflow.
+16. Quoted reply tests prove threading-header, subject, and quote derivation
+    for plain, HTML-only, multipart, and non-ASCII sources and for sources that
+    already contain quotes; that the attribution template and time zone apply
+    and a missing date uses the date-free template; that the quote is cut at
+    the body limit with a marker; that caller threading headers or HTML are
+    rejected in reply mode; that a blocked, failed, or timed-out source read and
+    a sender policy tightened after the read abort before APPEND or SMTP; and
+    that the required-quote setting rejects unquoted replies before provider
+    access while leaving the default behavior unchanged.
