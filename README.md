@@ -115,6 +115,16 @@ also publish Linux `amd64`/`arm64` images at
 
 See [CONTRIBUTING.md](https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md).
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=wh1isper%2Fmcp-email-server&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=wh1isper/mcp-email-server&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=wh1isper/mcp-email-server&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=wh1isper/mcp-email-server&type=date&legend=top-left" />
+ </picture>
+</a>
+
 ## License
 
 This project is licensed under the terms of the [LICENSE](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE).
