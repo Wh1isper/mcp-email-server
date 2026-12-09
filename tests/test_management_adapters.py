@@ -18,11 +18,13 @@ from mcp_email_server.adapters import management as management_module
 from mcp_email_server.adapters.management import LocalManagementBackend
 from mcp_email_server.application.management import (
     BindingRole,
+    CatalogService,
     ConnectivityCheckError,
     EndpointSummary,
     LegacyAccountSnapshot,
     LegacySourceSnapshot,
     ManagementError,
+    RevisionConflictError,
 )
 from mcp_email_server.bootstrap import BootstrapError, read_bootstrap, write_bootstrap
 from mcp_email_server.config import EmailSettings, Settings
@@ -722,3 +724,44 @@ def test_guarded_import_cutover_commits_only_after_final_source_and_target_check
     assert selected.mode == "managed"
     assert selected.revision == 2
     assert selected.db_path == catalog.path
+
+
+@pytest.mark.parametrize("source_kind", ["toml", "environment"])
+@pytest.mark.parametrize(
+    ("setting", "toml_value", "env_value"),
+    [
+        ("enable_attachment_content", "true", "true"),
+        ("enable_pgp_decryption", "true", "true"),
+        ("allowed_mutations", '["draft"]', "draft"),
+    ],
+)
+def test_policy_only_legacy_source_requires_explicit_import(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    source_kind: str,
+    setting: str,
+    toml_value: str,
+    env_value: str,
+) -> None:
+    config = tmp_path / "config.toml"
+    monkeypatch.setenv("MCP_EMAIL_SERVER_CONFIG_PATH", str(config))
+    if source_kind == "toml":
+        config.write_text(f"{setting} = {toml_value}\n", encoding="utf-8")
+        config.chmod(0o600)
+    else:
+        monkeypatch.setenv(f"MCP_EMAIL_SERVER_{setting.upper()}", env_value)
+
+    service = CatalogService(LocalManagementBackend())
+    before = service.status()
+    assert before.legacy_source is not None
+    assert before.legacy_source.account_count == 0
+    assert before.legacy_source.policy_customized
+    assert before.selected_catalog is None
+
+    with pytest.raises(RevisionConflictError):
+        service.initialize_default(expected_bootstrap_revision=before.bootstrap_revision, require_empty_install=True)
+    assert service.status() == before
+
+    prepared = service.initialize_default(expected_bootstrap_revision=before.bootstrap_revision)
+    assert prepared.mode == "legacy"
+    assert prepared.restart_required is False

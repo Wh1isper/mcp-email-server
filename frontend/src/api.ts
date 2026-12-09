@@ -163,9 +163,10 @@ export const createApi = (fetcher: typeof fetch = window.fetch.bind(window)): Ma
     async logout() {
       try {
         await mutate<unknown>('session/logout', {})
-      } finally {
-        csrf = null
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401)) throw error
       }
+      csrf = null
     },
     status: () => request<ManagementStatus>('status'),
     initializeDefaultCatalog: (expectedBootstrapRevision, requireEmptyInstall) =>

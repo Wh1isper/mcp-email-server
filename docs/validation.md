@@ -1,9 +1,5 @@
 # Validation
 
-> This page validates the current source checkout. Published packages may lag
-> development-branch behavior; see
-> [Version availability](getting-started.md#version-availability).
-
 The repository includes a Docker-backed black-box baseline for the current
 application. It verifies that the installed MCP stdio server can communicate
 with real SMTP and IMAP sockets before architecture changes are accepted.

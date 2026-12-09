@@ -10,6 +10,7 @@ copyright: Maintained by <a href="https://github.com/wh1isper">wh1isper</a>.
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
+  - Email Providers: providers.md
   - Configuration: configuration.md
   - Validation: validation.md
   - MCP Tools: tools.md
@@ -18,6 +19,10 @@ nav:
   - Guides: guides.md
   - Troubleshooting: troubleshooting.md
   - Contributing: https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md
+
+validation:
+  links:
+    anchors: warn
 
 plugins:
   - search
@@ -53,6 +58,7 @@ extra:
       link: https://pypi.org/project/mcp-email-server
 
 markdown_extensions:
+  - attr_list
   - toc:
       permalink: true
   - pymdownx.arithmatex:

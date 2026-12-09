@@ -1,9 +1,5 @@
 # Guides
 
-> **Version scope:** Managed-mode workflows in this page are Local Email App V2
-> behavior. See [Version availability](getting-started.md#version-availability)
-> before using them with a PyPI installation.
-
 These examples cover common configurations that need more control than the
 basic UI provides.
 
@@ -117,64 +113,8 @@ for result statuses.
 
 ## ProtonMail Bridge and self-signed TLS
 
-Local bridges commonly expose IMAP through STARTTLS with a locally issued
-certificate. A typical environment configuration is:
-
-```json
-{
-  "mcpServers": {
-    "mcp-email-server": {
-      "command": "uvx",
-      "args": ["mcp-email-server@latest", "stdio"],
-      "env": {
-        "MCP_EMAIL_SERVER_ACCOUNT_NAME": "protonmail",
-        "MCP_EMAIL_SERVER_EMAIL_ADDRESS": "john@example.com",
-        "MCP_EMAIL_SERVER_PASSWORD": "bridge-password",
-        "MCP_EMAIL_SERVER_IMAP_HOST": "127.0.0.1",
-        "MCP_EMAIL_SERVER_IMAP_PORT": "1143",
-        "MCP_EMAIL_SERVER_IMAP_SSL": "false",
-        "MCP_EMAIL_SERVER_IMAP_START_SSL": "true",
-        "MCP_EMAIL_SERVER_IMAP_VERIFY_SSL": "false",
-        "MCP_EMAIL_SERVER_SMTP_HOST": "127.0.0.1",
-        "MCP_EMAIL_SERVER_SMTP_PORT": "1025",
-        "MCP_EMAIL_SERVER_SMTP_SSL": "false",
-        "MCP_EMAIL_SERVER_SMTP_START_SSL": "true",
-        "MCP_EMAIL_SERVER_SMTP_VERIFY_SSL": "false"
-      }
-    }
-  }
-}
-```
-
-Equivalent TOML:
-
-```toml
-[[emails]]
-account_name = "protonmail"
-full_name = "John Doe"
-email_address = "john@example.com"
-
-[emails.incoming]
-user_name = "bridge-username"
-password = "bridge-password"
-host = "127.0.0.1"
-port = 1143
-use_ssl = false
-start_ssl = true
-verify_ssl = false
-
-[emails.outgoing]
-user_name = "bridge-username"
-password = "bridge-password"
-host = "127.0.0.1"
-port = 1025
-use_ssl = false
-start_ssl = true
-verify_ssl = false
-```
-
-Use the exact credentials and ports shown by the local bridge. Disable
-certificate verification only for a bridge running on a trusted local endpoint.
+See [Proton Mail Bridge](providers.md#proton-mail-bridge) for local ports,
+credentials, and certificate settings.
 
 ## Separate IMAP and SMTP credentials
 

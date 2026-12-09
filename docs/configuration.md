@@ -1,9 +1,5 @@
 # Configuration
 
-> **Version scope:** Managed mode and the embedded React UI on this page are
-> Local Email App V2 behavior. See [Version availability](getting-started.md#version-availability)
-> before using these commands with a PyPI installation.
-
 mcp-email-server supports two explicitly selectable configuration modes:
 
 - `legacy` keeps account configuration in TOML and composes documented
@@ -70,7 +66,7 @@ effective legacy source, then binds
 both the zero revision and absent-file proof under the same secure cross-process
 platform lock used by legacy settings writes. No GET mutates state.
 If effective TOML/environment legacy content exists, the UI does not initialize
-automatically; **Import existing settings** is an explicit preparation and
+automatically; **Import legacy settings** is an explicit preparation and
 review action. A fresh installation creates the catalog and selects managed mode
 in one step. With existing v1 content, preparation records the migration
 destination while legacy remains selected; it does not import or contact a
@@ -78,25 +74,19 @@ provider. A complete reviewed import automatically selects managed mode when all
 source account types are supported. Failure or unsupported provider types leave
 legacy selected, and no path restarts the process automatically.
 
-The UI is account-first and has two primary destinations. **Email accounts**
-lists saved accounts and keeps edit, pause/enable, soft removal, and password
-rotation in each account's context. The add form is email/password-first.
-It derives an editable sender name and account nickname, uses finite presets for
-common email services, and otherwise suggests `imap.<email-domain>` and
-`smtp.<email-domain>`. Suggestions continue changing only while their fields are
-untouched. There is no redundant connection preview. Advanced server, login,
-port, security, certificate, and Sent-folder fields are folded behind progressive
-disclosure, as is optional outgoing mail; changing an untouched security default
-also moves between the corresponding standard ports. **Settings & help** folds
-importing earlier settings, sending/attachment safety, account checks, and email
-search checks into optional sections and does not load a section until it is
-opened. Per-role password changes remain in the affected account's **Password**
-context. A failed save displays an error and leaves the current binding authority
-unchanged. Provider connectivity testing and its route are absent from
-the Web UI; use the CLI `account test` diagnostic instead. When the
-catalog reports inactive password data left by a failed external deletion,
-**Email accounts** shows one bounded cleanup action even if no active account
-remains; cleanup is catalog-wide and never removes an active password.
+**Accounts** lists saved accounts and keeps edit, pause/enable, soft removal,
+and password rotation in each account's context. The add form offers ten provider
+presets, **Custom IMAP/SMTP**, and a link for Outlook / M365 OAuth2 requirements.
+Type an email address to match a known domain, or choose a preset to keep that
+provider's settings for a custom address. The contextual setup guide points to
+[Email Providers](providers.md) for credentials and server details. The form
+keeps connection settings editable and never overwrites manually edited fields.
+
+**Settings** contains **Access & safety**, **Import legacy settings**, and
+**Diagnostics & setup**. Each disclosure loads only when opened. The CLI's
+`account test` command checks provider connectivity. If older password copies
+remain after cleanup fails, **Accounts** offers a bounded cleanup action, even
+when no active account remains. Cleanup leaves active passwords in place.
 
 A contextual status area distinguishes settings chosen for the next restart
 from those currently running and exposes import, explicit recovery selection,
@@ -353,7 +343,7 @@ failures retain the correct category.
 ### Advanced protocol access
 
 `allow_protocol_commands` is a per-account boolean, **false by default**. In the
-UI, find **Allow advanced protocol commands** under **Account permissions**.
+UI, find **Allow protocol commands** under **Permissions & tags**.
 It is separate from mutation grants and is never inherited from global policy.
 The same account field is available in legacy TOML and as
 `MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS` (default `false`) for the
@@ -799,7 +789,7 @@ Install GnuPG so `gpg` (on Windows, `gpg.exe`) is on the absolute PATH of the
 MCP server process. Use the same local user and GnuPG home that can decrypt your
 mail. No key material or passphrase goes in the server configuration.
 
-- **Managed:** In the local UI's safety settings select **Decrypt PGP/MIME emails
+- **Managed:** Under **Settings → Access & safety**, select **Decrypt PGP/MIME emails
   locally using GnuPG**, or use `mcp-email-server config update-policy --expected-revision N --enable-pgp-decryption`
   with the revision from `mcp-email-server config policy`. Use `--disable-pgp-decryption` to turn it off.
 - **Legacy:** Set `enable_pgp_decryption = true` at the top level of the TOML file

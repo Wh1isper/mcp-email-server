@@ -34,18 +34,17 @@ export function HealthPanel({ api }: { api: ManagementApi }) {
 
   return (
     <section aria-labelledby="health-heading">
-      <div className="section-heading"><div><p className="eyebrow">Diagnostics</p><h2 id="health-heading">Troubleshooting checks</h2></div></div>
-      <p className="lede">Run these only when setup or email search is not working. Results never contain passwords or mail content.</p>
+      <h2 id="health-heading" className="sr-only">Diagnostics</h2>
       {error ? <StatusMessage message={errorMessage(error)} error /> : null}
       <div className="split">
         <article className="panel action-stack">
           <h3>Account setup</h3>
-          <button type="button" className="with-icon" disabled={Boolean(busy)} onClick={() => void runDoctor()}><Stethoscope size={17} aria-hidden="true" />{busy === 'doctor' ? 'Running…' : 'Check account setup'}</button>
+          <button type="button" className="with-icon" disabled={Boolean(busy)} onClick={() => void runDoctor()}><Stethoscope size={17} aria-hidden="true" />{busy === 'doctor' ? 'Running…' : 'Check accounts'}</button>
           {doctor ? <div aria-live="polite"><dl className="compact-dl"><div><dt>Enabled accounts</dt><dd>{doctor.enabled_account_count} of {doctor.account_count}</dd></div><div><dt>Old passwords to clean up</dt><dd>{doctor.cleanup_required_bindings}</dd></div></dl>{doctor.problems.length ? <ul className="problem-list">{doctor.problems.map((problem) => <li key={problem}>{problemMessage(problem)}</li>)}</ul> : <StatusMessage message="No account setup problems found." />}</div> : null}
         </article>
         <article className="panel action-stack">
           <h3>Email search</h3>
-          <button type="button" className="with-icon" disabled={Boolean(busy)} onClick={() => void runIndex()}><DatabaseZap size={17} aria-hidden="true" />{busy === 'index' ? 'Checking…' : 'Check email search index'}</button>
+          <button type="button" className="with-icon" disabled={Boolean(busy)} onClick={() => void runIndex()}><DatabaseZap size={17} aria-hidden="true" />{busy === 'index' ? 'Checking…' : 'Check search'}</button>
           {index ? <div aria-live="polite"><p className={`state state-${index.status}`}>{searchStatusLabel(index.status)}</p><dl className="compact-dl"><div><dt>Accounts ready for search</dt><dd>{index.indexed_accounts}</dd></div><div><dt>Search updates pending</dt><dd>{index.pending_operations}</dd></div></dl>{index.problems.length ? <ul className="problem-list">{index.problems.map((problem) => <li key={problem}>{searchProblemMessage(problem)}</li>)}</ul> : <StatusMessage message="Email search is working." />}</div> : null}
         </article>
       </div>

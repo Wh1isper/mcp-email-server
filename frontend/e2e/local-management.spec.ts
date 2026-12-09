@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -90,6 +90,10 @@ function startUi(initialConfig?: string) {
     writeFileSync(join(root, 'config.toml'), initialConfig)
     chmodSync(join(root, 'config.toml'), 0o600)
   }
+  return launchUi(root)
+}
+
+function launchUi(root: string) {
   const catalog = join(root, 'managed.sqlite3')
   const command = process.env.MCP_EMAIL_UI_COMMAND ?? 'uv run mcp-email-server ui --no-open --port 0'
   const child = spawn('script', ['-q', '-e', '-c', command, '/dev/null'], {
@@ -124,7 +128,7 @@ function startUi(initialConfig?: string) {
     })
   })
 
-  const stop = async () => {
+  const stop = async (removeData = true) => {
     if (child.exitCode === null && child.pid) {
       process.kill(-child.pid, 'SIGTERM')
       await Promise.race([
@@ -133,10 +137,13 @@ function startUi(initialConfig?: string) {
       ])
     }
     if (child.exitCode === null && child.pid) process.kill(-child.pid, 'SIGKILL')
-    rmSync(root, { recursive: true, force: true })
+    if (removeData) rmSync(root, { recursive: true, force: true })
   }
 
-  return { catalog, child, launchUrl, stop }
+  return { catalog, child, launchUrl, stop, restart: async () => {
+    await stop(false)
+    return launchUi(root)
+  } }
 }
 
 async function openWithRetry(page: Page, url: string): Promise<void> {
@@ -154,7 +161,7 @@ async function openWithRetry(page: Page, url: string): Promise<void> {
 }
 
 test('real browser completes secure local management workflows', async ({ browser, page }) => {
-  test.skip(process.platform === 'win32', 'The V2 filesystem and PTY security contract is POSIX-only.')
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
   const ui = startUi()
   const pageErrors: string[] = []
   const requestUrls: string[] = []
@@ -164,55 +171,68 @@ test('real browser completes secure local management workflows', async ({ browse
   try {
     const launchUrl = await ui.launchUrl
     await openWithRetry(page, launchUrl)
-    await expect(page.getByRole('heading', { name: 'Email accounts', exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'No email accounts yet' })).toBeVisible()
-    await expect(page.getByText('Account settings ready')).toHaveCount(0)
-    await expect(page.getByText('Setup details')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add your first account' })).toHaveCount(1)
+    await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No accounts yet' })).toBeVisible()
+    await expect(page.getByText('Restart your MCP client to use these settings.')).toBeVisible()
+    await expect(page.getByText('Setup details', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add account' })).toHaveCount(1)
     expect(page.url()).not.toContain('#bootstrap=')
 
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Email accounts', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
 
     const staleContext = await browser.newContext()
     const stalePage = await staleContext.newPage()
     await stalePage.goto(launchUrl)
-    await expect(stalePage.getByRole('heading', { name: 'Open a fresh settings link' })).toBeVisible()
+    await expect(stalePage.getByRole('heading', { name: 'Open a new settings link' })).toBeVisible()
     expect(stalePage.url()).not.toContain('#bootstrap=')
     await staleContext.close()
 
     expect(ui.catalog).toContain('managed.sqlite3')
     const navigation = page.getByRole('navigation', { name: 'Settings sections' })
-    await expect(navigation.getByRole('button')).toHaveCount(2)
-    await navigation.getByRole('button', { name: 'Email accounts' }).focus()
+    await expect(navigation.getByRole('button')).toHaveText(['Accounts', 'Settings'])
+    for (const button of [...await navigation.getByRole('button').all(), page.getByRole('button', { name: 'Sign out' })]) {
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+    await navigation.getByRole('button', { name: 'Accounts' }).focus()
     await page.keyboard.press('Tab')
-    await expect(navigation.getByRole('button', { name: 'Settings & help' })).toBeFocused()
+    await expect(navigation.getByRole('button', { name: 'Settings' })).toBeFocused()
 
-    await page.getByRole('button', { name: 'Add your first account' }).click()
-    const backAction = page.getByRole('button', { name: 'Back to accounts' })
-    expect((await backAction.boundingBox())?.height).toBeGreaterThanOrEqual(44)
-    await page.getByLabel('Email address').fill('browser@example.test')
-    await page.getByLabel('Password or app password').fill(incomingSecret)
-    const setupDetails = page.locator('details.setup-details').filter({ has: page.getByText('Advanced account settings', { exact: true }) })
-    const setupSummary = page.getByText('Advanced account settings')
-    await setupSummary.click()
-    await page.getByText('Account permissions', { exact: true }).click()
-    await expect(page.getByRole('checkbox', { name: 'Allow advanced protocol commands' })).not.toBeChecked()
-    await page.getByRole('checkbox', { name: 'Allow advanced protocol commands' }).check()
-    await page.getByLabel('Name shown on sent mail').fill('Browser Test')
-    await expect(page.getByLabel('Incoming mail server')).toHaveValue('imap.example.test')
-    const incomingOptions = page.locator('details.advanced-fields').first()
-    await page.getByText('More incoming mail options').click()
-    const incomingLogin = page.getByLabel('Login name')
-    await incomingLogin.fill('')
-    await page.getByText('More incoming mail options').click()
-    await setupSummary.click()
     await page.getByRole('button', { name: 'Add account' }).click()
-    await expect(setupDetails).toHaveJSProperty('open', true)
+    const backAction = page.getByRole('main').getByRole('button', { name: 'Accounts' })
+    expect((await backAction.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    const disclosures = page.locator('form .editor-sections > details')
+    await expect(disclosures.locator('summary')).toHaveText(['Incoming server', 'Outgoing mail (SMTP)', 'Account details', 'Permissions & tags'])
+    await expect(disclosures.locator('details')).toHaveCount(0)
+    const permissions = disclosures.filter({ hasText: 'Permissions & tags' })
+    await expect(permissions).toHaveJSProperty('open', false)
+
+    const email = page.getByLabel('Email address')
+    await email.fill('browser@qq.com')
+    const setupLink = page.getByRole('link', { name: 'Setup guide' })
+    await expect(setupLink).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#qq-mail')
+    await expect(setupLink).toHaveAttribute('target', '_blank')
+    await expect(setupLink).toHaveAttribute('rel', 'noopener noreferrer')
+    await expect(page.getByRole('button', { name: 'QQ Mail' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('Password or app password')).toHaveAttribute('placeholder', 'Authorization code')
+
+    await email.fill('browser@example.test')
+    await page.getByLabel('Password or app password').fill(incomingSecret)
+    const incomingOptions = disclosures.filter({ hasText: 'Incoming server' })
+    await expect(incomingOptions).toHaveJSProperty('open', true)
+    await expect(page.getByLabel('Incoming mail server')).toHaveValue('imap.example.test')
+    const incomingLogin = incomingOptions.getByLabel('Login name')
+    await incomingLogin.fill('')
+    await incomingOptions.locator('summary').click()
+    await page.getByRole('button', { name: 'Add account' }).click()
     await expect(incomingOptions).toHaveJSProperty('open', true)
     await expect(incomingLogin).toBeFocused()
     await incomingLogin.fill('browser@example.test')
-    await page.getByText('Email tags (optional)', { exact: true }).click()
+    await page.getByText('Account details', { exact: true }).click()
+    await page.getByLabel('Name shown on sent mail').fill('Browser Test')
+    await permissions.locator('summary').click()
+    await expect(page.getByRole('checkbox', { name: 'Allow protocol commands' })).not.toBeChecked()
+    await page.getByRole('checkbox', { name: 'Allow protocol commands' }).check()
     await page.getByRole('button', { name: 'Add tag' }).click()
     await page.getByLabel('Tag 1 name').fill('todo')
     await page.getByLabel('Tag 1 IMAP keyword').fill('$label4')
@@ -223,12 +243,18 @@ test('real browser completes secure local management workflows', async ({ browse
     await expect(page.getByText('Email account added.')).toBeVisible()
     expect(await page.locator('body').innerText()).not.toContain(incomingSecret)
 
-    await navigation.getByRole('button', { name: 'Settings & help' }).click()
-    const safetySummary = page.locator('details.settings-disclosure > summary').filter({ hasText: 'Sending & attachment safety' })
-    await safetySummary.focus()
+    await navigation.getByRole('button', { name: 'Settings' }).click()
+    const safetySummary = page.locator('details.settings-disclosure > summary').filter({ hasText: 'Access & safety' })
+    await expect(page.getByText('Setup details', { exact: true })).toHaveCount(0)
+    await page.getByText('Diagnostics & setup', { exact: true }).click()
+    await expect(page.getByText('Setup details', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Check accounts' })).toBeVisible()
+    await page.getByText('Diagnostics & setup', { exact: true }).click()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Shift+Tab')
     await expect(safetySummary).toBeFocused()
-    expect(await safetySummary.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe('none')
-    await safetySummary.click()
+    expect(await safetySummary.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid')
+    await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Add recipient' }).click()
     await page.getByLabel('Recipient 1').fill('browser-recipient@example.test')
     await page.getByRole('button', { name: 'Add sender pattern' }).click()
@@ -239,32 +265,35 @@ test('real browser completes secure local management workflows', async ({ browse
     await pgpCheckbox.check()
     await page.getByRole('button', { name: 'Save safety settings' }).click()
     await expect(page.getByText('Safety settings saved.')).toBeVisible()
-    await navigation.getByRole('button', { name: 'Email accounts' }).click()
+    await navigation.getByRole('button', { name: 'Accounts' }).click()
 
-    await expect(page.getByText(/Restart the mail server to apply this change/i)).toBeVisible()
+    await expect(page.getByText(/Restart your MCP client to use these settings/i)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Use these accounts' })).toHaveCount(0)
 
     await page.getByText('More', { exact: true }).click()
     await page.getByRole('button', { name: 'Pause account' }).click()
     await expect(page.getByText('Paused', { exact: true })).toBeVisible()
-    await page.locator('details.account-more').evaluate((details: HTMLDetailsElement) => { details.open = true })
+    await page.getByText('More', { exact: true }).click()
     await page.getByRole('button', { name: 'Enable account' }).click()
-    await expect(page.getByText('Enabled', { exact: true })).toBeVisible()
+    await expect(page.getByText('Receive only', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'Edit' }).click()
-    await expect(page.locator('details.tag-section')).toHaveJSProperty('open', true)
+    await expect(page.getByLabel('Tag 1 name')).toBeHidden()
+    await page.getByText('Permissions & tags', { exact: true }).click()
     await expect(page.getByLabel('Tag 1 name')).toHaveValue('todo')
     await expect(page.getByLabel('Tag 1 IMAP keyword')).toHaveValue('$label4')
     await expect(page.getByLabel('Tag 1 description')).toHaveValue('Needs action')
     await expect(page.getByRole('checkbox', { name: 'Writable through MCP' })).toBeChecked()
-    await expect(page.getByRole('checkbox', { name: 'Allow advanced protocol commands' })).toBeChecked()
-    await page.getByRole('checkbox', { name: 'Allow advanced protocol commands' }).uncheck()
+    await expect(page.getByRole('checkbox', { name: 'Allow protocol commands' })).toBeChecked()
+    await page.getByRole('checkbox', { name: 'Allow protocol commands' }).uncheck()
+    await page.getByText('Account details', { exact: true }).click()
     await page.getByLabel('Name shown on sent mail').fill('Browser Test Updated')
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect(page.getByText('Account settings saved.')).toBeVisible()
     await page.getByRole('button', { name: 'Edit' }).click()
-    await expect(page.getByRole('checkbox', { name: 'Allow advanced protocol commands' })).not.toBeChecked()
-    await page.getByRole('button', { name: 'Back to accounts' }).click()
+    await page.getByText('Permissions & tags', { exact: true }).click()
+    await expect(page.getByRole('checkbox', { name: 'Allow protocol commands' })).not.toBeChecked()
+    await backAction.click()
 
     await page.getByRole('button', { name: 'Password' }).click()
     await expect(page.getByRole('heading', { name: 'browser@example.test' })).toBeVisible()
@@ -287,24 +316,38 @@ test('real browser completes secure local management workflows', async ({ browse
     }, { times: 1 })
     await page.getByLabel('New password or app password').fill('synthetic-conflict-secret')
     await page.getByRole('button', { name: 'Save password' }).click()
-    await expect(page.getByRole('heading', { name: 'Review the latest settings' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Settings changed elsewhere' })).toBeVisible()
     await expect(page.getByLabel('New password or app password')).toHaveValue('')
 
-    await page.getByRole('button', { name: 'Back to email accounts' }).click()
-    await navigation.getByRole('button', { name: 'Settings & help' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings & help' })).toBeVisible()
-    await page.getByText('Import existing settings', { exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Import email accounts' })).toBeVisible()
-    await expect(page.getByText('0 accounts ready to import', { exact: true })).toBeVisible()
-    await expect(page.getByText('Safety settings will also be copied.', { exact: true })).toBeVisible()
-    await expect(page.getByRole('checkbox', { name: 'I reviewed these accounts and want to copy them.' })).toBeVisible()
+    let releaseRefresh = () => {}
+    const holdRefresh = new Promise<void>((release) => { releaseRefresh = release })
+    await page.route('**/api/accounts', async (route) => { await holdRefresh; await route.continue() }, { times: 1 })
+    const accountsRefresh = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/api/accounts'))
+    await page.getByRole('button', { name: 'Reload settings' }).click()
+    let afterHeldReload = 0
+    try {
+      await expect(page.getByRole('button', { name: 'Reloading…' })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Password', exact: true })).toHaveCount(0)
+      afterHeldReload = requestUrls.length
+    } finally { releaseRefresh() }
+    expect((await accountsRefresh).ok()).toBe(true)
+    await expect(page.getByRole('button', { name: 'Password' })).toBeVisible()
+    // Let the account reload check its target and start the workspace status refresh
+    // before the import preview starts its own target check.
+    await expect.poll(() => requestUrls.slice(afterHeldReload).filter((url) => url.endsWith('/api/status')).length).toBeGreaterThanOrEqual(2)
+    expect(requestUrls.filter((url) => url.endsWith('/api/accounts/browser/credentials/incoming/set'))).toHaveLength(2)
+    await navigation.getByRole('button', { name: 'Settings' }).click()
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await page.getByText('Import legacy settings', { exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Import preview' })).toBeVisible()
+    await expect(page.getByText('No previous accounts', { exact: true })).toBeVisible()
 
-    await navigation.getByRole('button', { name: 'Email accounts' }).click()
+    await navigation.getByRole('button', { name: 'Accounts' }).click()
     await page.getByText('More', { exact: true }).click()
     await page.getByRole('button', { name: 'Remove account' }).click()
     await page.getByRole('textbox', { name: 'Account nickname' }).fill('browser')
     await page.getByRole('button', { name: 'Remove account' }).last().click()
-    await expect(page.getByRole('heading', { name: 'No email accounts yet' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No accounts yet' })).toBeVisible()
 
     const storage = await page.evaluate(() => ({
       local: Object.keys(localStorage),
@@ -315,12 +358,26 @@ test('real browser completes secure local management workflows', async ({ browse
     expect(storage.session).toEqual([])
     expect(storage.body).not.toContain(incomingSecret)
     expect(storage.body).not.toContain(rotatedSecret)
-    expect(requestUrls.every((url) => !url.includes('bootstrap='))).toBe(true)
+    expect(requestUrls.every((url) => new URL(url).origin === new URL(launchUrl).origin && !url.includes('bootstrap='))).toBe(true)
 
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.setViewportSize({ width: 360, height: 780 })
+    const lightBackground = await page.locator('html').evaluate((element) => getComputedStyle(element).backgroundColor)
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await expect(page.locator('html')).not.toHaveCSS('background-color', lightBackground)
+    await navigation.getByRole('button', { name: 'Settings' }).click()
+    await page.getByText('Access & safety', { exact: true }).click()
+    await expect(pgpCheckbox).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+
+    const signOut = page.getByRole('button', { name: 'Sign out' })
+    await page.route('**/api/session/logout', (route) => route.fulfill({ status: 503 }), { times: 1 })
+    await signOut.click()
+    await expect(page.getByText('Could not sign out. Try again.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    await signOut.click()
     await expect(page.getByRole('heading', { name: 'Signed out' })).toBeVisible()
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Open a fresh settings link' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Open a new settings link' })).toBeVisible()
     expect(pageErrors).toEqual([])
   } finally {
     await ui.stop()
@@ -330,36 +387,101 @@ test('real browser completes secure local management workflows', async ({ browse
 })
 
 
+test('real browser keeps selected enterprise settings and matches email-first Gmail', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi()
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(request.url()))
+
+  try {
+    const launchUrl = await ui.launchUrl
+    await openWithRetry(page, launchUrl)
+    await page.getByRole('button', { name: 'Add account' }).click()
+    const picker = page.getByRole('group', { name: 'Mail provider' })
+    const tiles = picker.locator('.provider-grid')
+    const gridColumns = () => tiles.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+    await expect(tiles.getByRole('button')).toHaveCount(10)
+    expect(await gridColumns()).toBe(5)
+    for (const tile of await picker.getByRole('button').all()) {
+      expect((await tile.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+    const email = page.getByLabel('Email address')
+    const password = page.getByLabel('Password or app password', { exact: true })
+    const gmail = picker.getByRole('button', { name: 'Gmail' })
+    const alibaba = picker.getByRole('button', { name: 'Alibaba Mail' })
+    const guide = page.getByRole('link', { name: 'Setup guide' })
+    const desktopIcon = await gmail.locator('svg').evaluate((element) => getComputedStyle(element).color)
+    const startingRequestCount = requests.length
+    await email.fill('fiction_ui_demo@gmail.com')
+    await expect(gmail).toHaveAttribute('aria-pressed', 'true')
+    await expect(password).toHaveAttribute('placeholder', 'App password')
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#gmail')
+
+    await page.setViewportSize({ width: 640, height: 780 })
+    expect(await gridColumns()).toBe(2)
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await gridColumns()).toBe(2)
+    await expect(gmail.locator('svg')).not.toHaveCSS('color', desktopIcon)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await alibaba.focus()
+    await page.keyboard.press('Space')
+    await email.fill('alice@company.example.test')
+    await email.blur()
+    await expect(alibaba).toHaveAttribute('aria-pressed', 'true')
+    await expect(gmail).toHaveAttribute('aria-pressed', 'false')
+    await expect(password).toHaveAttribute('placeholder', 'Client password')
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#aliyun-mail')
+    await page.getByText('Incoming server', { exact: true }).click()
+    await expect(page.getByLabel('Incoming mail server')).toHaveValue('imap.qiye.aliyun.com')
+    await expect(page.getByLabel('Login name')).toHaveValue('alice@company.example.test')
+    await page.getByText('Outgoing mail (SMTP)', { exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Enable sending' }).check()
+    await expect(page.getByLabel('Outgoing mail server')).toHaveValue('smtp.qiye.aliyun.com')
+    expect(requests.slice(startingRequestCount)).toEqual([])
+
+    await password.fill(incomingSecret)
+    await page.getByLabel('Outgoing mail password').fill(incomingSecret)
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(picker).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Alibaba Mail setup guide' })).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#aliyun-mail')
+    expect(requests.every((url) => new URL(url).origin === new URL(launchUrl).origin)).toBe(true)
+  } finally {
+    await ui.stop()
+  }
+})
+
 test('real browser explicitly prepares and imports detected earlier settings', async ({ page }) => {
-  test.skip(process.platform === 'win32', 'The V2 filesystem and PTY security contract is POSIX-only.')
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
   const ui = startUi(legacyConfig)
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
 
   try {
     await openWithRetry(page, await ui.launchUrl)
-    await expect(page.getByText('Existing email settings found')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Import existing settings' })).toBeVisible()
+    await expect(page.getByText('Previous settings found')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Import legacy settings' })).toBeVisible()
     await expect(page.getByText('Account settings ready')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Import existing settings' }).click()
-    await expect(page.getByRole('heading', { name: 'Settings & help' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Import email accounts' })).toBeVisible()
+    await page.getByRole('button', { name: 'Import legacy settings' }).click()
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Import preview' })).toBeVisible()
     await page.getByText('Source details', { exact: true }).click()
     await expect(page.getByText(/password from the earlier settings file/i)).toBeVisible()
     expect(await page.locator('body').innerText()).not.toContain(legacySecret)
 
-    await page.getByRole('checkbox', { name: 'I reviewed these accounts and want to copy them.' }).check()
-    await page.getByRole('button', { name: 'Import accounts' }).click()
-    await expect(page.getByText('Email accounts configured')).toBeVisible()
-    await expect(page.getByText('Restart the mail server to apply this change.')).toBeVisible()
+    await page.getByRole('checkbox', { name: 'I reviewed these changes.' }).check()
+    await page.getByRole('button', { name: 'Import settings' }).click()
+    await expect(page.getByText('Restart your MCP client to use these settings.')).toBeVisible()
     await expect(page.getByText(/previous settings remain in use until the import succeeds/i)).toHaveCount(0)
 
-    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Email accounts' }).click()
+    await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Accounts' }).click()
     await expect(page.getByRole('heading', { name: 'earlier@example.test' })).toBeVisible()
     expect(await page.locator('body').innerText()).not.toContain(legacySecret)
     await page.getByRole('button', { name: 'Edit' }).click()
-    await expect(page.locator('details.tag-section')).toHaveJSProperty('open', true)
+    await expect(page.getByLabel('Tag 1 name')).toBeHidden()
+    await page.getByText('Permissions & tags', { exact: true }).click()
     await expect(page.getByLabel('Tag 1 name')).toHaveValue('follow-up')
     await expect(page.getByLabel('Tag 1 IMAP keyword')).toHaveValue('$label5')
     await expect(page.getByLabel('Tag 1 description')).toHaveValue('Imported browser tag')
@@ -373,79 +495,163 @@ test('real browser explicitly prepares and imports detected earlier settings', a
 })
 
 test('real browser persists mutation presets, inheritance, readonly and drafts mailbox', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
   const ui = startUi()
+  const navigation = page.getByRole('navigation', { name: 'Settings sections' })
+  const permissions = page.locator('details.setup-details').filter({ has: page.getByText('Permissions & tags', { exact: true }) })
+  const preset = page.getByLabel('Permission preset')
+  const drafts = page.getByLabel('Drafts mailbox (optional)')
+  const edit = async () => {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(permissions).toHaveJSProperty('open', false)
+    await permissions.locator('summary').click()
+  }
+  const save = async () => {
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Account settings saved.')).toBeVisible()
+  }
+  const openSafety = async () => {
+    await navigation.getByRole('button', { name: 'Settings' }).click()
+    await page.getByText('Access & safety', { exact: true }).click()
+  }
+  const saveSafety = async (value: string) => {
+    await preset.selectOption(value)
+    await page.getByRole('button', { name: 'Save safety settings' }).click()
+    await expect(page.getByText('Safety settings saved.')).toBeVisible()
+  }
   try {
-    await page.goto(await ui.launchUrl)
-    await page.getByRole('button', { name: 'Add your first account' }).click()
+    await openWithRetry(page, await ui.launchUrl)
+    await page.getByRole('button', { name: 'Add account' }).click()
     await page.getByLabel('Email address').fill('permissions@example.test')
     await page.getByLabel('Password or app password').fill('synthetic-permission-secret')
-    await page.getByText('Account permissions', { exact: true }).click()
-    await expect(page.getByText(/Effective permissions: Read \+ draft, organize, delete, send, append/)).toBeVisible()
-    await expect(page.getByLabel('Permission preset')).toBeDisabled()
-    const creationResponse = page.waitForResponse((response) => response.url().endsWith('/api/accounts/create'))
+    await permissions.locator('summary').click()
+    await expect(permissions.getByText('Inherits defaults · Read + draft, organize, delete, send, append', { exact: true })).toBeVisible()
+    await expect(preset).toHaveCount(0)
     await page.getByRole('button', { name: 'Add account' }).click()
-    const created = await creationResponse
-    expect(created.status(), await created.text()).toBe(200)
     await expect(page.getByRole('heading', { name: 'permissions@example.test' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Settings & help' }).click()
-    await page.getByText('Sending & attachment safety', { exact: true }).click()
-    await page.getByLabel('Permission preset').selectOption('draft-assistant')
-    await page.getByRole('button', { name: 'Save safety settings' }).click()
-    await expect(page.getByText('Safety settings saved.')).toBeVisible()
+    await openSafety()
+    await saveSafety('draft-assistant')
     await page.reload()
-    await page.getByRole('button', { name: 'Settings & help' }).click()
-    await page.getByText('Sending & attachment safety', { exact: true }).click()
-    await expect(page.getByLabel('Permission preset')).toHaveValue('draft-assistant')
+    await openSafety()
+    await expect(preset).toHaveValue('draft-assistant')
 
-    await page.getByRole('button', { name: 'Email accounts', exact: true }).click()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByText(/Permission source: Inherited from global policy/)).toBeVisible()
-    await expect(page.getByText('Effective permissions: Read + draft.', { exact: true })).toBeVisible()
-    await page.getByRole('checkbox', { name: 'Inherit global mutation grants' }).uncheck()
-    await page.getByLabel('Permission preset').selectOption('organizer')
+    await navigation.getByRole('button', { name: 'Accounts' }).click()
+    await edit()
+    await expect(permissions.getByText('Inherits defaults · Read + draft', { exact: true })).toBeVisible()
+    await permissions.getByRole('button', { name: 'Customize' }).click()
+    await preset.selectOption('organizer')
     await page.getByRole('checkbox', { name: /Append —/ }).check()
-    await expect(page.getByLabel('Permission preset')).toHaveValue('custom')
-    await page.getByLabel('Drafts mailbox (optional)').fill('Drafts/Assistant')
-    await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Account settings saved.')).toBeVisible()
+    await expect(preset).toHaveValue('custom')
+    await drafts.fill('Drafts/Assistant')
+    await save()
     await page.reload()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByText(/Permission source: Account override/)).toBeVisible()
-    await expect(page.getByText('Effective permissions: Read + draft, organize, append.', { exact: true })).toBeVisible()
-    await expect(page.getByLabel('Drafts mailbox (optional)')).toHaveValue('Drafts/Assistant')
-    await page.getByLabel('Permission preset').selectOption('read-write')
-    await expect(page.getByText('Effective permissions: Read + draft, organize, delete, send, append.', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Account settings saved.')).toBeVisible()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByLabel('Permission preset')).toHaveValue('read-write')
-    await page.getByLabel('Permission preset').selectOption('readonly')
-    await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Account settings saved.')).toBeVisible()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByLabel('Permission preset')).toHaveValue('readonly')
-    await page.getByRole('button', { name: 'Back to accounts' }).click()
-    await page.getByRole('button', { name: 'Settings & help' }).click()
-    await page.getByText('Sending & attachment safety', { exact: true }).click()
-    await page.getByLabel('Permission preset').selectOption('read-write')
-    await page.getByRole('button', { name: 'Save safety settings' }).click()
-    await expect(page.getByText('Safety settings saved.')).toBeVisible()
-    await page.getByRole('button', { name: 'Email accounts', exact: true }).click()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByLabel('Permission preset')).toHaveValue('readonly')
-    await expect(page.getByText('Effective permissions: Read only (no mutations).', { exact: true })).toBeVisible()
-    await page.getByRole('checkbox', { name: 'Inherit global mutation grants' }).check()
-    await page.getByLabel('Drafts mailbox (optional)').fill('')
-    await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Account settings saved.')).toBeVisible()
+    await edit()
+    await expect(permissions.getByText('Account override · Read + draft, organize, append', { exact: true })).toBeVisible()
+    await expect(drafts).toHaveValue('Drafts/Assistant')
+
+    for (const value of ['read-write', 'readonly']) {
+      await preset.selectOption(value)
+      await save()
+      await edit()
+      await expect(preset).toHaveValue(value)
+    }
+    await openSafety()
+    await saveSafety('read-write')
+    await navigation.getByRole('button', { name: 'Accounts' }).click()
+    await edit()
+    await expect(preset).toHaveValue('readonly')
+    await expect(permissions.getByText('Account override · Read only', { exact: true })).toBeVisible()
+    await permissions.getByRole('button', { name: 'Use defaults' }).click()
+    await drafts.fill('')
+    await save()
     await page.reload()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await expect(page.getByRole('checkbox', { name: 'Inherit global mutation grants' })).toBeChecked()
-    await expect(page.getByText('Effective permissions: Read + draft, organize, delete, send, append.', { exact: true })).toBeVisible()
-    await expect(page.getByLabel('Drafts mailbox (optional)')).toBeEmpty()
+    await edit()
+    await expect(preset).toHaveCount(0)
+    await expect(permissions.getByText('Inherits defaults · Read + draft, organize, delete, send, append', { exact: true })).toBeVisible()
+    await expect(drafts).toBeEmpty()
   } finally {
     await ui.stop()
     expect(ui.child.exitCode !== null || ui.child.signalCode !== null).toBeTruthy()
+  }
+})
+
+test('capture README screenshots from the packaged UI', async ({ browser }) => {
+  test.skip(process.platform === 'win32' || process.env.MCP_EMAIL_UI_SCREENSHOTS !== '1', 'Opt-in capture on a POSIX host.')
+  const assets = join(repository, '.github', 'assets')
+  mkdirSync(assets, { recursive: true })
+  let ui = startUi()
+  const context = await browser.newContext({ viewport: { width: 1120, height: 620 }, deviceScaleFactor: 2, colorScheme: 'light' })
+  const page = await context.newPage()
+  const navigation = page.getByRole('navigation', { name: 'Settings sections' })
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    // Consumer Gmail usernames cannot contain underscores; the preset is only used locally.
+    for (const [address, canSend] of [['morgan_ui_demo@gmail.com', true], ['ops@example.test', false]] as const) {
+      await page.getByRole('button', { name: 'Add account' }).click()
+      await page.getByLabel('Email address').fill(address)
+      await page.getByLabel('Password or app password', { exact: true }).fill(incomingSecret)
+      if (canSend) {
+        await page.getByText('Outgoing mail (SMTP)', { exact: true }).click()
+        await page.getByRole('checkbox', { name: 'Enable sending' }).check()
+        await page.getByLabel('Outgoing mail password').fill(incomingSecret)
+      }
+      await page.getByRole('button', { name: 'Add account' }).click()
+      await expect(page.getByRole('heading', { name: address })).toBeVisible()
+    }
+    ui = await ui.restart()
+    await openWithRetry(page, await ui.launchUrl)
+    await expect(page.getByText('Receive & send', { exact: true })).toBeVisible()
+    await expect(page.getByText('Receive only', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Account setup status' })).toHaveCount(0)
+    await page.setViewportSize({ width: 1120, height: 416 })
+    await page.screenshot({ path: join(assets, 'ui-accounts.png'), animations: 'disabled' })
+
+    await page.setViewportSize({ width: 1120, height: 890 })
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.getByLabel('Email address').fill('riley_ui_demo@gmail.com')
+    await page.getByLabel('Email address').blur()
+    await expect(page.getByRole('button', { name: 'Gmail' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('Password or app password')).toBeEmpty()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    const editor = await page.locator('form.account-editor').boundingBox()
+    expect(editor && editor.y + editor.height).toBeLessThan(890)
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: join(assets, 'ui-add-account.png'), animations: 'disabled' })
+
+    await navigation.getByRole('button', { name: 'Settings' }).click()
+    await page.getByText('Access & safety', { exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Attachments & decryption' })).toBeVisible()
+    await page.setViewportSize({ width: 1120, height: 680 })
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: join(assets, 'ui-settings.png'), fullPage: true, animations: 'disabled' })
+  } finally {
+    await context.close()
+    await ui.stop()
+  }
+})
+
+test('reviews and imports a policy-only legacy configuration', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi('allowed_mutations = []\nenable_attachment_content = true\n')
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await expect(page.getByText('Previous settings found')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add account' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Import legacy settings' }).click()
+    const policy = page.locator('details.inline-details').filter({ hasText: 'Safety settings to copy' })
+    await expect(policy.getByText('Read only', { exact: true })).toBeVisible()
+    const attachmentPolicy = policy.getByText('Return attachments through MCP', { exact: true }).locator('..')
+    await expect(attachmentPolicy.getByText('On', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Import settings' })).toBeDisabled()
+    await page.getByRole('checkbox', { name: 'I reviewed these changes.' }).check()
+    await page.getByRole('button', { name: 'Import settings' }).click()
+    await expect(page.getByText('Restart your MCP client to use these settings.')).toBeVisible()
+    await page.getByText('Access & safety', { exact: true }).click()
+    await expect(page.getByLabel('Permission preset')).toHaveValue('readonly')
+    await expect(page.getByRole('checkbox', { name: 'Allow attachments to be returned through MCP' })).toBeChecked()
+  } finally {
+    await ui.stop()
   }
 })

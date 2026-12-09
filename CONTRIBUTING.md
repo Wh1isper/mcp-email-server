@@ -123,6 +123,11 @@ invoke Node or access npm. Commit frontend source, `package-lock.json`, the asse
 manifest, third-party notices, and the corresponding staged
 `mcp_email_server/web_ui/static` files together.
 
+To refresh the README screenshots on a POSIX host, run
+`MCP_EMAIL_UI_SCREENSHOTS=1 make test-browser` after `make frontend`. The capture
+uses a temporary catalog and fictional accounts. Review the 2× PNGs under
+`.github/assets/` before including them in a change; they are not packaged.
+
 Changes to IMAP, SMTP, MCP stdio, configuration loading, attachment handling, or
 mailbox mutations should also run the Docker-backed black-box baseline:
 

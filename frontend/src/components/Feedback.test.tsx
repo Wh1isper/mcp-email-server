@@ -38,7 +38,7 @@ test('preserves paths and user-owned values in conflict summaries', () => {
     },
   })
 
-  render(<ConflictNotice error={error} onDismiss={() => undefined} />)
+  render(<ConflictNotice error={error} onReload={async () => {}} />)
 
   expect(screen.getByText('/private/managed.sqlite3')).toBeVisible()
   expect(screen.getByText('catalog')).toBeVisible()

@@ -1,9 +1,5 @@
 # Troubleshooting
 
-> **Version scope:** Managed mode and the embedded React UI on this page are
-> Local Email App V2 behavior. See [Version availability](getting-started.md#version-availability)
-> before using these commands with a PyPI installation.
-
 Start by running the relevant command with a visible terminal so server logs and
 keyring prompts are not hidden by the MCP client.
 
@@ -227,6 +223,11 @@ categories: `timeout`, `endpoint_unavailable`, `credential_unavailable`,
 `authentication_or_provider_rejected`, or `tls_or_connection_failed`. Follow the
 safe remediation message; raw provider exceptions are intentionally hidden.
 
+If a custom company address suggests the wrong server, choose its provider in
+**Add account** or enter the administrator's host in **Incoming server**. Check
+**Setup guide** for regional servers, app passwords, and provider-specific
+logins such as the [Proton Bridge username](providers.md#proton-mail-bridge).
+
 `CLEANUP_REQUIRED` means a replacement or detachment committed but an old value
 could not be deleted. Restore access to the selected managed secret store and
 run:
@@ -381,23 +382,22 @@ and launch the command again rather than editing the process route or cookie.
 The server accepts only exact `127.0.0.1:<actual-port>` requests. A proxy,
 browser extension, security product, or custom hosts rewrite that changes Host,
 Origin, Fetch Metadata, JSON content type, cookie, or CSRF headers is rejected.
-After authentication, ordinary account work is under **Email accounts**;
-importing earlier settings, sending/attachment safety, and troubleshooting are
-folded under **Settings & help**. Account creation starts with an email address
-and password. The suggested server settings remain editable under the account
-form's connection disclosures, together with login name, port, security,
-certificate, sending, and Sent-folder details. There is no redundant connection
-preview; advanced settings and optional outgoing mail stay folded until needed.
-Provider connectivity testing is CLI-only. Empty-workspace and settled-ready
-banners with no next action are hidden; actionable import, selection, restart,
-or conflict states remain visible. There is no catalog activation step, and a
-saved account is not a provider-connectivity certification.
+Open **Accounts** to add or edit an address. Compare **Incoming server** and
+**Outgoing mail (SMTP)** with [Email Providers](providers.md). A saved account
+still needs a provider login check; use `mcp-email-server account test ACCOUNT
+incoming` in your terminal.
+
+For a configuration conflict, select **Reload settings**, review the current
+values, and submit a new change. When account storage is unavailable, **Setup
+details** appears beside the recovery message. Otherwise, open **Settings →
+Diagnostics & setup** for that information and local checks.
+
 There is no supported remote, wildcard, CORS, or shared-link mode. Managed catalog/bootstrap operations, attachment writes, and oversized spill
 require the documented POSIX profile or a local fixed NTFS Windows path. An
 unsupported-platform/filesystem error is a fail-closed boundary, not a
 permissions setting that can be bypassed.
 
-If **Import existing settings** reports that the managed catalog parent must be
+If **Import legacy settings** reports that the managed catalog parent must be
 owner-only, an existing legacy configuration directory grants group or world
 access. Stop every server process, verify that the directory is owned by the
 current user and is dedicated to this application, then restrict that directory
@@ -426,7 +426,7 @@ private DACL intact. On macOS, restore system-keyring access. Return to **Email
 accounts**, open **Password** for the affected account,
 and submit a new value.
 `CLEANUP_REQUIRED` means the active result is known but an old superseded value
-remains. **Email accounts** shows a bounded password-data cleanup action whenever
+remains. **Accounts** shows a bounded password-data cleanup action whenever
 doctor reports such leftovers, including after the last active account was
 removed; you can also use the CLI. Revision conflicts are not
 retried automatically: inspect

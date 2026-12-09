@@ -1,9 +1,5 @@
 # MCP Tools
 
-> **Version scope:** The mail-only catalog on this page is Local Email App V2
-> behavior. See [Version availability](getting-started.md#version-availability)
-> before using this contract with a PyPI installation.
-
 mcp-email-server exposes bounded account discovery, message, mailbox, and
 composition operations as MCP tools. Tool schemas are generated from the running server, so the MCP client
 can inspect each parameter and response type directly.

@@ -4,7 +4,7 @@ import { Plus, Save, Trash2 } from 'lucide-react'
 import type { ManagementApi } from '../api'
 import type { CatalogTarget, ManagedPolicy } from '../types'
 import { grantSummary, MutationGrants } from './MutationGrants'
-import { ConflictNotice, errorMessage, StatusMessage } from './Feedback'
+import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
 
 function ItemEditor({
   id,
@@ -73,7 +73,12 @@ function ItemEditor({
 
 const cleaned = (values: string[]): string[] => values.map((value) => value.trim()).filter(Boolean)
 
-export function PolicyPanel({ api, target, onRevision }: { api: ManagementApi; target: CatalogTarget; onRevision?: (revision: number) => void }) {
+export function PolicyPanel({ api, target, onRevision, onReloadTarget }: {
+  api: ManagementApi
+  target: CatalogTarget
+  onRevision?: (revision: number) => void
+  onReloadTarget?: () => Promise<boolean>
+}) {
   const [policy, setPolicy] = useState<ManagedPolicy | null>(null)
   const [recipients, setRecipients] = useState<string[]>([])
   const [senders, setSenders] = useState<string[]>([])
@@ -88,19 +93,25 @@ export function PolicyPanel({ api, target, onRevision }: { api: ManagementApi; t
       setRecipients(result.allowed_recipients)
       setSenders(result.allowed_senders)
       setError(null)
-    } catch (caught) { setError(caught) }
+    } catch (caught) { setPolicy(null); setError(caught) }
   }, [api])
   useEffect(() => { void load() }, [load])
 
-  if (!policy) return <section aria-label="Safety settings"><StatusMessage message={error ? errorMessage(error) : 'Loading safety settings…'} error={Boolean(error)} /></section>
+  const reloadSettings = async () => {
+    if (!onReloadTarget || await onReloadTarget()) await load()
+  }
+
+  if (!policy) return <section aria-label="Access &amp; safety"><StatusMessage message={error ? errorMessage(error) : 'Loading settings…'} error={Boolean(error)} />{error ? <button type="button" className="secondary" onClick={() => void reloadSettings()}>Reload settings</button> : null}</section>
 
   return (
-    <section aria-label="Safety settings">
+    <section aria-label="Access &amp; safety">
       <StatusMessage message={notice} />
-      {error && !(error instanceof Error && error.name === 'RevisionConflictError') ? <StatusMessage message={errorMessage(error)} error /> : null}
-      <ConflictNotice error={error} onDismiss={() => setError(null)} />
-      <form onSubmit={(event) => {
-        event.preventDefault(); setBusy(true); setNotice(''); setError(null)
+      {error && !isConflict(error) ? <StatusMessage message={errorMessage(error)} error /> : null}
+      <ConflictNotice error={error} onReload={reloadSettings} />
+      <form className="policy-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (busy || isConflict(error)) return
+        setBusy(true); setNotice(''); setError(null)
         void (async () => {
           try {
             const result = await api.updatePolicy({
@@ -116,36 +127,27 @@ export function PolicyPanel({ api, target, onRevision }: { api: ManagementApi; t
           } catch (caught) { setError(caught) } finally { setBusy(false) }
         })()
       }}>
-        <MutationGrants id="global-grants" value={policy.allowed_mutations} onChange={(grants) => setPolicy({ ...policy, allowed_mutations: grants })} />
-        <p className="hint">Global permissions: {grantSummary(policy.allowed_mutations)}.</p>
-        <p className="hint">Global defaults apply to accounts that inherit. Account overrides replace this list; an explicit empty account list remains read-only regardless of global defaults.</p>
-        <div className="item-editor-grid">
-          <ItemEditor
-            id="allowed-recipients"
-            title="Allowed recipients"
-            itemLabel="Recipient"
-            addLabel="Add recipient"
-            help="Add addresses or glob patterns such as *@example.com. * allows all recipients for sending, forwarding, and drafts. Empty blocks sending and any supplied draft recipients; recipientless drafts remain allowed."
-            values={recipients}
-            onChange={setRecipients}
-          />
-          <ItemEditor
-            id="allowed-senders"
-            title="Allowed senders"
-            itemLabel="Sender pattern"
-            addLabel="Add sender pattern"
-            help="Add addresses or patterns to restrict readable senders. Empty means all senders may be read."
-            values={senders}
-            onChange={setSenders}
-          />
+        <div className="policy-grid">
+          <section className="policy-group" aria-labelledby="default-permissions"><h2 id="default-permissions">Default permissions</h2><p className="hint">{grantSummary(policy.allowed_mutations)} · Used by accounts that inherit defaults.</p>
+            <MutationGrants id="global-grants" value={policy.allowed_mutations} onChange={(grants) => setPolicy({ ...policy, allowed_mutations: grants })} />
+          </section>
+          <section className="policy-group" aria-labelledby="senders-recipients"><h2 id="senders-recipients">Senders &amp; recipients</h2>
+            <ItemEditor id="allowed-recipients" title="Allowed recipients" itemLabel="Recipient" addLabel="Add recipient"
+              help={recipients.length ? 'Use addresses or patterns such as *@example.com. * allows all recipients.' : 'Sending is off. Drafts without recipients are still allowed by their permission.'} values={recipients} onChange={setRecipients} />
+            <ItemEditor id="allowed-senders" title="Allowed senders" itemLabel="Sender pattern" addLabel="Add sender pattern"
+              help={senders.length ? 'Use addresses or patterns such as *@example.com.' : 'All senders can be read.'} values={senders} onChange={setSenders} />
+          </section>
+          <section className="policy-group checkbox-column" aria-labelledby="attachments-decryption"><h2 id="attachments-decryption">Attachments &amp; decryption</h2>
+            <label><input type="checkbox" checked={policy.enable_attachment_download} onChange={(event) => setPolicy({ ...policy, enable_attachment_download: event.target.checked })} /> Allow attachments to be saved as files</label>
+            <label><input type="checkbox" checked={policy.enable_attachment_content} onChange={(event) => setPolicy({ ...policy, enable_attachment_content: event.target.checked })} /> Allow attachments to be returned through MCP</label>
+            <label><input type="checkbox" checked={policy.enable_pgp_decryption} onChange={(event) => setPolicy({ ...policy, enable_pgp_decryption: event.target.checked })} aria-describedby="pgp-scope" /> Decrypt PGP/MIME emails locally using GnuPG</label>
+            <p id="pgp-scope" className="hint">For trusted local stdio clients.</p>
+          </section>
+          <section className="policy-group checkbox-column" aria-labelledby="policy-reporting"><h2 id="policy-reporting">Reporting</h2>
+            <label><input type="checkbox" checked={policy.report_blocked_mutations} onChange={(event) => setPolicy({ ...policy, report_blocked_mutations: event.target.checked })} /> Report blocked email actions</label>
+          </section>
         </div>
-        <div className="checkbox-column">
-          <label><input type="checkbox" checked={policy.enable_attachment_download} onChange={(event) => setPolicy({ ...policy, enable_attachment_download: event.target.checked })} /> Allow attachments to be saved as files</label>
-          <label><input type="checkbox" checked={policy.enable_attachment_content} onChange={(event) => setPolicy({ ...policy, enable_attachment_content: event.target.checked })} /> Allow attachments to be returned through MCP</label>
-          <label><input type="checkbox" checked={policy.enable_pgp_decryption} onChange={(event) => setPolicy({ ...policy, enable_pgp_decryption: event.target.checked })} /> Decrypt PGP/MIME emails locally using GnuPG</label>
-          <label><input type="checkbox" checked={policy.report_blocked_mutations} onChange={(event) => setPolicy({ ...policy, report_blocked_mutations: event.target.checked })} /> Show when an email action is blocked by these settings</label>
-        </div>
-        <button className="with-icon" disabled={busy}><Save size={17} aria-hidden="true" />{busy ? 'Saving…' : 'Save safety settings'}</button>
+        <div className="button-row form-actions"><button className="with-icon" disabled={busy || isConflict(error)}><Save size={17} aria-hidden="true" />{busy ? 'Saving…' : 'Save safety settings'}</button></div>
       </form>
     </section>
   )

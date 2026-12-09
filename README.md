@@ -1,76 +1,37 @@
 # mcp-email-server
 
 [![Release](https://img.shields.io/github/v/release/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/releases)
-[![Build status](https://img.shields.io/github/actions/workflow/status/Wh1isper/mcp-email-server/main.yml?branch=main)](https://github.com/Wh1isper/mcp-email-server/actions/workflows/main.yml?query=branch%3Amain)
-[![codecov](https://codecov.io/gh/Wh1isper/mcp-email-server/graph/badge.svg?token=0mToRybKx8)](https://codecov.io/gh/Wh1isper/mcp-email-server)
+[![CI](https://img.shields.io/github/actions/workflow/status/Wh1isper/mcp-email-server/main.yml?branch=main)](https://github.com/Wh1isper/mcp-email-server/actions/workflows/main.yml)
+[![Docs](https://img.shields.io/badge/docs-online-blue)](https://mcp-email-server.wh1isper.top/)
+[![Python](https://img.shields.io/pypi/pyversions/mcp-email-server)](https://pypi.org/project/mcp-email-server/)
 [![License](https://img.shields.io/github/license/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE)
 
-An MCP server for reading, searching, organizing, and sending email through
-IMAP and SMTP.
+**Read, search, organize, and send email from your MCP client.**
 
-> [!NOTE]
-> Version 1.0.0 introduces Local Email App V2. Updating the package does not
-> automatically import existing settings created with PyPI 0.16.0 and earlier:
-> they remain active in backward-compatible `legacy` mode, so there is no required
-> migration. If you
-> would like to use the new managed storage, you can review and import those
-> settings whenever it is convenient.
+- Connect multiple IMAP inboxes. Add SMTP to the accounts that send mail.
+- Search mail, work with attachments, save drafts, and reply in the original thread.
+- Manage accounts, passwords, and access rules in a local UI on Windows, macOS, and Linux.
 
-`mcp-email-server` supports Windows, macOS, and Linux. See
-[Security](docs/security.md) for platform-specific filesystem and credential
-storage details.
+![Accounts view with two fictional email accounts and their receive and send capabilities](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png)
 
-## Optional migration for existing installations
+_Fictional demo data. See also [Add account](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-add-account.png) and [Settings](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-settings.png)._
 
-An `@latest` release that includes Local Email App V2 offers a preview-first
-CLI migration:
+## Quickstart
+
+### 1. Add an email account
+
+With [uv](https://docs.astral.sh/uv/) installed, run:
 
 ```bash
-uvx mcp-email-server@latest config init \
-  --database ~/.config/mcp-email-server/managed.sqlite3
-uvx mcp-email-server@latest config import-legacy
-uvx mcp-email-server@latest config import-legacy --apply
-uvx mcp-email-server@latest config doctor
+uvx mcp-email-server@latest ui
 ```
 
-The apply step displays the plan again and asks for `IMPORT` confirmation. A
-complete import selects managed mode; otherwise the existing legacy settings
-remain selected. The source TOML file and its legacy keyring entries are left
-untouched. You can also run `uvx mcp-email-server@latest ui` and choose **Import
-existing settings**. After a successful import, restart running MCP clients. See
-the detailed [upgrade guidance](docs/getting-started.md#upgrading-to-local-email-app-v2)
-and [import troubleshooting](docs/troubleshooting.md#legacy-import-reports-a-conflict-or-missing-credential).
+In **Accounts**, choose **Add account**. Enter your email address and the password,
+app password, or authorization code from the [provider guide](https://mcp-email-server.wh1isper.top/providers/).
 
-## Quick start
+### 2. Connect your MCP client
 
-### 1. Configure an email account
-
-From this source checkout, run the configuration UI with
-[`uv`](https://docs.astral.sh/uv/):
-
-```bash
-uv sync
-uv run mcp-email-server ui
-```
-
-For a published release whose notes state that it includes Local Email App V2,
-`uvx mcp-email-server@latest ui` is the equivalent temporary invocation.
-
-Keep the foreground command running. On a truly empty installation, the
-authenticated browser session prepares private account storage at the safe local
-default; existing TOML or environment configuration instead offers an explicit
-import review while the previous settings keep running. The account-first UI has
-only **Email accounts** and **Settings & help** as primary destinations. Start
-with the email address and password; the UI fills common connection settings from
-the email domain and keeps them editable, while outgoing mail remains optional.
-A saved complete account is ready without a separate activation step. Use
-**Password & test** on the saved account if desired, then restart the MCP client
-to apply the selected settings.
-
-### 2. Configure the MCP client
-
-Use the same V2-capable distribution for stdio as for the UI. For a published
-V2 release, add the following server definition to the MCP client:
+Add this local stdio server to your client's MCP configuration:
 
 ```json
 {
@@ -83,38 +44,44 @@ V2 release, add the following server definition to the MCP client:
 }
 ```
 
-Restart the MCP client after updating its configuration. When testing this
-source checkout before publication, invoke `uv run --directory
-/absolute/path/to/mcp-email-server mcp-email-server stdio` instead of pairing a
-managed catalog with PyPI `@latest`.
+### 3. Check your inbox
 
-### 3. Verify the connection
+Restart the client and ask: **“List my email accounts and show recent messages.”**
+To send mail, configure SMTP and add an allowed recipient in **Settings → Access & safety**.
 
-Ask the client to list the configured email accounts or recent messages.
+## Email providers
 
-## Other configuration methods
+[Gmail](https://mcp-email-server.wh1isper.top/providers/#gmail) · [iCloud](https://mcp-email-server.wh1isper.top/providers/#icloud) · [Yahoo](https://mcp-email-server.wh1isper.top/providers/#yahoo) · [Fastmail](https://mcp-email-server.wh1isper.top/providers/#fastmail) · [Zoho](https://mcp-email-server.wh1isper.top/providers/#zoho) · [Proton Mail Bridge](https://mcp-email-server.wh1isper.top/providers/#proton-mail-bridge) · [QQ Mail](https://mcp-email-server.wh1isper.top/providers/#qq-mail) · [NetEase](https://mcp-email-server.wh1isper.top/providers/#netease) · [Alibaba Mail](https://mcp-email-server.wh1isper.top/providers/#aliyun-mail) · [Tencent Exmail](https://mcp-email-server.wh1isper.top/providers/#tencent-exmail) · [Custom IMAP/SMTP](https://mcp-email-server.wh1isper.top/providers/#custom-imap-smtp)
 
-For the SQLite-backed managed CLI workflow, Windows and POSIX storage boundaries,
-headless environments, multiple accounts, custom TLS settings, and
-environment-variable configuration, see the
-[documentation](https://mcp-email-server.wh1isper.top/). Release 1.6.2 and later
-also publish Linux `amd64`/`arm64` images at
-`ghcr.io/wh1isper/mcp-email-server`; see the
-[container instructions](https://mcp-email-server.wh1isper.top/getting-started/#run-the-official-container-image).
+See [Outlook / Microsoft 365](https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365) for the OAuth2 requirement.
+
+## Other ways to run
+
+- [Codex and Claude Code plugin](https://mcp-email-server.wh1isper.top/guides/#optional-codex-and-claude-code-plugin)
+- [Docker images](https://mcp-email-server.wh1isper.top/getting-started/#run-the-official-container-image)
+- [Headless CLI](https://mcp-email-server.wh1isper.top/configuration/#managed-cli-setup) or [HTTP transports](https://mcp-email-server.wh1isper.top/transports/)
 
 ## Documentation
 
-- [Getting Started](https://mcp-email-server.wh1isper.top/getting-started/)
-- [Configuration](https://mcp-email-server.wh1isper.top/configuration/)
-- [MCP Tools](https://mcp-email-server.wh1isper.top/tools/)
-- [Transports](https://mcp-email-server.wh1isper.top/transports/)
-- [Security](https://mcp-email-server.wh1isper.top/security/)
-- [Troubleshooting](https://mcp-email-server.wh1isper.top/troubleshooting/)
+[Getting started](https://mcp-email-server.wh1isper.top/getting-started/) · [Configuration](https://mcp-email-server.wh1isper.top/configuration/) · [MCP tools](https://mcp-email-server.wh1isper.top/tools/) · [Security](https://mcp-email-server.wh1isper.top/security/) · [Troubleshooting](https://mcp-email-server.wh1isper.top/troubleshooting/)
 
-## Development
+<details>
+<summary>Upgrading from 0.x?</summary>
 
-See [CONTRIBUTING.md](https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md).
+Existing settings stay in use until you choose to import them. In the UI,
+choose **Import legacy settings**. For a headless migration, initialize the
+managed destination and review the import before applying:
 
-## License
+```bash
+uvx mcp-email-server@latest config init --database ~/.config/mcp-email-server/managed.sqlite3
+uvx mcp-email-server@latest config import-legacy
+uvx mcp-email-server@latest config import-legacy --apply
+```
 
-This project is licensed under the terms of the [LICENSE](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE).
+See the [upgrade guide](https://mcp-email-server.wh1isper.top/getting-started/#upgrading-to-local-email-app-v2).
+
+</details>
+
+## Development and license
+
+[Contributing](https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md) · [License](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE)

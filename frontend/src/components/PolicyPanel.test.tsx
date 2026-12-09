@@ -56,9 +56,8 @@ test('explains the distinct empty-list behavior', async () => {
   const api = createMockApi()
   render(<PolicyPanel api={api} target={target} />)
 
-  expect(await screen.findByText(/Empty blocks sending and any supplied draft recipients/)).toBeVisible()
-  expect(screen.getByText(/\* allows all recipients for sending, forwarding, and drafts/)).toBeVisible()
-  expect(screen.getByText(/Empty means all senders may be read/)).toBeVisible()
+  expect(await screen.findByText(/Sending is off/)).toBeVisible()
+  expect(screen.getByText(/All senders can be read/)).toBeVisible()
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 })
 

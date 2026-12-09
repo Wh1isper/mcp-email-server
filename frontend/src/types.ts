@@ -121,6 +121,7 @@ export interface LegacyAccountSource {
 }
 
 export interface LegacyPolicySource {
+  allowed_mutations: MutationClass[]
   enable_attachment_download: boolean
   enable_attachment_content: boolean
   enable_pgp_decryption: boolean
