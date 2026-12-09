@@ -17,6 +17,7 @@ from pydantic import BaseModel, SecretStr
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_controlled_string
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass, validate_mutations
+from mcp_email_server.application.senders import SenderEntries
 from mcp_email_server.config import EmailServer, EmailSettings, normalize_pattern_list, normalize_recipient_patterns
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 
@@ -104,6 +105,7 @@ class AccountSummary:
     has_outgoing: bool
     incoming_binding: str
     outgoing_binding: str | None
+    allowed_from_addresses: SenderEntries = ()
 
 
 @dataclass(frozen=True)
@@ -120,6 +122,7 @@ class AccountDetails:
     incoming_binding: str
     outgoing_binding: str | None
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
     allow_protocol_commands: bool = False
@@ -272,6 +275,7 @@ class CreateAccountCommand:
     save_to_sent: bool = True
     sent_folder_name: str | None = None
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
     allow_protocol_commands: bool = False
@@ -330,6 +334,7 @@ class UpdateAccountCommand:
     sent_folder_name: str | None = None
     update_sent_folder: bool = False
     tags: tuple[ImapKeywordTag, ...] | None = None
+    allowed_from_addresses: SenderEntries | None = None
     allowed_mutations: tuple[MutationClass, ...] | None = None
     update_allowed_mutations: bool = False
     drafts_mailbox: str | None = None
@@ -349,6 +354,7 @@ class LegacyAccountSnapshot:
     save_to_sent: bool
     sent_folder_name: str | None
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
     allow_protocol_commands: bool = False
@@ -484,6 +490,7 @@ class ManagedCatalogPort(Protocol):
         save_to_sent: bool = True,
         sent_folder_name: str | None = None,
         tags: tuple[ImapKeywordTag, ...] = (),
+        allowed_from_addresses: SenderEntries = (),
         allowed_mutations: tuple[MutationClass, ...] | None = None,
         drafts_mailbox: str | None = None,
         allow_protocol_commands: bool = False,
@@ -520,6 +527,7 @@ class ManagedCatalogPort(Protocol):
         sent_folder_name: str | None = None,
         update_sent_folder: bool = False,
         tags: tuple[ImapKeywordTag, ...] | None = None,
+        allowed_from_addresses: SenderEntries | None = None,
         allowed_mutations: tuple[MutationClass, ...] | None = None,
         update_allowed_mutations: bool = False,
         drafts_mailbox: str | None = None,
@@ -912,6 +920,7 @@ class ManagedAccountService(_ConfiguredCatalogService):
             save_to_sent=command.save_to_sent,
             sent_folder_name=command.sent_folder_name,
             tags=command.tags,
+            allowed_from_addresses=command.allowed_from_addresses,
             allowed_mutations=command.allowed_mutations,
             drafts_mailbox=command.drafts_mailbox,
             allow_protocol_commands=command.allow_protocol_commands,
@@ -976,6 +985,7 @@ class ManagedAccountService(_ConfiguredCatalogService):
             update_allowed_mutations=command.update_allowed_mutations,
             update_drafts_mailbox=command.update_drafts_mailbox,
             tags=command.tags,
+            allowed_from_addresses=command.allowed_from_addresses,
             allowed_mutations=command.allowed_mutations,
             drafts_mailbox=command.drafts_mailbox,
             allow_protocol_commands=command.allow_protocol_commands,
@@ -1070,6 +1080,7 @@ class LegacyImportService(_ConfiguredCatalogService):
             and source.allow_protocol_commands == destination.allow_protocol_commands
             and source.sent_folder_name == destination.sent_folder_name
             and source.tags == destination.tags
+            and source.allowed_from_addresses == destination.allowed_from_addresses
         )
 
     def _build_plan(
@@ -1381,6 +1392,7 @@ class LegacyImportService(_ConfiguredCatalogService):
                         drafts_mailbox=account.drafts_mailbox,
                         allow_protocol_commands=account.allow_protocol_commands,
                         tags=account.tags,
+                        allowed_from_addresses=account.allowed_from_addresses,
                     )
                 )
                 for role, mutation in (("incoming", result.incoming), ("outgoing", result.outgoing)):

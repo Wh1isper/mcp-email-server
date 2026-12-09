@@ -149,12 +149,12 @@ apply. Do not pass them through MCP or chat.
 
 ### Upgrading an existing managed catalog
 
-Managed v3/v4/v5/v6/v7 catalogs migrate to v8 on the first access by the new application.
-Existing configuration is preserved, and local PGP/MIME decryption starts disabled;
+Managed v3/v4/v5/v6/v7/v8 catalogs migrate to v9 on the first access by the new application.
+Existing configuration is preserved, and all accounts start with primary-only sending;
 no account re-entry is required. Stop all older catalog users, keep a private
 consistent backup, and upgrade UI, CLI, and MCP together before restarting the
-clients. An older runtime cannot read v8, so a package-only downgrade is not a
-rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v8).
+clients. An older runtime cannot read v9, so a package-only downgrade is not a
+rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v9).
 Legacy TOML/environment users are not automatically switched to managed mode.
 
 If your mailbox stores OpenPGP/MIME, see [local PGP/MIME decryption](configuration.md#local-pgpmime-decryption)
@@ -322,3 +322,5 @@ pasting their secrets into chat or asking an MCP client to manage accounts.
 - [Review the available MCP tools](tools.md)
 - [Apply recipient or sender allowlists](security.md)
 - [Run an HTTP transport](transports.md)
+
+To send as an alias, add it under **Account details → Sender addresses**. See [sender addresses](configuration.md#sender-addresses) for patterns and CLI examples.

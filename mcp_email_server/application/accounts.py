@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field, TypeAdapter
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_serialized_result
+from mcp_email_server.application.senders import SenderEntries
 from mcp_email_server.config import AccountAttributes, EmailSettings, ProviderSettings
 
 
@@ -23,6 +24,7 @@ class AvailableAccount(BaseModel):
     account_type: Literal["email", "provider", "unknown"]
     description: str = Field(max_length=APPLICATION_LIMITS.account_description_bytes)
     email_address: str | None = Field(default=None, max_length=APPLICATION_LIMITS.address_bytes)
+    allowed_from_addresses: SenderEntries = ()
     can_receive: bool
     can_send: bool
 
@@ -59,6 +61,7 @@ class EffectiveAccountQueryService:
                 account_type="email",
                 description=description,
                 email_address=account.email_address,
+                allowed_from_addresses=account.allowed_from_addresses,
                 can_receive=True,
                 can_send=account.can_send,
             )
@@ -107,7 +110,16 @@ class EffectiveAccountQueryService:
 
     def discover_one(self, account_name: str) -> AvailableAccount | None:
         account = self.get(account_name)
-        return self._available_account(account) if account is not None else None
+        if account is None:
+            return None
+        available = self._available_account(account)
+        try:
+            validate_serialized_result(available.model_dump_json().encode())
+        except ValueError:
+            raise EffectiveConfigurationLimitError(
+                "limit_exceeded: account discovery result exceeds application limits"
+            ) from None
+        return available
 
 
 class EffectiveConfigurationQueryService:

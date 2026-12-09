@@ -34,7 +34,9 @@ def _set_flags_provider(error: BaseException) -> ClassicMutationProvider:
 
 
 def _account() -> MutationAccountSnapshot:
-    return MutationAccountSnapshot("primary", "managed", (), (), False, can_send=True)
+    return MutationAccountSnapshot(
+        "primary", "managed", (), (), False, can_send=True, email_address="primary@example.test", full_name="Primary"
+    )
 
 
 @pytest.mark.asyncio
@@ -76,7 +78,16 @@ async def test_mutation_adapter_forwards_generic_flag_contract_and_policy() -> N
     handler = MagicMock()
     handler.incoming_client.set_email_flags_with_outcome = AsyncMock(return_value=outcome)
     provider = ClassicMutationProvider(handler)
-    account = MutationAccountSnapshot("primary", "managed", ("*@allowed.test",), (), True, can_send=True)
+    account = MutationAccountSnapshot(
+        "primary",
+        "managed",
+        ("*@allowed.test",),
+        (),
+        True,
+        can_send=True,
+        email_address="primary@example.test",
+        full_name="Primary",
+    )
     command = SetEmailFlagsCommand("primary", ("1", "2"), "remove", (r"\Seen", r"\Flagged"), "Archive")
 
     assert await provider.set_flags(command, account) is outcome
@@ -96,7 +107,16 @@ async def test_mutation_adapter_forwards_generic_tag_contract_and_policy() -> No
     handler = MagicMock()
     handler.incoming_client.set_email_tags_with_outcome = AsyncMock(return_value=outcome)
     provider = ClassicMutationProvider(handler)
-    account = MutationAccountSnapshot("primary", "managed", ("*@allowed.test",), (), True, can_send=True)
+    account = MutationAccountSnapshot(
+        "primary",
+        "managed",
+        ("*@allowed.test",),
+        (),
+        True,
+        can_send=True,
+        email_address="primary@example.test",
+        full_name="Primary",
+    )
     command = SetEmailTagsCommand("primary", ("1", "2"), "remove", ("$label4",), "Archive")
 
     assert await provider.set_tags(command, account) is outcome
@@ -145,6 +165,7 @@ async def test_mutation_adapter_composes_and_appends_mailbox_message(
         None,
         None,
         include_bcc_header=True,
+        sender_override=("Primary", "primary@example.test"),
     )
     handler.incoming_client.append_to_mailbox_with_outcome.assert_awaited_once_with(
         message,
@@ -187,7 +208,9 @@ async def test_mutation_adapter_skips_disabled_sent_copy() -> None:
     handler = MagicMock()
     handler.save_to_sent = False
 
-    assert await ClassicMutationProvider(handler).save_sent_copy(object(), ()) == SentCopyMutationOutcome("skipped")
+    assert await ClassicMutationProvider(handler).save_sent_copy(
+        object(), SendCommand("primary", (), "", ""), _account()
+    ) == SentCopyMutationOutcome("skipped")
     handler.incoming_client.append_to_sent_with_outcome.assert_not_called()
 
 
@@ -197,7 +220,7 @@ async def test_mutation_adapter_rejects_invalid_sent_message_evidence() -> None:
     handler.save_to_sent = True
 
     with pytest.raises(MutationProviderError, match="sent message evidence is invalid"):
-        await ClassicMutationProvider(handler).save_sent_copy(object(), ())
+        await ClassicMutationProvider(handler).save_sent_copy(object(), SendCommand("primary", (), "", ""), _account())
 
 
 @pytest.mark.asyncio
@@ -216,7 +239,9 @@ async def test_mutation_adapter_appends_local_sent_copy_without_overwriting_bcc(
     handler.sent_folder_name = "Sent"
     handler.incoming_client.append_to_sent_with_outcome = AsyncMock(return_value=outcome)
 
-    result = await ClassicMutationProvider(handler).save_sent_copy(message, ("hidden@example.test",))
+    result = await ClassicMutationProvider(handler).save_sent_copy(
+        message, SendCommand("primary", (), "", "", bcc=("hidden@example.test",)), _account()
+    )
 
     assert result is outcome
     assert message["Bcc"] == (existing_bcc or "hidden@example.test")
@@ -267,7 +292,16 @@ async def test_mutation_adapter_threads_allowlist_and_attachment_choice_into_for
     part = _forward_part()
     handler = MagicMock()
     handler.incoming_client.fetch_forward_source = AsyncMock(return_value=_forward_source_payload([part]))
-    account = MutationAccountSnapshot("primary", "managed", ("*@allowed.test",), (), False, can_send=True)
+    account = MutationAccountSnapshot(
+        "primary",
+        "managed",
+        ("*@allowed.test",),
+        (),
+        False,
+        can_send=True,
+        email_address="primary@example.test",
+        full_name="Primary",
+    )
 
     source = await ClassicMutationProvider(handler).fetch_forward_source(
         _forward_command(include_attachments=False), account
@@ -401,6 +435,7 @@ async def test_mutation_adapter_submits_forward_body_verbatim_with_reattached_pa
         None,
         None,
         None,
+        sender_override=("Primary", "primary@example.test"),
         extra_parts=[part],
     )
 

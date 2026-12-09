@@ -187,6 +187,8 @@ text.
 
 ## Frontend Design and Accessibility
 
+The account detail editor supports adding and removing sender address/display name pairs. Blank names in new rows inherit the account name. An empty list keeps primary-only sending.
+
 The frontend is React + TypeScript built with Vite. One top bar contains the
 product name, **Accounts**, **Settings**, and **Sign out**. There are exactly
 two primary destinations:

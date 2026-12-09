@@ -269,8 +269,10 @@ attempt an unsafe best effort.
 
 ## SMTP Delivery and Sent Copy
 
+Compose accepts only a single bare `from_address`. Omission uses the primary identity. Resolve an explicit address by exact match, then primary address, then first matching whole-address glob. A missing display name inherits; an empty one omits it. Recheck the resolved identity before provider I/O, MAIL FROM, DATA and each APPEND, including Sent-copy APPEND after delivery.
+
 The configured sender identity remains structured across protocol boundaries.
-The account email address is the RFC 5321 reverse-path used by `MAIL FROM`; the
+The resolved sender address is the RFC 5321 reverse-path used by `MAIL FROM`; the
 optional display name is formatted and quoted only in the RFC 5322 `From` header.
 A provider adapter MUST NOT recover an envelope sender by parsing a formatted
 header, and a parse failure MUST NOT fall back to sending that complete header as

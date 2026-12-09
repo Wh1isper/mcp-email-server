@@ -8,7 +8,6 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
-from email.utils import getaddresses
 from pathlib import Path
 from typing import TypeVar
 
@@ -40,8 +39,9 @@ from mcp_email_server.application.mutations import (
     SentCopyMutationOutcome,
     SetEmailFlagsCommand,
     SetEmailTagsCommand,
-    _validate_recipient_policy,
+    _validate_compose_policy,
 )
+from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.config import EmailSettings, Settings
 from mcp_email_server.emails.classic import ClassicEmailHandler, _validate_flags
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
@@ -108,7 +108,11 @@ class ClassicMutationProvider:
             if check_tags and current.tag_registry != account.tag_registry:
                 raise PermissionError("Mutation tag policy changed; retry")
             if command is not None and self._fresh_authority is not None:
-                _validate_recipient_policy(command, current)
+                _validate_compose_policy(command, current)
+                if current.sender(command.from_address) != account.sender(command.from_address):
+                    raise SenderPolicyDeniedError(
+                        "Sender identity changed; check allowed_from_addresses in list_available_accounts and retry"
+                    )
             if grant == "draft" and current.drafts_mailbox != account.drafts_mailbox:
                 raise PermissionError("Draft mailbox authority changed; retry")
 
@@ -168,6 +172,7 @@ class ClassicMutationProvider:
             command.in_reply_to,
             command.references,
             include_bcc_header=True,
+            sender_override=account.sender(command.from_address),
         )
         flags = r"(\Draft \Seen)" if command.flags is None else _validate_flags(list(command.flags))
         return await _bounded_mutation_call(
@@ -249,6 +254,7 @@ class ClassicMutationProvider:
     async def _submit(
         self,
         command: ComposeCommand,
+        account: MutationAccountSnapshot,
         *,
         reply_to: str | None,
         extra_parts: list[Message] | None = None,
@@ -274,6 +280,7 @@ class ClassicMutationProvider:
                 command.references,
                 reply_to,
                 extra_parts=extra_parts,
+                sender_override=account.sender(command.from_address),
             )
         )
 
@@ -283,7 +290,7 @@ class ClassicMutationProvider:
         account: MutationAccountSnapshot,
     ) -> DeliveryMutationOutcome:
         self._guard(account, "send", command)
-        return await self._submit(command, reply_to=command.reply_to)
+        return await self._submit(command, account, reply_to=command.reply_to)
 
     async def _read_forward_source(
         self,
@@ -328,7 +335,6 @@ class ClassicMutationProvider:
         account: MutationAccountSnapshot,
     ) -> DeliveryMutationOutcome:
         self._guard(account, "send", command)
-        del account
         extra_parts: list[Message] = []
         for part in source.parts:
             raw_part = part.raw_part
@@ -337,31 +343,20 @@ class ClassicMutationProvider:
             extra_parts.append(raw_part)
         # The application layer already derived the subject and prefixed the
         # caller's note above the composed block: submit both verbatim.
-        return await self._submit(command, reply_to=None, extra_parts=extra_parts)
+        return await self._submit(command, account, reply_to=None, extra_parts=extra_parts)
 
     async def save_sent_copy(
         self,
         sent_message: object,
-        bcc: tuple[str, ...],
+        command: ComposeCommand,
+        account: MutationAccountSnapshot,
     ) -> SentCopyMutationOutcome:
         if not self._handler.save_to_sent:
             return SentCopyMutationOutcome("skipped")
         if not isinstance(sent_message, (MIMEText, MIMEMultipart)):
             raise MutationProviderError("provider_failure: sent message evidence is invalid")
-        if self._fresh_authority is not None:
-            try:
-                account = self._fresh_authority()
-            except (ValueError, RuntimeError) as exc:
-                raise PermissionError("Mutation account authority is unavailable; retry") from exc
-            recipients = (
-                tuple(
-                    address
-                    for _, address in getaddresses([*sent_message.get_all("To", []), *sent_message.get_all("Cc", [])])
-                )
-                + bcc
-            )
-            evidence = SendCommand(account.account_name, recipients, "Sent copy", "Sent copy")
-            self._guard(account, "send", evidence)
+        self._guard(account, "send", command)
+        bcc = command.bcc
         # BCC belongs only in the local copy and must be added after SMTP submission.
         if bcc and sent_message["Bcc"] is None:
             sent_message["Bcc"] = ", ".join(bcc)
@@ -400,17 +395,16 @@ class LocalMutationBackend:
         roles: tuple[BindingRole, ...] = (),
         expected_mode: RuntimeMode | None = None,
     ) -> _ResolvedMutationAccount:
-        resolved = (
-            resolve_local_account(account_name, roles=roles, expected_mode=expected_mode)
-            if roles
-            else resolve_local_account(account_name, expected_mode=expected_mode)
-        )
+        resolved = resolve_local_account(account_name, roles=roles, expected_mode=expected_mode, fresh_legacy=True)
         return _ResolvedMutationAccount(
             account=resolved.account,
             settings=resolved.settings,
             snapshot=MutationAccountSnapshot(
                 account_name=resolved.account.account_name,
                 mode=resolved.mode,
+                email_address=resolved.account.email_address,
+                full_name=resolved.account.full_name,
+                allowed_from_addresses=resolved.account.allowed_from_addresses,
                 allowed_senders=tuple(resolved.settings.allowed_senders),
                 allowed_recipients=tuple(resolved.settings.allowed_recipients),
                 report_blocked_mutations=resolved.settings.report_blocked_mutations,

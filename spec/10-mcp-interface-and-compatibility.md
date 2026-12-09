@@ -93,6 +93,8 @@ potentially destructive, non-idempotent, open-world mutation.
 
 ## Agent Discovery and Tool Hints
 
+Account discovery and account resources expose `allowed_from_addresses`. All four compose tools accept an optional bare `from_address` per spec 07. Denial directs the caller to omit the override, discover permitted senders, or request user-operated setup.
+
 Account discovery projects configuration models into one explicit non-secret
 DTO. Each item contains only `account_name`, `account_type`, `description`, an
 optional email identity, and `can_receive`/`can_send` capabilities. Description

@@ -293,3 +293,10 @@ summary::-webkit-details-marker { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+.sender-editor { display: grid; gap: .85rem; }
+.sender-editor h2, .sender-editor p { margin: 0; }
+.sender-editor > button { justify-self: start; }
+.sender-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .65rem; align-items: end; }
+.sender-bare { grid-column: 2; }
+@media (max-width: 560px) { .sender-bare { grid-column: 1; } .sender-row { grid-template-columns: 1fr; } .sender-row > button { justify-self: end; } }

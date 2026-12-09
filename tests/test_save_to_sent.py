@@ -670,7 +670,16 @@ async def test_sent_copy_encodes_bcc_display_name_without_sending_bcc_header(
         patch.object(append_client, "_connect_imap_server", AsyncMock(return_value=imap)),
     ):
         if use_mutation_provider:
-            account = MutationAccountSnapshot(settings.account_name, "legacy", (), addr_specs, False, True)
+            account = MutationAccountSnapshot(
+                settings.account_name,
+                "legacy",
+                (),
+                addr_specs,
+                False,
+                True,
+                email_address=settings.email_address,
+                full_name=settings.full_name,
+            )
             current = account
             provider = ClassicMutationProvider(handler, lambda: current)
             command = SendCommand(settings.account_name, recipients, "Subject", "Body", cc=cc, bcc=bcc)
@@ -683,10 +692,10 @@ async def test_sent_copy_encodes_bcc_display_name_without_sending_bcc_header(
             # just the original envelope or Bcc arguments.
             current = replace(account, allowed_recipients=(addr_specs[0], addr_specs[2]))
             with pytest.raises(PermissionError, match="recipient"):
-                await provider.save_sent_copy(delivered.sent_message, bcc)
+                await provider.save_sent_copy(delivered.sent_message, command, account)
             imap.append.assert_not_awaited()
             current = account
-            copied = await provider.save_sent_copy(delivered.sent_message, bcc)
+            copied = await provider.save_sent_copy(delivered.sent_message, command, account)
             assert copied.status == "succeeded"
         else:
             await handler.send_email(list(recipients), "Subject", "Body", list(cc), list(bcc))

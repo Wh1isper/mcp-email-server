@@ -514,7 +514,7 @@ def test_legacy_fresh_policy_and_selected_keyring_role(monkeypatch, resolution, 
 
     config_path = tmp_path / "legacy.toml"
     config_path.write_text(resolution.settings._to_toml(use_keyring=True, credential_storage="keyring"))
-    monkeypatch.setitem(authority._UnresolvedLegacySettings.model_config, "toml_file", config_path)
+    monkeypatch.setitem(authority.UnresolvedLegacySettings.model_config, "toml_file", config_path)
     monkeypatch.setattr(authority, "process_bootstrap", lambda *args: SimpleNamespace(mode="legacy"))
     monkeypatch.setenv("MCP_EMAIL_SERVER_CREDENTIAL_STORAGE", "keyring")
     secrets = MagicMock(return_value="synthetic-secret")

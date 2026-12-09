@@ -37,7 +37,7 @@ from mcp_email_server.application.management import (
     ModeSelectionResult,
 )
 from mcp_email_server.bootstrap import BootstrapError, bootstrap_path, read_bootstrap, write_bootstrap
-from mcp_email_server.cli import app
+from mcp_email_server.cli import _cli_sender_entries, app
 from mcp_email_server.config import Settings
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.managed import ManagedCatalog, ManagedCatalogError, ManagedSqliteSecretStore
@@ -583,6 +583,7 @@ full_name = "Stored User"
 email_address = "stored@example.test"
 save_to_sent = false
 sent_folder_name = "Sent Items"
+allowed_from_addresses = ["*@example.test", { address = "SUPPORT@example.test", full_name = "Support" }]
 
 [[emails.tags]]
 name = "todo"
@@ -611,6 +612,7 @@ api_key = "provider-secret"
     monkeypatch.setenv("MCP_EMAIL_SERVER_EMAIL_ADDRESS", "environment@example.test")
     monkeypatch.setenv("MCP_EMAIL_SERVER_PASSWORD", "environment-secret")
     monkeypatch.setenv("MCP_EMAIL_SERVER_IMAP_HOST", "imap.environment.example.test")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ALLOWED_FROM_ADDRESSES", "one@example.test, *@mail.test")
     runner = CliRunner()
     assert runner.invoke(app, ["config", "init", "--database", str(database)]).exit_code == 0
     source_after_init = config_path.read_bytes()
@@ -619,6 +621,10 @@ api_key = "provider-secret"
     preview = runner.invoke(app, ["config", "import-legacy"])
 
     assert preview.exit_code == 0, preview.output
+    assert (
+        'allowed_from_addresses=[{"address":"*@example.test","full_name":null},{"address":"support@example.test","full_name":"Support"}]'
+        in preview.output
+    )
     assert "mode=preview" in preview.output
     assert "account=stored action=create" in preview.output
     assert 'tags=[{"name":"todo","keyword":"$label4","description":"Needs action","writable":true}]' in preview.output
@@ -665,6 +671,11 @@ api_key = "provider-secret"
         }
     ]
     environment_account = catalog.load_account("environment-only")
+    assert [entry.address for entry in environment_account.allowed_from_addresses] == [
+        "one@example.test",
+        "*@mail.test",
+    ]
+    assert account.allowed_from_addresses[1].full_name == "Support"
     assert environment_account.incoming.password.get_secret_value() == "environment-secret"
     assert {item.account_name for item in catalog.load_settings().emails} == {
         "stored",
@@ -1251,3 +1262,54 @@ def test_protocol_opt_in_cli_round_trip_and_omitted_update(monkeypatch, tmp_path
     )
     assert disabled.exit_code == 0, disabled.output
     assert not catalog.show_account("alice").allow_protocol_commands
+
+
+@pytest.mark.parametrize(
+    ("value", "address", "name"),
+    [
+        ("Acme <3 <support@acme.example>", "support@acme.example", "Acme <3"),
+        ("<bare@example.test>", "bare@example.test", ""),
+    ],
+)
+def test_cli_sender_display_name(value, address, name):
+    (entry,) = _cli_sender_entries([value])
+    assert (entry.address, entry.full_name) == (address, name)
+
+
+@pytest.mark.parametrize("value", ["\nSupport <support@acme.example>", "Support\t <support@acme.example>"])
+def test_cli_sender_display_name_rejects_controls(value):
+    with pytest.raises(ValueError, match="sender full_name must not contain control characters"):
+        _cli_sender_entries([value])
+
+
+def test_cli_sender_entries_replace_clear_and_revision_check(monkeypatch, tmp_path):
+    parent = _private_directory(tmp_path / "sender-policy")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_CONFIG_PATH", str(parent / "config.toml"))
+    runner = CliRunner()
+    assert runner.invoke(app, ["config", "init", "--database", str(parent / "catalog.db")]).exit_code == 0
+    added = runner.invoke(
+        app,
+        [
+            *_base_account_args(),
+            "--allowed-from-address",
+            "Support <SUPPORT@example.test>",
+            "--allowed-from-address",
+            "*@work.test",
+        ],
+        input="synthetic\n",
+    )
+    assert added.exit_code == 0, added.output
+    shown = _json_document(runner.invoke(app, ["account", "show", "alice", "--json"]))["data"]
+    assert shown["allowed_from_addresses"] == [
+        {"address": "support@example.test", "full_name": "Support"},
+        {"address": "*@work.test", "full_name": None},
+    ]
+    update = ["account", "update", "alice", "--expected-revision", str(shown["revision"])]
+    assert runner.invoke(app, [*update, "--allowed-from-address", "new@example.test"]).exit_code == 0
+    assert runner.invoke(app, [*update, "--clear-allowed-from-addresses"]).exit_code != 0
+    update[-1] = str(shown["revision"] + 1)
+    assert runner.invoke(app, [*update, "--clear-allowed-from-addresses"]).exit_code == 0
+    assert (
+        _json_document(runner.invoke(app, ["account", "show", "alice", "--json"]))["data"]["allowed_from_addresses"]
+        == []
+    )

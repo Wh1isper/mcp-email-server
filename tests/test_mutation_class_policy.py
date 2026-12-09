@@ -435,7 +435,9 @@ async def test_sent_copy_revalidates_recipients_without_append_grant(email_setti
     message["To"] = "recipient@example.test"
     fresh.return_value = replace(snapshot, allowed_recipients=())
     with pytest.raises(PermissionError):
-        await provider.save_sent_copy(message, ())
+        await provider.save_sent_copy(
+            message, SendCommand(snapshot.account_name, ("recipient@example.test",), "", ""), snapshot
+        )
     handler.incoming_client.append_to_sent_with_outcome.assert_not_awaited()
 
 
