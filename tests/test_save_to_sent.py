@@ -1,11 +1,18 @@
 """Tests for the save_to_sent feature."""
 
 import asyncio
+from dataclasses import replace
+from email.headerregistry import Address, AddressHeader
 from email.mime.text import MIMEText
+from email.parser import BytesParser
+from email.policy import default
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from aiosmtplib.email import flatten_message
 
+from mcp_email_server.adapters.mutations import ClassicMutationProvider
+from mcp_email_server.application.mutations import MutationAccountSnapshot, SendCommand
 from mcp_email_server.config import EmailServer, EmailSettings
 from mcp_email_server.emails.classic import ClassicEmailHandler, EmailClient
 
@@ -633,6 +640,73 @@ class TestAppendToSentWithFlagDetection:
             assert result is True
             # Should use flag-detected folder (highest priority)
             mock_imap.select.assert_called_with('"Flag Detected"')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_mutation_provider", [False, True], ids=["classic-handler", "mutation-provider"])
+async def test_sent_copy_encodes_bcc_display_name_without_sending_bcc_header(
+    email_settings_with_save_to_sent, *, use_mutation_provider: bool
+) -> None:
+    settings = email_settings_with_save_to_sent
+    handler = ClassicEmailHandler(settings)
+    outgoing = handler.outgoing_client
+    assert outgoing is not None
+    imap = AsyncMock()
+    imap.login.return_value = MagicMock(result="OK", lines=[])
+    imap.list.return_value = ("OK", [])
+    imap.select.return_value = ("OK", [])
+    imap.append.return_value = ("OK", [])
+    smtp = AsyncMock()
+    smtp.__aenter__.return_value = smtp
+    smtp.supports_extension = MagicMock(return_value=False)
+    recipients = ('"Gęśla, Jan" <to@example.com>',)
+    cc = ("王小明 <cc@example.com>",)
+    bcc = ('"Żółć, Zoë" <bcc@example.com>',)
+    addr_specs = ("to@example.com", "cc@example.com", "bcc@example.com")
+
+    append_client = handler.incoming_client if use_mutation_provider else outgoing
+    with (
+        patch("mcp_email_server.emails.classic.aiosmtplib.SMTP", return_value=smtp),
+        patch.object(append_client, "_connect_imap_server", AsyncMock(return_value=imap)),
+    ):
+        if use_mutation_provider:
+            account = MutationAccountSnapshot(settings.account_name, "legacy", (), addr_specs, False, True)
+            current = account
+            provider = ClassicMutationProvider(handler, lambda: current)
+            command = SendCommand(settings.account_name, recipients, "Subject", "Body", cc=cc, bcc=bcc)
+            delivered = await provider.send(command, account)
+            assert delivered.sent_message is not None
+            assert [call.args[0] for call in smtp.rcpt.await_args_list] == list(addr_specs)
+            submitted_wire = smtp.data.await_args.args[0]
+
+            # The newly parsed To/Cc values still feed the fresh allowlist, not
+            # just the original envelope or Bcc arguments.
+            current = replace(account, allowed_recipients=(addr_specs[0], addr_specs[2]))
+            with pytest.raises(PermissionError, match="recipient"):
+                await provider.save_sent_copy(delivered.sent_message, bcc)
+            imap.append.assert_not_awaited()
+            current = account
+            copied = await provider.save_sent_copy(delivered.sent_message, bcc)
+            assert copied.status == "succeeded"
+        else:
+            await handler.send_email(list(recipients), "Subject", "Body", list(cc), list(bcc))
+            sent_message = smtp.send_message.await_args.args[0]
+            assert sent_message["Bcc"] is None
+            assert smtp.send_message.await_args.kwargs["recipients"] == [*recipients, *cc, *bcc]
+            submitted_wire = flatten_message(sent_message, utf8=False)
+
+    assert BytesParser(policy=default).parsebytes(submitted_wire)["Bcc"] is None
+    imap.append.assert_awaited_once()
+    copied_wire = imap.append.await_args.args[0]
+    assert copied_wire.isascii()
+    assert b"<bcc@example.com>" in copied_wire
+    parsed = BytesParser(policy=default).parsebytes(copied_wire)
+    for field, name, addr_spec in zip(
+        ("To", "Cc", "Bcc"), ("Gęśla, Jan", "王小明", "Żółć, Zoë"), addr_specs, strict=True
+    ):
+        header = parsed[field]
+        assert isinstance(header, AddressHeader)
+        assert header.addresses == (Address(name, addr_spec=addr_spec),)
 
 
 class TestSendEmailSentCopyBcc:

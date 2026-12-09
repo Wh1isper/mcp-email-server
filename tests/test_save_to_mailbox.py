@@ -1,15 +1,31 @@
 """Tests for the save_to_mailbox feature — IMAP APPEND to arbitrary folders."""
 
+import re
+from email.header import Header, decode_header, make_header
+from email.headerregistry import Address, AddressHeader
+from email.message import EmailMessage
 from email.mime.text import MIMEText
-from email.policy import SMTP
+from email.parser import BytesParser, Parser
+from email.policy import SMTP, SMTPUTF8, compat32, default
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from mcp_email_server.adapters.mutations import ClassicMutationProvider
 from mcp_email_server.application.limits import APPLICATION_LIMITS
-from mcp_email_server.application.mutations import AppendMutationOutcome, SaveToMailboxCommand
+from mcp_email_server.application.mutations import (
+    AppendMutationOutcome,
+    DraftAppendCommand,
+    MutationAccountSnapshot,
+    SaveToMailboxCommand,
+)
 from mcp_email_server.config import EmailServer, EmailSettings
-from mcp_email_server.emails.classic import ClassicEmailHandler, EmailClient, _validate_flags
+from mcp_email_server.emails.classic import (
+    ClassicEmailHandler,
+    EmailClient,
+    _serialize_message_for_imap_append,
+    _validate_flags,
+)
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -267,6 +283,244 @@ class TestComposeMessage:
             attachments=[str(test_file)],
         )
         assert msg.get_content_type() == "multipart/mixed"
+
+
+@pytest.mark.parametrize(
+    ("display_name", "folded"),
+    [
+        ("Jan Gęśla", False),
+        ("Gęśla, Jan", False),
+        ("王小明", False),
+        ("Zażółć gęślą jaźń, " * 4 + "Jan", True),
+        ("長" * 80 + ", 春", True),
+    ],
+    ids=["polish", "quoted-comma", "cjk", "folded-polish", "folded-cjk"],
+)
+def test_compose_display_names_and_ascii_mailboxes_round_trip_on_the_wire(
+    outgoing_server, display_name: str, *, folded: bool
+) -> None:
+    client = EmailClient(outgoing_server, sender=str(Address("Zoë, Sender", "test", "example.com")))
+    named = str(Address(display_name, "jan", "example.com"))
+    plain = "plain@example.com"
+    message = client.compose_message(
+        [named, plain],
+        "Spotkanie — 會議",
+        "Treść — 內容",
+        cc=[named, plain],
+        bcc=[named, plain],
+        reply_to=named,
+        include_bcc_header=True,
+    )
+
+    message["Sender"] = "王小明 <sender@example.com>"
+    wire = _serialize_message_for_imap_append(message)
+
+    assert message.policy is compat32
+    assert wire.isascii()
+    headers, separator, _ = wire.partition(b"\r\n\r\n")
+    assert separator
+
+    parsed = BytesParser(policy=default).parsebytes(wire)
+    assert parsed["Subject"] == "Spotkanie — 會議"
+    for field, name, username in (("From", "Zoë, Sender", "test"), ("Sender", "王小明", "sender")):
+        header = parsed[field]
+        assert isinstance(header, AddressHeader)
+        assert header.addresses == (Address(name, username, "example.com"),)
+    raw_headers = dict(parsed.raw_items())
+    for field in ("To", "Cc", "Bcc", "Reply-To"):
+        header = parsed[field]
+        assert isinstance(header, AddressHeader)
+        expected = ["jan@example.com"] if field == "Reply-To" else ["jan@example.com", plain]
+        assert [address.addr_spec for address in header.addresses] == expected
+        field_wire = re.search(rb"(?m)^" + field.encode() + rb":[^\r\n]*(?:\r\n[ \t][^\r\n]*)*", headers)
+        assert field_wire is not None
+        assert all(len(line) <= 76 for line in field_wire.group().split(b"\r\n"))
+
+        phrase, delimiter, remainder = raw_headers[field].partition("<jan@example.com>")
+        assert delimiter
+        assert re.sub(r"\r\n[ \t]+", " ", remainder) == ("" if field == "Reply-To" else f", {plain}")
+        words = re.findall(r"=\?[^?]+\?[bBqQ]\?[^?]+\?=", phrase)
+        assert words
+        assert all(len(word) <= 75 for word in words)
+        if folded:
+            assert len(words) > 1
+            assert "\r\n " in phrase
+            # Adjacent encoded-word whitespace is ignored by RFC 2047 decoding.
+            # AddressHeader may retain it between words split by the stdlib folder.
+            assert str(make_header(decode_header(phrase))).strip() == display_name
+        else:
+            assert header.addresses[0].display_name == display_name
+
+
+def test_imap_append_uses_structured_address_folding_for_compat32_input() -> None:
+    message = MIMEText("body")
+    message["To"] = "Jan Gęśla <jan@example.com>"
+
+    wire = _serialize_message_for_imap_append(message, utf8=False)
+
+    assert b"<jan@example.com>" in wire
+    assert b"<jan@example.com>" not in message.as_bytes()
+
+
+def test_imap_append_preserves_long_ascii_thread_ids(email_client) -> None:
+    parent = "<" + "a" * 74 + "@example.org>"
+    root = "<" + "b" * 74 + "@example.org>"
+    message = email_client.compose_message(
+        ["Jan Gęśla <jan@example.com>"],
+        "Re: Thread",
+        "Body",
+        in_reply_to=parent,
+        references=f"{root} {parent}",
+    )
+
+    wire = _serialize_message_for_imap_append(message)
+
+    assert b"<jan@example.com>" in wire
+    headers = wire.partition(b"\r\n\r\n")[0]
+    threading = re.findall(rb"(?m)^(?:In-Reply-To|References):[^\r\n]*(?:\r\n[ \t][^\r\n]*)*", headers)
+    assert len(threading) == 2
+    assert parent.encode() in threading[0]
+    assert root.encode() in threading[1]
+    assert parent.encode() in threading[1]
+    assert all(b"=?" not in field for field in threading)
+
+
+def test_imap_append_accepts_legacy_header_objects() -> None:
+    message = MIMEText("body")
+    message["Subject"] = Header("Zażółć", "utf-8")
+    message["To"] = "Jan Gęśla <jan@example.com>"
+
+    wire = _serialize_message_for_imap_append(message)
+
+    assert wire.isascii()
+    assert b"<jan@example.com>" in wire
+    assert BytesParser(policy=default).parsebytes(wire)["Subject"] == "Zażółć"
+
+
+def test_imap_append_preserves_custom_compat32_transfer_encoding() -> None:
+    policy = compat32.clone(cte_type="7bit")
+    message = BytesParser(policy=policy).parsebytes(
+        b"To: jan@example.com\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"Content-Transfer-Encoding: 8bit\r\n"
+        b"\r\nCaf\xc3\xa9\r\n"
+    )
+
+    wire = _serialize_message_for_imap_append(message)
+
+    assert wire.isascii()
+    assert wire == message.as_bytes(policy=policy.clone(linesep="\r\n"))
+    assert BytesParser(policy=default).parsebytes(wire).get_content().strip() == "Café"
+
+
+def test_imap_append_preserves_custom_modern_policy() -> None:
+    policy = default.clone(max_line_length=48, refold_source="all")
+    message = EmailMessage(policy=policy)
+    message["To"] = "Jan Gęśla <jan@example.com>"
+    message["Subject"] = "A subject long enough to fold under the custom policy"
+    message.set_content("Body")
+
+    wire = _serialize_message_for_imap_append(message)
+
+    assert wire == message.as_bytes(policy=policy.clone(linesep="\r\n"))
+    assert b"\r\n " in wire
+    assert wire != message.as_bytes(policy=SMTP)
+    assert message.policy is policy
+
+
+@pytest.mark.parametrize("utf8_address_in", ["to", "reply-to"])
+def test_compose_mixed_mailboxes_use_utf8_for_the_entire_header_set(email_client, utf8_address_in: str) -> None:
+    named = '"Gęśla, Jan" <jan@example.com>'
+    international = "王小明 <用户@例子.example>"
+    recipients = [named, international] if utf8_address_in == "to" else [named]
+    reply_to = international if utf8_address_in == "reply-to" else named
+    message = email_client.compose_message(
+        recipients,
+        "会議",
+        "Body",
+        cc=[named],
+        bcc=[named],
+        reply_to=reply_to,
+        include_bcc_header=True,
+    )
+
+    assert message.policy is SMTPUTF8
+    wire = _serialize_message_for_imap_append(message)
+    assert wire == message.as_bytes() == message.as_string().encode("utf-8")
+    headers = wire.partition(b"\r\n\r\n")[0]
+    assert "<用户@例子.example>".encode() in headers
+    assert named.encode() in headers
+    assert b"=?" not in headers
+
+    # BytesParser can expose raw RFC 6532 UTF-8 as surrogate escapes. Parse
+    # decoded UTF-8 to verify the structured header values independently.
+    parsed = Parser(policy=default).parsestr(wire.decode("utf-8"))
+    ascii_address = Address("Gęśla, Jan", "jan", "example.com")
+    utf8_address = Address("王小明", "用户", "例子.example")
+    for field, expected in {
+        "To": (ascii_address, utf8_address) if utf8_address_in == "to" else (ascii_address,),
+        "Cc": (ascii_address,),
+        "Bcc": (ascii_address,),
+        "Reply-To": (utf8_address,) if utf8_address_in == "reply-to" else (ascii_address,),
+    }.items():
+        header = parsed[field]
+        assert isinstance(header, AddressHeader)
+        assert header.addresses == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recipientless_draft", [False, True], ids=["save-to-mailbox", "save-draft"])
+async def test_mutation_append_keeps_ascii_mailboxes_and_allows_an_empty_draft(
+    email_settings, mock_imap, *, recipientless_draft: bool
+) -> None:
+    handler = ClassicEmailHandler(email_settings)
+    provider = ClassicMutationProvider(handler)
+    account = MutationAccountSnapshot(
+        account_name=email_settings.account_name,
+        mode="legacy",
+        allowed_senders=(),
+        allowed_recipients=(),
+        report_blocked_mutations=False,
+        can_send=True,
+        allowed_mutations=("append", "draft", "organize"),
+    )
+    if recipientless_draft:
+        command = DraftAppendCommand(account.account_name, (), "未完成", "Body", flags=(r"\Draft",))
+    else:
+        command = SaveToMailboxCommand(
+            account.account_name,
+            ("Jan Gęśla <jan@example.com>",),
+            "未完成",
+            "Body",
+            cc=("王小明 <cc@example.com>",),
+            bcc=('"Gęśla, Jan" <bcc@example.com>',),
+            flags=(),
+        )
+    mock_imap.append.return_value = ("OK", [b"[APPENDUID 7 42]"])
+
+    with patch.object(handler.incoming_client, "_connect_imap_server", AsyncMock(return_value=mock_imap)):
+        result = await provider.save_to_mailbox(command, account)
+
+    assert result.status == "succeeded"
+    assert mock_imap.append.await_count == 1
+    payload = mock_imap.append.await_args.args[0]
+    assert payload.isascii()
+    parsed = BytesParser(policy=default).parsebytes(payload)
+    assert parsed["Subject"] == "未完成"
+    assert parsed["Message-Id"] == result.message_id
+    if recipientless_draft:
+        assert parsed["To"] == ""
+        assert parsed["Cc"] is parsed["Bcc"] is None
+        assert mock_imap.append.await_args.kwargs["flags"] == r"(\Draft)"
+    else:
+        for field, name, address in (
+            ("To", "Jan Gęśla", "jan"),
+            ("Cc", "王小明", "cc"),
+            ("Bcc", "Gęśla, Jan", "bcc"),
+        ):
+            header = parsed[field]
+            assert isinstance(header, AddressHeader)
+            assert header.addresses == (Address(name, address, "example.com"),)
 
 
 @pytest.mark.parametrize(
