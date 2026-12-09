@@ -1234,6 +1234,18 @@ class TestNormalizeForwardedPart:
         assert all(part.get_content_type() != "text/plain" for part in normalized)
 
 
+def test_forwarded_mime_body_is_byte_identical_on_smtp_and_imap_wires(email_client) -> None:
+    _, normalized = _forward_source_parts(email_client)
+    message = email_client.compose_message(
+        ['"Gęśla, Jan" <dest@example.com>'], "Fwd: Quarterly package", "note", extra_parts=normalized
+    )
+    wires = _serializations(message)
+
+    bodies = {path: wire.split(b"\r\n\r\n", 1)[1] for path, wire in wires.items()}
+    assert all(body == bodies["smtp"] for body in bodies.values()), bodies.keys()
+    assert b"<dest@example.com>" in wires["imap_append"]
+
+
 class TestForwardedPartSerialization:
     """Re-attached parts must reach the wire identically on every send path."""
 

@@ -21,7 +21,7 @@ from email.mime.text import MIMEText
 from email.parser import BytesParser
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
-from email.policy import compat32, default
+from email.policy import Compat32, compat32, default
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -218,11 +218,34 @@ def _classify_smtp_data_transport(message: Message, message_bytes: bytes) -> Smt
     return "8bit" if body_has_high_bit else "7bit"
 
 
+class _ImapAppendCompat32Policy(Compat32):
+    """Fold non-ASCII address headers structurally without refolding other headers."""
+
+    _ADDRESS_HEADERS = frozenset({"from", "sender", "to", "cc", "bcc", "reply-to"})
+    # RFC 2047 limits lines containing encoded-words to 76 characters and the
+    # words themselves to 75. Leave all other headers under compat32.
+    _ADDRESS_FOLD_POLICY = SMTP_POLICY.clone(max_line_length=76)
+
+    def fold_binary(self, name: str, value: str) -> bytes:
+        # Compat32 also accepts legacy Header objects at runtime.
+        if name.lower() in self._ADDRESS_HEADERS and isinstance(value, str) and not value.isascii():
+            return self._ADDRESS_FOLD_POLICY.fold_binary(name, value)
+        return super().fold_binary(name, value)
+
+
+_IMAP_APPEND_COMPAT32_POLICY = _ImapAppendCompat32Policy(linesep="\r\n")
+
+
 def _serialize_message_for_imap_append(message: Message, *, utf8: bool | None = None) -> bytes:
     """Serialize one IMAP APPEND payload with RFC-compliant CRLF line endings."""
     requires_utf8 = _message_requires_smtputf8(message) if utf8 is None else utf8
-    policy = SMTPUTF8_POLICY if requires_utf8 else message.policy
-    return message.as_bytes(policy=policy.clone(linesep="\r\n"))
+    if requires_utf8:
+        policy = SMTPUTF8_POLICY
+    elif message.policy is compat32:
+        policy = _IMAP_APPEND_COMPAT32_POLICY
+    else:
+        policy = message.policy.clone(linesep="\r\n")
+    return message.as_bytes(policy=policy)
 
 
 def _as_modern_smtp_message(message: Message) -> EmailMessage:
@@ -243,13 +266,13 @@ def _first_thread_header(message: Message, name: str) -> str | None:
 
 
 def normalize_forwarded_part(part: Message) -> Message:
-    """Return a compat32 copy of one source MIME part, safe to attach to a compat32 container.
+    """Return a compat32 copy of one source MIME part for SMTP and IMAP serialization.
 
     ``forward_email`` parses the source message with ``BytesParser(policy=default)``,
     which yields ``EmailMessage`` sub-parts whose headers are *structured* objects.
-    ``compose_message`` builds legacy ``MIMEMultipart``/``MIMEText`` containers, and the
-    send paths flatten them under several different policies (``SMTP``, ``SMTPUTF8``,
-    ``compat32`` for the IMAP Sent copy, plus aiosmtplib's own re-flatten). A structured
+    SMTP uses ``SMTP`` or ``SMTPUTF8`` (the legacy path can also re-flatten through
+    aiosmtplib). Ordinary IMAP APPEND retains ``compat32`` folding for MIME content
+    headers; internationalized IMAP APPEND uses ``SMTPUTF8``. A structured
     header re-serialized under ``SMTPUTF8`` emits raw UTF-8 parameter values; when that
     output is re-parsed and flattened again under ``SMTP`` the original RFC 2231 charset
     is lost and the parameter is re-encoded as ``unknown-8bit``. Round-tripping the part

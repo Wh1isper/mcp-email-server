@@ -541,8 +541,9 @@ unavailable, every target fails with `smtp-utf8-unsupported` before `MAIL FROM`,
 `RCPT TO`, or message data is sent. RFC 6531 also requires SMTPUTF8 messages to
 use `BODY=8BITMIME`; if the provider advertises SMTPUTF8 without 8BITMIME, every
 target instead fails with `smtp-8bitmime-required` before `MAIL FROM`. A
-non-ASCII display name with an ASCII addr-spec is encoded as an ordinary RFC
-5322 display name and does not by itself require SMTPUTF8.
+non-ASCII display name with an ASCII addr-spec is encoded separately from the
+mailbox address and does not by itself require SMTPUTF8. This also applies to
+IMAP Sent copies, including their locally stored Bcc header.
 
 The server also classifies the final serialized message body before `MAIL FROM`.
 Outside the SMTPUTF8 case above, a 7-bit-clean body uses ordinary SMTP `DATA`;
@@ -603,6 +604,9 @@ message is saved with `\Draft` and `\Seen`. The response includes the RFC
 message ID. It includes an assigned IMAP `email_id` only when the server returns
 RFC 4315 `APPENDUID`; otherwise the value is `unknown`, and the target mailbox
 must be searched before a later operation can address the saved message.
+
+Drafts and other saved messages keep ASCII mailbox addresses separate from
+encoded non-ASCII display names.
 
 The same recipient allowlist used by `send_email` applies to this tool. The
 complete MIME payload is serialized with CRLF line endings before IMAP APPEND for
