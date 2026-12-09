@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { ApiError, RevisionConflictError } from '../api'
 
 const LOCAL_ERROR_MESSAGES: Readonly<Record<string, string>> = {
@@ -24,6 +25,7 @@ const API_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   request_failed: 'The request failed. Try again.',
   storage_unavailable: 'Local management storage is unavailable. Check file access and try again.',
   response_too_large: 'The result was too large to display safely.',
+  bootstrap_rejected: 'Run mcp-email-server ui to open a fresh link.',
   session_required: 'This local session has ended. Close the page and reopen the app.',
 }
 
@@ -87,12 +89,16 @@ export function StatusMessage({ message, error = false }: { message: string; err
   )
 }
 
-export function ConflictNotice({ error, onDismiss }: { error: unknown; onDismiss: () => void }) {
-  if (!(error instanceof RevisionConflictError)) return null
+export const isConflict = (error: unknown): error is RevisionConflictError => error instanceof RevisionConflictError
+
+export function ConflictNotice({ error, onReload }: { error: unknown; onReload: () => Promise<unknown> }) {
+  const headingId = useId()
+  const [reloading, setReloading] = useState(false)
+  if (!isConflict(error)) return null
   return (
-    <section className="conflict" role="alert" aria-labelledby="conflict-heading">
-      <h3 id="conflict-heading">Review the latest settings</h3>
-      <p>These settings changed in another window or process, so your action was not repeated. Review the current values before trying again.</p>
+    <section className="conflict" role="alert" aria-labelledby={headingId}>
+      <h3 id={headingId}>Settings changed elsewhere</h3>
+      <p>Reload to review the current settings before trying again.</p>
       <dl>
         {Object.entries(error.current).map(([key, value]) => (
           <div key={key}>
@@ -101,7 +107,10 @@ export function ConflictNotice({ error, onDismiss }: { error: unknown; onDismiss
           </div>
         ))}
       </dl>
-      <button type="button" className="secondary" onClick={onDismiss}>Got it</button>
+      <button type="button" className="secondary" disabled={reloading} onClick={() => {
+        setReloading(true)
+        void onReload().finally(() => setReloading(false))
+      }}>{reloading ? 'Reloading…' : 'Reload settings'}</button>
     </section>
   )
 }

@@ -71,6 +71,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build]
 artifacts = ["mcp_email_server/web_ui/static/**"]
 exclude = [
+    "/.github/assets/**",
     "frontend/node_modules/**",
     "frontend/dist/**",
     "frontend/playwright-report/**",

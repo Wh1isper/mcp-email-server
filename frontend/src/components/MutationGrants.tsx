@@ -19,7 +19,7 @@ const presetFor = (value: MutationClass[]) => Object.entries(presets).find(([, g
 )?.[0] ?? 'custom'
 
 export function grantSummary(grants: MutationClass[]): string {
-  return grants.length ? `Read + ${ALL_MUTATIONS.filter((grant) => grants.includes(grant)).join(', ')}` : 'Read only (no mutations)'
+  return grants.length ? `Read + ${ALL_MUTATIONS.filter((grant) => grants.includes(grant)).join(', ')}` : 'Read only'
 }
 
 export function MutationGrants({ id, value, onChange, disabled = false }: {
@@ -30,7 +30,7 @@ export function MutationGrants({ id, value, onChange, disabled = false }: {
 }) {
   return (
     <fieldset className="item-editor" disabled={disabled}>
-      <legend>Mutation grants</legend>
+      <legend className="sr-only">Email permissions</legend>
       <label htmlFor={`${id}-preset`}>Permission preset</label>
       <select id={`${id}-preset`} value={presetFor(value)} onChange={(event) => {
         const preset = presets[event.target.value]
@@ -42,7 +42,6 @@ export function MutationGrants({ id, value, onChange, disabled = false }: {
         <option value="organizer">Organizer</option>
         <option value="custom">Custom</option>
       </select>
-      <p className="hint">Presets only edit these five grants. Reading is always available; other safety and provider checks still apply.</p>
       <div className="checkbox-column">
         {ALL_MUTATIONS.map((grant) => <label key={grant}><input type="checkbox" checked={value.includes(grant)} onChange={(event) => onChange(ALL_MUTATIONS.filter((item) => item === grant ? event.target.checked : value.includes(item)))} />{labels[grant]}</label>)}
       </div>

@@ -7,144 +7,45 @@ multiple accounts, and advanced email server settings.
 ## Requirements
 
 - Python 3.11 or later. This source tree is tested on Python 3.11 through 3.15.
-- IMAP credentials for the email account.
+- IMAP credentials for the email account. Find them in [Email Providers](providers.md).
 - SMTP credentials if the account must send email.
 - An MCP-compatible client.
 
 [`uv`](https://docs.astral.sh/uv/) is recommended because `uvx` can run the
 newest published PyPI package without a permanent installation.
 
-## Version availability
+## Configure an account with the UI
 
-This page documents the Local Email App V2 contract implemented by this source
-tree: the embedded React management UI, SQLite-backed managed catalogs, the
-`config` and `account` CLI commands, and a mail-only MCP catalog. Managed secrets
-use the same private SQLite database by default on Linux and Windows; macOS uses
-the system keyring.
-
-PyPI 0.16.0 and earlier do not contain that contract. Those releases use the
-legacy Gradio/TOML editor and MCP still exposes `add_email_account`. For a newer
-release, verify that its release notes include “Local Email App V2” before using
-the V2 instructions below. The `@latest` selector chooses the newest published
-package; it does not select this source branch.
-
-To run V2 from this checkout:
-
-```bash
-uv sync
-uv run mcp-email-server ui
-```
-
-For a published release whose notes include Local Email App V2:
+Run the latest published release with [`uv`](https://docs.astral.sh/uv/):
 
 ```bash
 uvx mcp-email-server@latest ui
 ```
 
-Use the same source checkout or published release for both `ui` and `stdio`. Do
-not pair a V2 managed catalog with a pre-V2 MCP process.
+Keep the terminal open while you use the local browser tab. The command listens
+on `127.0.0.1` and opens a one-time link. Use `--no-open` to print the link to an
+attached terminal or `--port PORT` to choose the loopback port.
 
-## Upgrading to Local Email App V2
+1. Under **Accounts**, choose **Add account**. Enter your email address and the
+   password, app password, or authorization code from [Email Providers](providers.md).
+   The first run prepares private local storage. If earlier settings are found,
+   choose **Import legacy settings** to review and copy them.
+2. Check the suggestions under **Incoming server**. For sending, enable
+   **Outgoing mail (SMTP)** and enter that service's credential. Add an allowed
+   recipient under **Settings → Access & safety**; an empty recipient list
+   disables sending. [Configuration](configuration.md) explains the other
+   permission and attachment options.
+3. Save. Use **Password** to change a credential later, or **Permissions & tags**
+   in the account editor to customize permissions, set a Drafts mailbox, or edit
+   IMAP tags. **Settings → Diagnostics & setup** shows local account and search
+   checks. Use the CLI connectivity check below to verify provider login.
 
-PyPI 0.16.0 and earlier expose the historical `add_email_account` MCP tool,
-which accepts account credentials and writes legacy TOML configuration. Local
-Email App V2 intentionally removes that tool; it is not renamed or replaced by
-another MCP management tool. Account and credential changes must be completed
-by the user through the authenticated loopback UI or interactive CLI.
+### Running from a checkout { #version-availability }
 
-Before upgrading, remove prompts, automation, and client allowlist entries that
-invoke `add_email_account`. After upgrading, restart each MCP client so it
-refreshes `tools/list`; a stale caller will no longer find that tool.
-
-Existing TOML accounts remain available in `legacy` mode. To adopt managed mode,
-initialize the migration destination, preview and explicitly apply `config
-import-legacy`, test the accounts, and restart the MCP client when requested.
-Preparation keeps legacy selected. A complete successful import automatically
-selects managed mode when every source account type is supported; a failure or
-unsupported provider keeps legacy selected. Import never modifies the source
-TOML or its legacy keyring entries. The preview uses the effective
-legacy view, so a complete environment account and environment policy overrides
-are included with the same replacement/precedence rules used by legacy runtime.
-Credential values remain absent from preview and are read only during confirmed
-apply. Do not pass them through MCP or chat.
-
-### Upgrading an existing managed catalog
-
-Managed v3/v4/v5/v6/v7 catalogs migrate to v8 on the first access by the new application.
-Existing configuration is preserved, and local PGP/MIME decryption starts disabled;
-no account re-entry is required. Stop all older catalog users, keep a private
-consistent backup, and upgrade UI, CLI, and MCP together before restarting the
-clients. An older runtime cannot read v8, so a package-only downgrade is not a
-rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v8).
-Legacy TOML/environment users are not automatically switched to managed mode.
-
-If your mailbox stores OpenPGP/MIME, see [local PGP/MIME decryption](configuration.md#local-pgpmime-decryption)
-for the optional stdio-only setting.
-
-## Configure an account with the UI
-
-Run one of the V2 commands in [Version availability](#version-availability).
-
-The foreground command binds exactly to `127.0.0.1` on an ephemeral port and
-opens one process-specific browser link. The link contains a one-time token in
-its URL fragment; the frontend removes the fragment before exchanging it for a
-local session. Keep the terminal open while using the UI. Use `--no-open` to
-suppress browser launch or `--port PORT` to request a fixed loopback port.
-
-On first use:
-
-1. after the one-time browser authentication, let the UI prepare
-   `managed.sqlite3` in the private directory shared by the legacy source and
-   its separate bootstrap sidecar; this authenticated
-   POST happens automatically only for a truly empty installation, while a
-   detected legacy source requires an explicit **Import existing settings**
-   preparation and review;
-2. stay in **Email accounts** and choose **Add your first account**. Enter the
-   email address and password. The UI derives a sender name and account nickname,
-   fills known Google, Microsoft, iCloud, Yahoo, Fastmail, and Zoho connection
-   settings, and otherwise suggests `imap.<email-domain>`. Review or override the
-   editable server, login, port, security, and certificate details when needed.
-   Outgoing mail and Sent-folder options remain optional;
-3. use **Password** on the saved account to rotate or remove that account's saved
-   password. A failed save leaves the current password authority unchanged.
-   Provider connectivity testing is intentionally not
-   available in the Web UI;
-4. under **Settings & help**, add recipient addresses or glob patterns (for
-   example `*@example.com`) and optional sender patterns as individual items.
-   `*` explicitly allows every recipient for sending, forwarding, and drafts.
-   No recipients disables sending and general saves; recipientless `save_draft`
-   is still allowed by its mutation grant. No senders leaves reading unrestricted;
-   choose global mutation permissions in this panel and inheritance or an
-   explicit override in the account editor. Omitted settings retain all five
-   write classes; choose an empty list for read-only. Set the optional draft
-   mailbox on the account only if special-use Drafts discovery is unavailable
-   or ambiguous;
-5. saved complete accounts are immediately usable by managed runtime; there is
-   no catalog activation or second save. Incomplete accounts remain visible in
-   diagnostics but do not hide complete accounts;
-6. restart every MCP client process after the UI reports that restart is
-   required.
-
-The UI has only two primary destinations: **Email accounts** for ordinary setup
-and per-account semantic tags, and **Settings & help** for importing earlier
-settings, sending/attachment safety, and bounded troubleshooting checks. The
-attachment settings distinguish saving files on the server from returning bytes
-through MCP for clients such as ChatGPT apps. Ordinary labels and errors use task language;
-storage and concurrency terms are kept out of the primary workflow. Account creation
-becomes available after the account list and inherited permissions finish loading.
-Optional
-settings are loaded only when their disclosure
-is opened. On Linux and Windows, managed credentials default to the private
-`managed_secret` table in the managed SQLite database. macOS uses the
-operating-system keyring. Managed mode never falls back to TOML plaintext. The
-interface is not a mail
-client and never exposes message content. The same cleanup and headless
-operations remain available through the managed CLI below.
-
-Advanced protocol commands are disabled by default. Most users should leave
-**Allow advanced protocol commands** unchecked under **Account permissions**;
-ordinary tools do not require it. Review [advanced access](configuration.md#advanced-protocol-access)
-before enabling its broader raw mailbox, expunge and message capabilities.
+Run `uv sync`, then `uv run mcp-email-server ui`. Use that checkout's
+`uv run --directory /absolute/path/to/mcp-email-server mcp-email-server stdio`
+in your MCP client. Keep the UI and MCP process on the same version, especially
+when a release migrates the local database schema.
 
 ## Configure an account with the managed CLI
 
@@ -220,10 +121,46 @@ If the account is listed but a mail operation fails, check the IMAP or SMTP
 host, port, TLS mode, username, and password. See
 [Troubleshooting](troubleshooting.md) for common failures.
 
-## Install a published V2 release permanently
+## Upgrading to Local Email App V2
 
-Use this path only for a release whose notes state that it includes Local Email
-App V2. Instead of `uvx`, install that package into a managed environment:
+PyPI 0.16.0 and earlier expose the historical `add_email_account` MCP tool,
+which accepts account credentials and writes legacy TOML configuration. Local
+Email App V2 intentionally removes that tool; it is not renamed or replaced by
+another MCP management tool. Account and credential changes must be completed
+by the user through the authenticated loopback UI or interactive CLI.
+
+Before upgrading, remove prompts, automation, and client allowlist entries that
+invoke `add_email_account`. After upgrading, restart each MCP client so it
+refreshes `tools/list`; a stale caller will no longer find that tool.
+
+Existing TOML accounts remain available in `legacy` mode. To adopt managed mode,
+initialize the migration destination, preview and explicitly apply `config
+import-legacy`, test the accounts, and restart the MCP client when requested.
+Preparation keeps legacy selected. A complete successful import automatically
+selects managed mode when every source account type is supported; a failure or
+unsupported provider keeps legacy selected. Import never modifies the source
+TOML or its legacy keyring entries. The preview uses the effective
+legacy view, so a complete environment account and environment policy overrides
+are included with the same replacement/precedence rules used by legacy runtime.
+Credential values remain absent from preview and are read only during confirmed
+apply. Do not pass them through MCP or chat.
+
+### Upgrading an existing managed catalog
+
+Managed v3/v4/v5/v6/v7 catalogs migrate to v8 on the first access by the new application.
+Existing configuration is preserved, and local PGP/MIME decryption starts disabled;
+no account re-entry is required. Stop all older catalog users, keep a private
+consistent backup, and upgrade UI, CLI, and MCP together before restarting the
+clients. An older runtime cannot read v8, so a package-only downgrade is not a
+rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v8).
+Legacy TOML/environment users are not automatically switched to managed mode.
+
+If your mailbox stores OpenPGP/MIME, see [local PGP/MIME decryption](configuration.md#local-pgpmime-decryption)
+for the optional stdio-only setting.
+
+## Install the package permanently
+
+Instead of `uvx`, install the package into a managed Python environment:
 
 ```bash
 pip install mcp-email-server

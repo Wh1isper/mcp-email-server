@@ -21,7 +21,7 @@ test('clears a password after a failed submission and never writes browser stora
   const api = createMockApi()
   vi.mocked(api.setCredential).mockRejectedValue(new Error('Credential backend unavailable.'))
   const localSpy = vi.spyOn(Storage.prototype, 'setItem')
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={vi.fn()} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
   const secret = screen.getByLabelText('New password or app password')
   await user.type(secret, 'sentinel-super-secret')
@@ -39,7 +39,7 @@ test('clears a saved password before the non-secret refresh finishes', async () 
   let finishRefresh: (() => void) | undefined
   const refresh = new Promise<void>((resolve) => { finishRefresh = resolve })
   const onChanged = vi.fn(() => refresh)
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={onChanged} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={onChanged} />)
 
   const secret = screen.getByLabelText('New password or app password')
   await user.type(secret, 'clear-before-refresh')
@@ -62,7 +62,7 @@ test('reports cleanup required after a successful password save', async () => {
     revision: 4,
     cleanup_required: 1,
   })
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={vi.fn()} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
   await user.type(screen.getByLabelText('New password or app password'), 'temporary-value')
   await user.click(screen.getByRole('button', { name: 'Save password' }))
@@ -74,11 +74,11 @@ test('reports cleanup required after a successful password save', async () => {
 test('clears password input when mail service changes', async () => {
   const user = userEvent.setup()
   const api = createMockApi()
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={vi.fn()} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
   const secret = screen.getByLabelText('New password or app password')
   await user.type(secret, 'temporary-value')
-  await user.click(screen.getByRole('radio', { name: 'Outgoing mail (SMTP)' }))
+  await user.click(screen.getByRole('radio', { name: 'Outgoing (SMTP)' }))
 
   expect(secret).toHaveValue('')
 })
@@ -86,17 +86,17 @@ test('clears password input when mail service changes', async () => {
 test('explains that an account must be paused before password removal', async () => {
   const user = userEvent.setup()
   const api = createMockApi()
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={vi.fn()} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
   await user.click(screen.getByText('Remove password'))
 
-  expect(screen.getByText('Pause this account before removing its saved password.')).toBeVisible()
+  expect(screen.getByText('Pause the account to remove its password.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Remove saved password' })).toBeDisabled()
 })
 
 test('keeps provider connectivity diagnostics out of the password workflow', () => {
   const api = createMockApi()
-  render(<CredentialsPanel api={api} target={target} account={account} onChanged={vi.fn()} />)
+  render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
   expect(screen.getByRole('button', { name: 'Save password' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /test connection/i })).not.toBeInTheDocument()

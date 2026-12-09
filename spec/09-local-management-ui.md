@@ -104,7 +104,7 @@ may issue one initialization POST only when the backend proves a truly empty
 installation: no bootstrap file/selection, no effective legacy
 account/provider/policy content, and the initial bootstrap revision. The POST
 rechecks the effective source, then binds the zero revision and absent-file proof
-under the shared supported-POSIX bootstrap/legacy writer lock. Legacy content instead requires the user to choose **Import existing settings**
+under the shared supported-POSIX bootstrap/legacy writer lock. Legacy content instead requires the user to choose **Import legacy settings**
 and review the preview. Preparation does not import, contact a provider, switch
 away from legacy runtime, or restart the process. A fully successful reviewed
 import automatically selects managed mode when all source account types are
@@ -187,57 +187,59 @@ text.
 
 ## Frontend Design and Accessibility
 
-The frontend is React + TypeScript built with Vite. Its default information
-architecture is account-first and has exactly two primary destinations:
+The frontend is React + TypeScript built with Vite. One top bar contains the
+product name, **Accounts**, **Settings**, and **Sign out**. There are exactly
+two primary destinations:
 
-- **Email accounts** lists accounts and owns create/edit, pause/enable, soft
-  removal, and each account's **Password** workflow;
-- **Settings & help** presents importing earlier settings, sending/attachment
-  safety, account checks, and email-search troubleshooting as progressively
-  disclosed optional sections without exposing implementation vocabulary.
+- **Accounts** owns account creation, editing, pause/enable, removal, and each
+  account's **Password** workflow. Rows show the complete address and one
+  capability or actionable state. They do not certify provider connectivity.
+- **Settings** discloses **Access & safety**, **Import legacy settings**, and
+  **Diagnostics & setup**. Closed sections neither fetch nor mutate data.
+  **Setup details** lives in **Diagnostics & setup** and appears inline only
+  for a setup problem that needs recovery.
 
-Setup/status remains persistent context rather than a peer destination. It uses
-task language for import readiness, **Use these accounts** only when an explicit
-mode choice remains necessary, and restart while mapping modes, account states,
-revisions, binding states, problem codes, and conflict summaries to user
-outcomes. Empty-workspace and settled-ready banners with no next action are
-hidden rather than occupying permanent attention; actionable setup, conflict,
-or restart states remain visible. Paths and support versions remain under
-**Setup details**. Raw terms such as `legacy`, `managed`, `catalog`, `bootstrap`,
-`lifecycle`, `revision`, `binding`, and `metadata index` MUST NOT appear in the
-ordinary rendered workflow unless they are part of user-owned data or a file
-path. There is no catalog activation mutation: a structurally complete enabled
-account is usable as soon as its save succeeds. A fully successful reviewed
-legacy import with no unsupported provider type compare-and-swap selects managed
-mode automatically; an import failure or unsupported provider leaves legacy
-mode selected and preserves an explicit user choice. Conflicts MUST NOT be
-auto-replayed. Catalog-dependent content remains unmounted until the selected
-catalog is usable. Opening one optional settings disclosure mounts only that
-section, so closed sections neither fetch nor mutate state.
+Setup remains persistent context rather than a peer destination. There is no
+permanent footer or healthy-state banner. Empty and settled states with no next
+action remain quiet; recovery, conflicts, and restart take precedence over
+settled-state hiding. **Use these accounts** appears only when an explicit
+selection is necessary. Paths and support versions live under **Setup details**.
+User-visible text maps settings modes, revisions, and binding/problem codes to
+outcomes. Catalog-dependent content remains unmounted until its selected catalog
+is usable. A structurally complete saved account needs no activation. A complete
+reviewed legacy import selects managed mode only if all account types are
+supported; failure or unsupported providers leave legacy selected. **Reload
+settings** obtains a new snapshot for review after conflict. It MUST NOT replay
+the mutation. A failed sign-out does not claim that the session has ended.
 
-The add-account form is email/password-first. It derives an editable sender name
-and account nickname, uses a finite local preset table for common email domains,
-and otherwise suggests `imap.<domain>` and `smtp.<domain>`. There is no network
-discovery and no redundant read-only connection preview. A suggestion continues
-changing only while its field remains untouched; editing existing account
-identity MUST NOT silently rename its nickname or sender name. Advanced account
-settings (server, login, port, TLS/STARTTLS/plain selection, certificate
-verification, and Sent-folder behavior) are folded behind progressive
-disclosure, as is optional outgoing mail. Changing an untouched transport
-default updates its standard port, but never overwrites a manually chosen port.
+The add-account form is email/password-first. It derives an editable sender
+name and nickname and uses a finite local preset table, including QQ Mail and
+NetEase domains. For unknown domains, show and open editable incoming settings;
+`imap.<domain>` and `smtp.<domain>` are suggestions. Known personal Outlook,
+Hotmail, and Live addresses show the OAuth2 requirement and a manual entry path
+instead of a password preset. Provider setup links use fixed HTTPS documentation
+anchors with `target="_blank" rel="noopener noreferrer"`; they contain no user
+input, account information, or session values. There is no network discovery,
+external asset load, or read-only connection preview.
+
+Suggestions change only while their fields remain untouched. Editing existing
+identity MUST NOT silently rename its nickname or sender name. Incoming, optional
+outgoing, account details, and permissions/tags are separate, flat form
+disclosures. Selecting a transport changes the standard port only if the port
+is untouched. Invalid fields open their containing disclosure and receive focus.
 After creation, credential rotation and removal stay in that account's
 **Password** context rather than a separate global credential workspace. Because
 bounded cleanup is catalog-wide and cleanup rows can outlive a removed account,
-**Email accounts** shows its cleanup action only when the doctor summary reports
+**Accounts** shows its cleanup action only when the doctor summary reports
 inactive password data; the action remains reachable when no active account
 remains and never relies on the selected account's projected binding state.
 Account creation displays typed credential outcomes and directs cleanup instead
 of showing ordinary success when superseded data remains. A failed save displays
 an error, preserves the prior password authority, and offers only a fresh save
-after the reported problem is corrected. No-op import plans require no confirmation. Changed plans use compact account
-cards with technical source and
-version details folded; the user checks an explicit review box before the adapter
-submits the fixed `IMPORT` confirmation value.
+after the reported problem is corrected. No-op import plans require no
+confirmation. Changed plans show account and policy values for review, with
+technical source and version details folded. The user checks an explicit review
+box before the adapter submits the fixed `IMPORT` confirmation value.
 
 Visual styling uses a native UI sans-serif stack, compact but readable type
 scale, at least 44-pixel primary form controls, neutral black/white/gray hierarchy,
@@ -255,7 +257,10 @@ senders means reading is unrestricted by sender.
 
 The global policy editor exposes the five mutation classes defined by spec 04.
 The account editor exposes an inheritance choice versus an explicit class list
-(including read-only), plus optional `drafts_mailbox`. Summaries distinguish
+(including read-only), plus optional `drafts_mailbox`. The permissions and tags
+disclosure starts closed for create and edit. Inherited permissions show a
+single summary and a **Customize** action; checkboxes appear only for an
+explicit override. Summaries distinguish
 inherited from overridden grants and make effective read/write access clear.
 The fixed-five default applies to old and new configurations; no automatic
 read-only conversion or approval workflow is added. Mail operation semantics
@@ -302,6 +307,8 @@ MCP-App, or unintended source-map files enter artifacts.
    flows;
    route inventory proves provider connectivity is not exposed by the Web UI.
 5. Browser E2E covers empty-install automatic account-storage preparation,
+   safe provider links and static presets, flat form validation, recovery before
+   settled-state hiding, healthy diagnostics placement,
    explicit earlier-settings import preparation and automatic successful cutover,
    two-destination keyboard navigation,
    reload with session, stale/replayed bootstrap, email-and-password-first account
@@ -310,7 +317,9 @@ MCP-App, or unintended source-map files enter artifacts.
    **Password** rotation and failed-save unchanged-authority behavior,
    individual policy-item editing with both empty
    semantics, hidden settled-ready status, checkbox-confirmed import
-   preview/apply, conflict review, secret clearing, logout, and process shutdown.
+   preview/apply, explicit conflict reload without replay, secret clearing, logout,
+   and process shutdown. Backend tests prove that policy-only legacy TOML and
+   environment configuration always requires reviewed import.
 6. Route inventory proves no mail workflow, generic RPC, debug/OpenAPI, remote
    binding, MCP App, or filesystem-browser surface.
 7. Frontend lint/typecheck/unit/build pass from the lockfile and generated assets

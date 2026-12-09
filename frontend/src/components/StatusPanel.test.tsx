@@ -33,7 +33,7 @@ test('shows current non-secret conflict summary and does not auto-replay', async
 
   await user.click(await screen.findByRole('button', { name: 'Use these accounts' }))
 
-  expect(await screen.findByRole('heading', { name: 'Review the latest settings' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Settings changed elsewhere' })).toBeInTheDocument()
   expect(screen.getByText('Settings version')).toBeInTheDocument()
   expect(screen.getByText('6')).toBeInTheDocument()
   expect(screen.getByRole('alert')).not.toHaveTextContent(/catalog|revision|legacy/i)
@@ -95,7 +95,7 @@ test('shows structural account problems without a separate activation action', a
   render(<StatusPanel api={api} />)
 
   expect(await screen.findByText(/work needs complete incoming mail settings and a saved password/i)).toBeVisible()
-  expect(screen.getByText(/restart the mail server to apply this change/i)).toBeVisible()
+  expect(screen.getByText(/restart your MCP client to use these settings/i)).toBeVisible()
   expect(screen.queryByRole('button', { name: /finish setup/i })).not.toBeInTheDocument()
   expect(screen.queryByText(/test.*connection|provider/i)).not.toBeInTheDocument()
 })
@@ -138,12 +138,11 @@ test('automatically initializes and selects managed settings only for a backend-
 
   render(<StatusPanel api={api} />)
 
-  expect(await screen.findByText('Setup details')).toBeInTheDocument()
   await waitFor(() => expect(api.initializeDefaultCatalog).toHaveBeenCalledOnce())
   await waitFor(() => expect(api.status).toHaveBeenCalledTimes(2))
   expect(api.initializeDefaultCatalog).toHaveBeenCalledWith(0, true)
-  expect(screen.getByText('New account settings')).toBeInTheDocument()
-  expect(screen.queryByText('Account settings ready')).not.toBeInTheDocument()
+  expect(screen.queryByText('Setup details')).not.toBeInTheDocument()
+  expect(screen.queryByText('Account storage is ready')).not.toBeInTheDocument()
 })
 
 test('earlier settings stay selected while an explicit import is prepared', async () => {
@@ -186,12 +185,12 @@ test('earlier settings stay selected while an explicit import is prepared', asyn
 
   const { rerender } = render(<StatusPanel api={api} onNavigate={onNavigate} />)
 
-  const action = await screen.findByRole('button', { name: 'Import existing settings' })
+  const action = await screen.findByRole('button', { name: 'Import legacy settings' })
   expect(api.initializeDefaultCatalog).not.toHaveBeenCalled()
   await user.click(action)
 
   await waitFor(() => expect(api.initializeDefaultCatalog).toHaveBeenCalledWith(0, false))
-  expect(await screen.findByText(/previous settings remain in use until the import succeeds/i)).toBeVisible()
+  expect(await screen.findByText('Ready to review import')).toBeVisible()
   expect(onNavigate).toHaveBeenCalledWith('settings')
 
   vi.mocked(api.status).mockResolvedValueOnce({
@@ -214,7 +213,7 @@ test('earlier settings stay selected while an explicit import is prepared', asyn
   })
   rerender(<StatusPanel api={api} refreshKey={1} onNavigate={onNavigate} />)
 
-  expect(await screen.findByText('Email accounts configured')).toBeVisible()
+  expect(await screen.findByText('Restart your MCP client to use these settings.')).toBeVisible()
   expect(screen.queryByText(/previous settings remain in use until the import succeeds/i)).not.toBeInTheDocument()
 })
 
@@ -222,8 +221,31 @@ test('empty account context avoids duplicate setup actions', async () => {
   const api = createMockApi()
   render(<StatusPanel api={api} />)
 
-  expect(await screen.findByText('Setup details')).toBeInTheDocument()
-  expect(screen.queryByText('Account settings ready')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByText('Loading settings…')).not.toBeInTheDocument())
+  expect(screen.queryByText('Setup details')).not.toBeInTheDocument()
+  expect(screen.queryByText('Account storage is ready')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Add email account' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Use previous settings after restart' })).not.toBeInTheDocument()
+})
+
+
+test.each([null, 'selected_catalog_unavailable'])('keeps recovery visible for a settled selection without a report (%s)', async (catalogProblem) => {
+  const user = userEvent.setup()
+  const api = createMockApi()
+  const healthy = await api.status()
+  vi.mocked(api.status).mockResolvedValue({ ...healthy, catalog_problem: catalogProblem, report: null, restart_required: false, running_mode: 'managed' })
+  render(<StatusPanel api={api} />)
+
+  expect(await screen.findByText('Account storage is unavailable')).toBeVisible()
+  await user.click(screen.getByText('Setup details'))
+  await user.click(screen.getByRole('button', { name: 'Use previous settings after restart' }))
+  expect(api.selectMode).toHaveBeenCalledWith('legacy', healthy.bootstrap_revision)
+})
+
+test('keeps pending restart visible even when no accounts are saved', async () => {
+  const api = createMockApi()
+  render(<StatusPanel api={api} />)
+
+  expect(await screen.findByText('Restart your MCP client to use these settings.')).toBeVisible()
+  expect(screen.queryByText('Setup details')).not.toBeInTheDocument()
 })

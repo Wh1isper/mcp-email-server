@@ -11,6 +11,7 @@ const emptyPlan = (): LegacyImportPlan => ({
   created_at: '2026-07-24T00:00:00+00:00',
   accounts: [],
   source_policy: {
+    allowed_mutations: ['draft', 'organize', 'delete', 'send', 'append'],
     enable_attachment_download: false,
     enable_attachment_content: false,
     enable_pgp_decryption: false,
@@ -55,6 +56,8 @@ test('reports password attention and notifies the account workspace after import
   const onChanged = vi.fn()
   const plan = emptyPlan()
   plan.policy_action = 'update'
+  plan.source_policy.allowed_mutations = []
+  plan.source_policy.enable_attachment_content = true
   vi.mocked(api.previewImport).mockResolvedValue(plan)
   vi.mocked(api.applyImport).mockResolvedValue({
     created: ['work'],
@@ -66,8 +69,10 @@ test('reports password attention and notifies the account workspace after import
   })
 
   render(<ImportPanel api={api} onChanged={onChanged} />)
-  await user.click(await screen.findByRole('checkbox', { name: 'I reviewed these accounts and want to copy them.' }))
-  await user.click(screen.getByRole('button', { name: 'Import accounts' }))
+  expect(await screen.findByText('Read only', { selector: 'dd' })).toBeVisible()
+  expect(screen.getByText('Return attachments through MCP').nextElementSibling).toHaveTextContent('On')
+  await user.click(await screen.findByRole('checkbox', { name: 'I reviewed these changes.' }))
+  await user.click(screen.getByRole('button', { name: 'Import settings' }))
 
   expect(api.applyImport).toHaveBeenCalledWith(plan, 'IMPORT')
 
@@ -76,9 +81,11 @@ test('reports password attention and notifies the account workspace after import
 })
 
 
-test('shows source protocol access before import confirmation', async () => {
+test('shows protocol access and PGP decryption before import confirmation', async () => {
   const api = createMockApi()
   const plan = emptyPlan()
+  plan.policy_action = 'update'
+  plan.source_policy.enable_pgp_decryption = true
   plan.accounts = [{
     name: 'work', action: 'create', expected_target_revision: null, missing_credentials: [],
     source: {
@@ -90,6 +97,21 @@ test('shows source protocol access before import confirmation', async () => {
   }]
   vi.mocked(api.previewImport).mockResolvedValue(plan)
   render(<ImportPanel api={api} onChanged={vi.fn()} />)
-  expect(await screen.findByText(/Advanced protocol commands are enabled in this source/)).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Import accounts' })).toBeDisabled()
+  expect(await screen.findByText(/This account allows advanced protocol commands/)).toBeVisible()
+  expect(screen.getByText(/Imported settings allow local PGP\/MIME decryption/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Import settings' })).toBeDisabled()
+})
+
+test('does not offer a preview for approval if its workspace changed', async () => {
+  const api = createMockApi()
+  const plan = emptyPlan()
+  plan.policy_action = 'update'
+  vi.mocked(api.previewImport).mockResolvedValue(plan)
+  const onReloadTarget = vi.fn().mockResolvedValue(false)
+  render(<ImportPanel api={api} onReloadTarget={onReloadTarget} />)
+
+  expect(await screen.findByRole('button', { name: 'Refresh preview' })).toBeEnabled()
+  expect(onReloadTarget).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('checkbox', { name: 'I reviewed these changes.' })).not.toBeInTheDocument()
+  expect(api.applyImport).not.toHaveBeenCalled()
 })

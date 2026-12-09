@@ -648,15 +648,20 @@ class CatalogService(_ConfiguredCatalogService):
     """Own managed catalog initialization and runtime mode selection."""
 
     @staticmethod
-    def _source_has_content(source: LegacySourceSnapshot) -> bool:
+    def _policy_customized(source: LegacySourceSnapshot) -> bool:
         return bool(
-            source.accounts
-            or source.unsupported_provider_names
-            or source.enable_attachment_download
+            source.enable_attachment_download
+            or source.enable_attachment_content
+            or source.enable_pgp_decryption
             or source.allowed_recipients
             or source.allowed_senders
             or source.report_blocked_mutations
+            or set(source.allowed_mutations) != set(DEFAULT_ALLOWED_MUTATIONS)
         )
+
+    @classmethod
+    def _source_has_content(cls, source: LegacySourceSnapshot) -> bool:
+        return bool(source.accounts or source.unsupported_provider_names or cls._policy_customized(source))
 
     @staticmethod
     def _selection_identity(mode: ManagementMode, path: Path | None) -> tuple[ManagementMode, Path | None]:
@@ -765,12 +770,7 @@ class CatalogService(_ConfiguredCatalogService):
                 legacy_source = LegacySourceSummary(
                     account_count=len(source.accounts),
                     unsupported_provider_count=len(source.unsupported_provider_names),
-                    policy_customized=(
-                        source.enable_attachment_download
-                        or bool(source.allowed_recipients)
-                        or bool(source.allowed_senders)
-                        or source.report_blocked_mutations
-                    ),
+                    policy_customized=self._policy_customized(source),
                 )
         except ManagementError:
             legacy_source_problem = "legacy_source_unavailable"

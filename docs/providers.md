@@ -1,0 +1,252 @@
+# Email providers
+
+Get an IMAP credential from your provider, then open `mcp-email-server ui` and
+choose **Accounts → Add account**. Enter the credential in **Password or app
+password**. If the provider shows an authorization code or a client password,
+use that value. Review **Incoming server**, and enable **Outgoing mail (SMTP)**
+only if you want to send. Add an allowed recipient under **Settings → Access &
+safety** to turn on sending.
+
+In the tables, **TLS** means encryption from connection start (sometimes
+labeled SSL/TLS by the provider). **STARTTLS** upgrades an open connection to
+TLS. Keep **Verify the server certificate** checked for public mail servers.
+For a custom domain, use your provider's published hosts rather than assuming
+that `imap.<domain>` and `smtp.<domain>` are correct.
+
+After saving, run `mcp-email-server account test <account> incoming`, replacing
+`<account>` with your account nickname. Add an `outgoing` check if you set up SMTP;
+that check authenticates without sending a message. Then list recent messages in
+your MCP client. See [connection troubleshooting](troubleshooting.md#managed-mode-does-not-start)
+if authentication or TLS fails. Enter credentials in the local UI or CLI prompt.
+
+## Gmail
+
+**Requirements.** A Google account with 2-Step Verification and access to App
+Passwords. For Google Workspace, check the organization's IMAP and authentication
+policies. Personal Gmail does not need an IMAP enable switch.
+
+**Get credentials.** In your Google Account, open [App passwords](https://support.google.com/accounts/answer/185833),
+name the app `mcp-email-server`, and generate a password. If the option is
+unavailable, check with your Workspace admin; an OAuth-only policy cannot use
+this password-based setup.
+
+| Service | Host             | Port and security       | Login name                      |
+| ------- | ---------------- | ----------------------- | ------------------------------- |
+| IMAP    | `imap.gmail.com` | 993 TLS                 | Full Gmail or Workspace address |
+| SMTP    | `smtp.gmail.com` | 465 TLS or 587 STARTTLS | Full Gmail or Workspace address |
+
+**Notes & verification.** Enter the hosts manually for a Workspace custom
+domain. If sends already appear in Gmail's Sent folder, turn off **Save copies
+in Sent** to avoid duplicates. [Google's Gmail client settings](https://support.google.com/mail/answer/7126229)
+and [SMTP settings](https://support.google.com/a/answer/176600) provide more detail.
+Run `mcp-email-server account test <account> incoming`.
+
+## iCloud { #icloud }
+
+**Requirements.** iCloud Mail and two-factor authentication for your Apple Account.
+
+**Get credentials.** Sign in to your Apple Account, then open **Sign-In and
+Security → App-Specific Passwords** and [generate a password](https://support.apple.com/en-us/102654).
+Use it for both connections.
+
+| Service | Host               | Port and security | Login name                                                         |
+| ------- | ------------------ | ----------------- | ------------------------------------------------------------------ |
+| IMAP    | `imap.mail.me.com` | 993 TLS           | Usually the part before `@`; try the full iCloud address if needed |
+| SMTP    | `smtp.mail.me.com` | 587 STARTTLS      | Full iCloud Mail address                                           |
+
+**Notes & verification.** The address and the login name are separate fields;
+change the IMAP login if your account needs the shorter form. See [Apple's mail
+server settings](https://support.apple.com/en-us/102525), then run
+`mcp-email-server account test <account> incoming`.
+
+## Yahoo { #yahoo }
+
+**Requirements.** A Yahoo Mail account eligible to create app passwords.
+
+**Get credentials.** Open **Yahoo Account Security → External connections →
+Create app password**. Name the app and generate a password. See [Yahoo's app
+password instructions](https://help.yahoo.com/kb/SLN15241.html) if creation is
+unavailable.
+
+| Service | Host                  | Port and security | Login name         |
+| ------- | --------------------- | ----------------- | ------------------ |
+| IMAP    | `imap.mail.yahoo.com` | 993 TLS           | Full Yahoo address |
+| SMTP    | `smtp.mail.yahoo.com` | 465 TLS           | Full Yahoo address |
+
+**Notes & verification.** Use the app password for both services. Delete the app
+password in Yahoo Account Security if you need to revoke it. See [Yahoo's server
+settings](https://help.yahoo.com/kb/SLN4075.html) and run
+`mcp-email-server account test <account> incoming`.
+
+## Fastmail
+
+**Requirements.** A Fastmail plan with IMAP and SMTP access. Basic plans do not
+include these protocols.
+
+**Get credentials.** Open Fastmail **Settings → Privacy & Security** and add an
+app password with **Mail** access. Use that password for both services.
+
+| Service | Host                | Port and security       | Login name                  |
+| ------- | ------------------- | ----------------------- | --------------------------- |
+| IMAP    | `imap.fastmail.com` | 993 TLS                 | Full Fastmail login address |
+| SMTP    | `smtp.fastmail.com` | 465 TLS or 587 STARTTLS | Full Fastmail login address |
+
+**Notes & verification.** Sign in with the actual Fastmail login address, not a
+sending alias. See [Fastmail's server names and ports](https://www.fastmail.help/hc/en-us/articles/1500000278342-Server-names-and-ports).
+Run `mcp-email-server account test <account> incoming`.
+
+## Zoho { #zoho }
+
+**Requirements.** A Zoho Mail plan and organization policy that allow IMAP.
+
+**Get credentials.** In Zoho Mail, open your mailbox's **Mail Accounts**
+settings and enable IMAP access. If you use two-factor authentication or a
+federated sign-in, generate an application password in **Zoho Accounts →
+Security → App Passwords**.
+
+| Service | Personal (US data center) | Paid organization with custom domain (US data center) | Port and security       |
+| ------- | ------------------------- | ----------------------------------------------------- | ----------------------- |
+| IMAP    | `imap.zoho.com`           | `imappro.zoho.com`                                    | 993 TLS                 |
+| SMTP    | `smtp.zoho.com`           | `smtppro.zoho.com`                                    | 465 TLS or 587 STARTTLS |
+
+**Notes & verification.** Use your full Zoho address for both logins. Copy the
+server names shown for your account; they can differ by region and account type.
+See [Zoho's IMAP and SMTP settings](https://www.zoho.com/mail/help/imap-access.html)
+and run `mcp-email-server account test <account> incoming`.
+
+## Proton Mail Bridge { #proton-mail-bridge }
+
+**Requirements.** A [Proton Mail plan with Bridge](https://proton.me/mail/bridge).
+Run Bridge and the MCP process in the same environment: the host's `127.0.0.1`
+is not the same as a container's `127.0.0.1`.
+
+**Get credentials.** Install Bridge, sign in, select the address, and open
+**Mailbox details**. Copy the Bridge username, password, ports, and connection
+mode for the address. The Bridge password is separate from the Proton password.
+
+| Service | Usual host  | Default port | Security and login name                             |
+| ------- | ----------- | ------------ | --------------------------------------------------- |
+| IMAP    | `127.0.0.1` | 1143         | TLS or STARTTLS as shown by Bridge; Bridge username |
+| SMTP    | `127.0.0.1` | 1025         | TLS or STARTTLS as shown by Bridge; Bridge username |
+
+**Notes & verification.** Enter both hosts and ports manually. Bridge uses a
+[self-signed certificate](https://proton.me/support/bridge-ssl-connection-issue).
+If validation fails, see the [trusted loopback bridge exception](security.md#tls-certificate-verification)
+before changing certificate verification. Use the [ports shown in Bridge](https://proton.me/support/port-already-occupied-error),
+then run `mcp-email-server account test <account> incoming`.
+
+## Outlook.com and Microsoft 365 { #outlook-microsoft-365 }
+
+**Requirements.** Outlook.com, Hotmail, Live, and Exchange Online IMAP use
+OAuth2. `mcp-email-server` uses password-based IMAP login and cannot connect to
+these mailboxes directly.
+
+**Get credentials.** An app password does not replace OAuth2 for these IMAP
+endpoints. If your organization runs a separate password-capable IMAP service,
+ask the administrator for that service's settings and use [manual setup](#custom-imap-smtp).
+
+| Mailbox                         | IMAP                            | SMTP                                 | Login name           |
+| ------------------------------- | ------------------------------- | ------------------------------------ | -------------------- |
+| Outlook.com, Hotmail, Live      | `outlook.office365.com:993` TLS | `smtp-mail.outlook.com:587` STARTTLS | Full mailbox address |
+| Microsoft 365 / Exchange Online | `outlook.office365.com:993` TLS | `smtp.office365.com:587` STARTTLS    | Full mailbox address |
+
+**Notes & verification.** Enabling SMTP AUTH on a tenant does not restore
+password-based IMAP access. See [Outlook.com settings](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)
+and [Exchange Online authentication](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/deprecation-of-basic-authentication-exchange-online).
+Run `mcp-email-server account test <account> incoming` only for an administrator-provided
+password-capable endpoint.
+
+## QQ Mail { #qq-mail }
+
+**Requirements.** A QQ Mail account with third-party IMAP/SMTP access enabled.
+
+**Get credentials.** In QQ webmail, open **Settings → Accounts**, locate
+**POP3/IMAP/SMTP** or third-party client access, and enable IMAP/SMTP. Complete the
+verification prompt to generate a client authorization code (授权码). Use it in
+the password fields. See the [QQ Mail help center](https://service.mail.qq.com/).
+
+| Service | Host          | Port and security | Login name           |
+| ------- | ------------- | ----------------- | -------------------- |
+| IMAP    | `imap.qq.com` | 993 TLS           | Full QQ Mail address |
+| SMTP    | `smtp.qq.com` | 465 TLS           | Full QQ Mail address |
+
+**Notes & verification.** Non-ASCII IMAP searches on `imap.qq.com` automatically
+use quoted UTF-8. See [IMAP search troubleshooting](troubleshooting.md#metadata-index-warnings-or-query_too_broad)
+if searches fail. Run `mcp-email-server account test <account> incoming`.
+
+## NetEase 163, 126, and Yeah Mail { #netease }
+
+**Requirements.** A NetEase webmail account with IMAP/SMTP enabled. Enterprise
+mail has its own settings.
+
+**Get credentials.** In webmail settings, open **POP3/SMTP/IMAP**, enable
+IMAP/SMTP, and generate a [client authorization code](https://help.mail.126.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2a5feb28b66796d3b).
+Use it as the password for both services.
+
+| Domain     | IMAP (993 TLS)  | SMTP (465 TLS)  | Login name           |
+| ---------- | --------------- | --------------- | -------------------- |
+| `163.com`  | `imap.163.com`  | `smtp.163.com`  | Full NetEase address |
+| `126.com`  | `imap.126.com`  | `smtp.126.com`  | Full NetEase address |
+| `yeah.net` | `imap.yeah.net` | `smtp.yeah.net` | Full NetEase address |
+
+**Notes & verification.** The server sends a compact IMAP `ID` automatically
+when the provider advertises support. If subject, From, or To searches miss
+known messages, see [local header search](troubleshooting.md#metadata-index-warnings-or-query_too_broad)
+for `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local` and its limits. Run
+`mcp-email-server account test <account> incoming`. See [NetEase's server table](https://help.mail.126.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac22b85ac2e7c90cd63).
+
+## Alibaba Mail (Aliyun) { #aliyun-mail }
+
+**Requirements.** An Alibaba Mail mailbox with third-party client access
+allowed by the administrator.
+
+**Get credentials.** Sign in to webmail and check the third-party client and
+security settings. If the organization requires a separate client security
+password, generate one there and use it in place of your webmail password.
+
+| Service | Mainland China host    | Port and security | Login name           |
+| ------- | ---------------------- | ----------------- | -------------------- |
+| IMAP    | `imap.qiye.aliyun.com` | 993 TLS           | Full mailbox address |
+| SMTP    | `smtp.qiye.aliyun.com` | 465 TLS           | Full mailbox address |
+
+**Notes & verification.** Enter the hosts manually for your company domain.
+Use [Alibaba's regional host table](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)
+for mailboxes hosted elsewhere. Run `mcp-email-server account test <account> incoming`.
+
+## Tencent Exmail { #tencent-exmail }
+
+**Requirements.** The administrator must allow third-party IMAP/SMTP for your
+mailbox. Enable that service in the webmail send/receive settings.
+
+**Get credentials.** For accounts with secure login enabled, open the webmail
+account binding/security settings and generate a client-specific password
+(客户端专用密码). Otherwise use the mailbox credential specified by your administrator.
+
+| Service | Host                 | Port and security | Login name                   |
+| ------- | -------------------- | ----------------- | ---------------------------- |
+| IMAP    | `imap.exmail.qq.com` | 993 TLS           | Full company mailbox address |
+| SMTP    | `smtp.exmail.qq.com` | 465 TLS           | Full company mailbox address |
+
+**Notes & verification.** Enter the hosts manually; the personal QQ Mail preset
+is separate. See [Tencent's enterprise mail client settings](https://main.qcloudimg.com/raw/document/product/pdf/613_46019_cn.pdf#page=25)
+and run `mcp-email-server account test <account> incoming`.
+
+## Custom IMAP and SMTP { #custom-imap-smtp }
+
+**Requirements.** A password-capable IMAP endpoint and, for sending, an SMTP
+submission endpoint reachable from the MCP process.
+
+**Get credentials.** Ask the administrator for the mailbox login name and
+password or app password for each service. The two services may use different
+logins and credentials.
+
+| Service | Host                   | Common combinations     | Login name                   |
+| ------- | ---------------------- | ----------------------- | ---------------------------- |
+| IMAP    | From the administrator | 993 TLS or 143 STARTTLS | Provider-supplied IMAP login |
+| SMTP    | From the administrator | 465 TLS or 587 STARTTLS | Provider-supplied SMTP login |
+
+**Notes & verification.** Match the actual server hostname, port, security mode,
+and certificate. For Sent or Drafts issues, inspect the returned names and flags
+with `list_mailboxes`; see [mailbox guides](guides.md#save-messages-to-a-custom-sent-folder).
+Run `mcp-email-server account test <account> incoming` and, if configured, the
+`outgoing` check.

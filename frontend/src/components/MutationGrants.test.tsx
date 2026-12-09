@@ -23,7 +23,7 @@ test('presets edit only the fixed grants and checkboxes derive the preset', asyn
   await user.click(screen.getByRole('checkbox', { name: /Append/ }))
   expect(preset).toHaveValue('custom')
   await user.selectOptions(preset, 'readonly')
-  expect(screen.getByRole('status')).toHaveTextContent('Read only (no mutations)')
+  expect(screen.getByRole('status')).toHaveTextContent('Read only')
   for (const checkbox of screen.getAllByRole('checkbox')) expect(checkbox).not.toBeChecked()
   await user.selectOptions(preset, 'read-write')
   for (const checkbox of screen.getAllByRole('checkbox')) expect(checkbox).toBeChecked()

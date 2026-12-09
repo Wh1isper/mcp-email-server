@@ -1,10 +1,5 @@
 # Security
 
-> **Version scope:** The managed catalog and React UI security model on this
-> page is Local Email App V2 behavior. See
-> [Version availability](getting-started.md#version-availability) before using
-> this guidance with a PyPI installation.
-
 An email MCP server can read private messages, modify mailboxes, send messages,
 and access local files. Review the controls on this page before exposing it to
 an MCP client or network.
@@ -71,7 +66,7 @@ authentication and a status read may the frontend call default initialization,
 and only a backend-proven empty installation triggers that call automatically.
 The backend chooses the `managed.sqlite3` sibling path, rechecks the effective
 legacy source, and atomically compares the initial zero revision plus the absent
-bootstrap-file proof against concurrent legacy settings writes. Detected legacy content requires an explicit **Import existing settings**
+bootstrap-file proof against concurrent legacy settings writes. Detected legacy content requires an explicit **Import legacy settings**
 preparation click and preview review. Fresh initialization selects managed mode
 without importing or contacting providers. Legacy preparation keeps the prior
 runtime selected; only a fully successful reviewed import with no unsupported
@@ -832,7 +827,7 @@ verify_ssl = false
 ```
 
 Limit this exception to the specific local connection. See
-[ProtonMail Bridge and self-signed TLS](guides.md#protonmail-bridge-and-self-signed-tls).
+[Proton Mail Bridge](providers.md#proton-mail-bridge).
 
 ## HTTP transport security
 

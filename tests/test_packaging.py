@@ -302,6 +302,9 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
     assert not (source / "frontend/dist").exists()
     assert not (source / "frontend/test-results").exists()
     assert not (source / "frontend/playwright-report").exists()
+    assert not (source / ".github/assets").exists()
+    screenshot_names = {"ui-accounts.png", "ui-add-account.png", "ui-settings.png"}
+    assert not any(Path(name).name in screenshot_names for name in wheel_names)
     assert not list(source.rglob("__pycache__"))
     assert not list(source.rglob("*.pyc"))
 
