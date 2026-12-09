@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { KeyRound, Trash2 } from 'lucide-react'
 
 import type { ManagementApi } from '../api'
+import { providerGuideUrl, resolveProvider } from '../providerPresets'
 import type { AccountSummary, BindingRole, BindingState, CatalogTarget, CredentialResult } from '../types'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
+import { ProviderGuideLink } from './ProviderGuideLink'
 
 interface CredentialsPanelProps {
   api: ManagementApi
@@ -41,6 +43,7 @@ export function CredentialsPanel({ api, account, target, onChanged, onReload }: 
   }, [account.name, role])
   useEffect(() => () => setSecret(''), [])
 
+  const provider = resolveProvider(account.email_address)
   const supportsRole = role === 'incoming' || account.has_outgoing
   const binding = role === 'incoming' ? account.incoming_binding : account.outgoing_binding
 
@@ -91,6 +94,7 @@ export function CredentialsPanel({ api, account, target, onChanged, onReload }: 
         <div>
           <label htmlFor="credential-value">New password or app password</label>
           <input id="credential-value" type="password" autoComplete="new-password" value={secret} onChange={(event) => setSecret(event.target.value)} disabled={!supportsRole || busy} />
+          {provider ? <ProviderGuideLink href={providerGuideUrl(provider)}>{`Get ${provider.name} password`}</ProviderGuideLink> : null}
           <div className="button-row form-actions">
             <button type="button" className="with-icon" disabled={!secret || !supportsRole || busy || isConflict(error)} onClick={() => void setCredential()}><KeyRound size={17} aria-hidden="true" />{busy ? 'Working…' : 'Save password'}</button>
           </div>

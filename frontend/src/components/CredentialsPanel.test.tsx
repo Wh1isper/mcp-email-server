@@ -94,6 +94,23 @@ test('explains that an account must be paused before password removal', async ()
   expect(screen.getByRole('button', { name: 'Remove saved password' })).toBeDisabled()
 })
 
+test('links to the recognized provider guide without requesting it', () => {
+  const api = createMockApi()
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  const { rerender } = render(<CredentialsPanel api={api} target={target} account={{ ...account, email_address: 'fiction+alias@googlemail.com' }} onReload={async () => {}} onChanged={vi.fn()} />)
+
+  const guide = screen.getByRole('link', { name: 'Get Gmail password' })
+  expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#gmail')
+  expect(guide).toHaveAttribute('target', '_blank')
+  expect(guide).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(guide).not.toHaveAttribute('ping')
+  expect(fetch).not.toHaveBeenCalled()
+  fetch.mockRestore()
+
+  rerender(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+})
+
 test('keeps provider connectivity diagnostics out of the password workflow', () => {
   const api = createMockApi()
   render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)

@@ -26,9 +26,11 @@ Keep the terminal open while you use the local browser tab. The command listens
 on `127.0.0.1` and opens a one-time link. Use `--no-open` to print the link to an
 attached terminal or `--port PORT` to choose the loopback port.
 
-1. Under **Accounts**, choose **Add account**. Enter your email address and the
-   password, app password, or authorization code from [Email Providers](providers.md).
-   The first run prepares private local storage. If earlier settings are found,
+1. Under **Accounts**, choose **Add account**. Pick your provider or enter an
+   email address to match a known domain. For a custom company address, select
+   your provider to apply its server settings. Follow **Setup guide** for the
+   password, app password, or authorization code. The first run prepares private
+   local storage. If earlier settings are found,
    choose **Import legacy settings** to review and copy them.
 2. Check the suggestions under **Incoming server**. For sending, enable
    **Outgoing mail (SMTP)** and enter that service's credential. Add an allowed

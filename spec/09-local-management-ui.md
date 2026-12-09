@@ -212,15 +212,26 @@ supported; failure or unsupported providers leave legacy selected. **Reload
 settings** obtains a new snapshot for review after conflict. It MUST NOT replay
 the mutation. A failed sign-out does not claim that the session has ended.
 
-The add-account form is email/password-first. It derives an editable sender
-name and nickname and uses a finite local preset table, including QQ Mail and
-NetEase domains. For unknown domains, show and open editable incoming settings;
-`imap.<domain>` and `smtp.<domain>` are suggestions. Known personal Outlook,
-Hotmail, and Live addresses show the OAuth2 requirement and a manual entry path
-instead of a password preset. Provider setup links use fixed HTTPS documentation
-anchors with `target="_blank" rel="noopener noreferrer"`; they contain no user
-input, account information, or session values. There is no network discovery,
-external asset load, or read-only connection preview.
+The add-account form offers ten local quick-setup presets: Gmail, iCloud,
+Fastmail, Yahoo, Zoho, Proton Bridge, QQ Mail, NetEase, Alibaba Mail, and Tencent
+Exmail. Users can select a preset or start by entering their email address. An
+explicit selection takes precedence over domain matching, including for custom
+company addresses. NetEase selects the matching hosts for `163.com`, `126.com`,
+or `yeah.net`. Unknown domains select **Custom IMAP/SMTP** and open editable
+incoming settings when the address field loses focus; `imap.<domain>` and
+`smtp.<domain>` are suggestions. Explicitly choosing Custom opens the incoming
+form for manual entry. Proton Bridge also opens incoming settings so users can
+enter the Bridge username. Known personal Outlook, Hotmail, and Live addresses
+show the OAuth2 requirement and a manual entry path when no preset was selected.
+Outlook / M365 guidance is also available as a standalone documentation link.
+
+The local preset table supplies credential hints and placeholders. Edit mode
+omits the picker and links to a guide inferred from the incoming endpoint or
+address. The **Password** workflow links to the matching provider guide when the
+address is recognized. Provider links use fixed HTTPS documentation anchors
+with `target="_blank" rel="noopener noreferrer"`; they contain no user input,
+account information, or session values. There is no network discovery, external
+asset load, or read-only connection preview.
 
 Suggestions change only while their fields remain untouched. Editing existing
 identity MUST NOT silently rename its nickname or sender name. Incoming, optional
@@ -244,7 +255,9 @@ box before the adapter submits the fixed `IMPORT` confirmation value.
 Visual styling uses a native UI sans-serif stack, compact but readable type
 scale, at least 44-pixel primary form controls, neutral black/white/gray hierarchy,
 restrained semantic attention colors from a pinned maintained color-token library,
-and locally packaged text-accompanied icons from a pinned maintained icon library.
+locally packaged text-accompanied icons from a pinned maintained icon library,
+and bundled inline SVG marks for provider identity. Picker tiles expose pressed
+state and use five columns on desktop and two on narrow screens.
 Desktop and mobile layouts preserve clear label/input rhythm, visible focus,
 and touch-sized actions. Critical
 actions MUST NOT rely on icon-only or color-only meaning. No runtime CDN or
@@ -311,8 +324,8 @@ MCP-App, or unintended source-map files enter artifacts.
    settled-state hiding, healthy diagnostics placement,
    explicit earlier-settings import preparation and automatic successful cutover,
    two-destination keyboard navigation,
-   reload with session, stale/replayed bootstrap, email-and-password-first account
-   create with editable suggestions and no connection preview, folded advanced
+   reload with session, stale/replayed bootstrap, provider-first and email-first
+   setup with editable suggestions and no connection preview, folded advanced
    and optional outgoing settings, edit/enable/disable and soft removal, per-account
    **Password** rotation and failed-save unchanged-authority behavior,
    individual policy-item editing with both empty

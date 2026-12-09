@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
-import { ArrowLeft, ExternalLink, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 
 import { ApiError, type ManagementApi } from '../api'
-import { blankEndpoint, mailSuggestion } from '../providerPresets'
+import { blankEndpoint, customProvider, mailSuggestion, outlookGuideUrl, providerGuideUrl, providerPresets, resolveProvider, type ProviderPreset } from '../providerPresets'
 import type { AccountDetails, AccountInput, AccountTag, CatalogTarget, MutationClass } from '../types'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
 import { applyEndpointSuggestion, EndpointFields, endpointTouches, type EndpointSuggestionField, type EndpointTouches } from './EndpointFields'
 import { grantSummary, MutationGrants } from './MutationGrants'
+import { ProviderGuideLink } from './ProviderGuideLink'
+import { ProviderIcon } from './ProviderIcons'
 
 interface SuggestionTouches {
   name: boolean
@@ -118,8 +120,10 @@ export function AccountEditor({
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const [incomingOpen, setIncomingOpen] = useState(false)
+  const [explicitProvider, setExplicitProvider] = useState<ProviderPreset | null>(null)
+  const [confirmedCustom, setConfirmedCustom] = useState(false)
   const [permissionsOpen, setPermissionsOpen] = useState(false)
+  const incomingDetailsRef = useRef<HTMLDetailsElement>(null)
   const setupDetailsRef = useRef<HTMLDetailsElement>(null)
   const accountNameRef = useRef<HTMLInputElement>(null)
 
@@ -127,21 +131,48 @@ export function AccountEditor({
   const touchEndpoint = (role: 'incoming' | 'outgoing', field: EndpointSuggestionField) => {
     setTouches((old) => ({ ...old, [role]: { ...old[role], [field]: true } }))
   }
+  const editing = current !== null
+  const editProvider = editing ? resolveProvider(input.email_address, input.incoming) : undefined
+  const suggestion = mailSuggestion(input.email_address, editProvider ?? explicitProvider)
+  const activeProvider = suggestion.provider ?? (confirmedCustom ? customProvider : undefined)
+  const expandIncoming = () => {
+    if (incomingDetailsRef.current) incomingDetailsRef.current.open = true
+  }
+  const suggestedEndpoints = (old: AccountInput, next: ReturnType<typeof mailSuggestion>) => ({
+    incoming: applyEndpointSuggestion(old.incoming, next.incoming, touches.incoming),
+    outgoing: old.outgoing ? applyEndpointSuggestion(old.outgoing, next.outgoing, touches.outgoing) : null,
+  })
+  const selectProvider = (provider: ProviderPreset) => {
+    setExplicitProvider(provider)
+    setInput((old) => ({ ...old, ...suggestedEndpoints(old, mailSuggestion(old.email_address, provider)) }))
+    if (provider.autoExpandIncoming) expandIncoming()
+  }
   const updateEmail = (emailAddress: string) => {
-    const suggestion = mailSuggestion(emailAddress)
+    const next = mailSuggestion(emailAddress, explicitProvider)
+    if (editing) {
+      // Only new Bridge connections require typing a username from scratch.
+      next.incoming.user_name = emailAddress
+      next.outgoing.user_name = emailAddress
+    }
+    setConfirmedCustom(false)
+    if (!editing && !explicitProvider && next.provider?.autoExpandIncoming && next.provider !== suggestion.provider) expandIncoming()
     setInput((old) => {
       const localPart = emailAddress.includes('@') ? emailAddress.split('@', 1)[0] ?? '' : ''
       return {
         ...old,
+        ...suggestedEndpoints(old, next),
         email_address: emailAddress,
         name: touches.name ? old.name : localPart,
         full_name: touches.full_name ? old.full_name : displayNameFromEmail(emailAddress),
-        incoming: applyEndpointSuggestion(old.incoming, suggestion.incoming, touches.incoming),
-        outgoing: old.outgoing ? applyEndpointSuggestion(old.outgoing, suggestion.outgoing, touches.outgoing) : null,
       }
     })
   }
-  const editing = current !== null
+  const confirmEmail = () => {
+    if (!editing && !suggestion.provider && !suggestion.requiresOAuth && suggestion.hasDomain) {
+      setConfirmedCustom(true)
+      expandIncoming()
+    }
+  }
   const addingOutgoingBlocked = Boolean(current && current.outgoing === null && current.enabled)
   const removingOutgoingBlocked = Boolean(
     current
@@ -150,7 +181,6 @@ export function AccountEditor({
     && current.outgoing_binding !== 'MISSING',
   )
   const outgoingToggleDisabled = addingOutgoingBlocked || removingOutgoingBlocked
-  const suggestion = mailSuggestion(input.email_address)
   const configuredGrants = input.allowed_mutations ?? globalGrants
 
   return (
@@ -215,17 +245,47 @@ export function AccountEditor({
       {error && !isConflict(error) ? <StatusMessage message={errorMessage(error)} error /> : null}
       <ConflictNotice error={error} onReload={onReload} />
 
+      {!editing ? (
+        <div className="provider-picker" role="group" aria-label="Mail provider">
+          <div className="provider-grid">
+            {providerPresets.map((provider) => (
+              <button key={provider.id} type="button" className="provider-choice" aria-pressed={activeProvider?.id === provider.id} onClick={() => selectProvider(provider)}>
+                <span className="provider-icon-well"><ProviderIcon provider={provider.id} /></span>{provider.name}
+              </button>
+            ))}
+          </div>
+          <div className="provider-secondary">
+            <button type="button" className="provider-choice" aria-pressed={activeProvider?.id === 'custom'} onClick={() => selectProvider(customProvider)}>
+              <span className="provider-icon-well"><ProviderIcon provider="custom" /></span>{customProvider.name}
+            </button>
+            <ProviderGuideLink href={outlookGuideUrl}>Outlook / M365 (OAuth2)</ProviderGuideLink>
+          </div>
+        </div>
+      ) : null}
       <div className="form-grid primary-fields">
-        <div className="field"><label htmlFor="email-address">Email address</label><input id="email-address" type="email" value={input.email_address} onChange={(event) => updateEmail(event.target.value)} onBlur={() => { if (!editing && suggestion.hasDomain && !suggestion.hasPreset) setIncomingOpen(true) }} required maxLength={320} autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" /></div>
-        {!editing ? <div className="field"><label htmlFor="incoming-secret">Password or app password</label><input id="incoming-secret" type="password" autoComplete="current-password" value={incomingSecret} onChange={(event) => setIncomingSecret(event.target.value)} required /></div> : null}
+        <div className="field"><label htmlFor="email-address">Email address</label><input id="email-address" type="email" value={input.email_address} onChange={(event) => updateEmail(event.target.value)} onBlur={confirmEmail} required maxLength={320} autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" /></div>
+        {!editing ? <div className="field"><label htmlFor="incoming-secret">Password or app password</label><input id="incoming-secret" type="password" autoComplete="current-password" value={incomingSecret} onChange={(event) => setIncomingSecret(event.target.value)} placeholder={(activeProvider ?? customProvider).placeholder} aria-describedby={activeProvider ? 'provider-credential-hint' : undefined} required /></div> : null}
       </div>
-      <div className="provider-help">
-        {suggestion.requiresOAuth ? <span className="provider-note">Outlook mailboxes require OAuth2. Enter a different mail server manually.</span> : suggestion.provider ? <span>{suggestion.provider} settings{editing ? ' available' : ' suggested'}</span> : suggestion.hasDomain ? <span>Check your provider’s server settings.</span> : null}
-        <a className="with-icon" href={suggestion.guideUrl} target="_blank" rel="noopener noreferrer">Provider setup <ExternalLink size={14} aria-hidden="true" /></a>
-      </div>
+      {editing ? (
+        <div className="provider-edit-guide">
+          {suggestion.requiresOAuth ? <ProviderGuideLink href={outlookGuideUrl}>Outlook / M365 setup guide</ProviderGuideLink>
+            : <ProviderGuideLink href={providerGuideUrl(editProvider ?? customProvider)}>{editProvider ? `${editProvider.name} setup guide` : 'Provider setup'}</ProviderGuideLink>}
+        </div>
+      ) : suggestion.requiresOAuth ? (
+        <div className="provider-context provider-note">
+          <p>Outlook mailboxes require OAuth2. Enter a different mail server manually.</p>
+          <ProviderGuideLink href={outlookGuideUrl}>Setup guide</ProviderGuideLink>
+        </div>
+      ) : activeProvider ? (
+        <div className="provider-context">
+          <span className="provider-icon-well"><ProviderIcon provider={activeProvider.id} /></span>
+          <p id="provider-credential-hint">{activeProvider.credHint}</p>
+          <ProviderGuideLink href={providerGuideUrl(activeProvider)}>Setup guide</ProviderGuideLink>
+        </div>
+      ) : null}
 
       <div className="editor-sections">
-        <details className="setup-details" open={incomingOpen} onToggle={(event) => setIncomingOpen(event.currentTarget.open)}>
+        <details ref={incomingDetailsRef} className="setup-details">
           <summary>Incoming server</summary>
           <div className="details-body"><EndpointFields id="incoming" value={input.incoming} portTouched={touches.incoming.port} onChange={(value, field) => { touchEndpoint('incoming', field); update('incoming', value) }} /></div>
         </details>

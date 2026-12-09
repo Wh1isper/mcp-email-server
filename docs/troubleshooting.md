@@ -223,6 +223,11 @@ categories: `timeout`, `endpoint_unavailable`, `credential_unavailable`,
 `authentication_or_provider_rejected`, or `tls_or_connection_failed`. Follow the
 safe remediation message; raw provider exceptions are intentionally hidden.
 
+If a custom company address suggests the wrong server, choose its provider in
+**Add account** or enter the administrator's host in **Incoming server**. Check
+**Setup guide** for regional servers, app passwords, and provider-specific
+logins such as the [Proton Bridge username](providers.md#proton-mail-bridge).
+
 `CLEANUP_REQUIRED` means a replacement or detachment committed but an old value
 could not be deleted. Restore access to the selected managed secret store and
 run:

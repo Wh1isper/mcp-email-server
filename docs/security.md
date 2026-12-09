@@ -42,6 +42,10 @@ the catalog during that freeze, so an unavailable selected catalog can still be
 recovered by selecting legacy; status continues comparing against the frozen
 startup authority and requires a restart after the change.
 
+Provider presets and icons are bundled locally. Setup links open fixed public
+HTTPS documentation anchors only when clicked and send no account values or
+referrer from the local tab.
+
 At startup, a high-entropy bootstrap value is placed only in a URL fragment.
 The default command hands that URL directly to the browser. With `--no-open`, or
 when browser launch reports failure, it prints the URL only to an attached

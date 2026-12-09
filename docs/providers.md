@@ -1,10 +1,12 @@
 # Email providers
 
 Get an IMAP credential from your provider, then open `mcp-email-server ui` and
-choose **Accounts → Add account**. Enter the credential in **Password or app
-password**. If the provider shows an authorization code or a client password,
-use that value. Review **Incoming server**, and enable **Outgoing mail (SMTP)**
-only if you want to send. Add an allowed recipient under **Settings → Access &
+choose **Accounts → Add account**. Pick your provider or type your email address
+to match a known domain. For a company address, pick the provider explicitly to
+keep its server defaults. Use **Setup guide** for the matching instructions and
+enter the credential in **Password or app password**, including an authorization
+code or client password where required. Review **Incoming server**, and enable
+**Outgoing mail (SMTP)** only if you want to send. Add an allowed recipient under **Settings → Access &
 safety** to turn on sending.
 
 In the tables, **TLS** means encryption from connection start (sometimes
@@ -35,8 +37,8 @@ this password-based setup.
 | IMAP    | `imap.gmail.com` | 993 TLS                 | Full Gmail or Workspace address |
 | SMTP    | `smtp.gmail.com` | 465 TLS or 587 STARTTLS | Full Gmail or Workspace address |
 
-**Notes & verification.** Enter the hosts manually for a Workspace custom
-domain. If sends already appear in Gmail's Sent folder, turn off **Save copies
+**Notes & verification.** Select **Gmail** for a Workspace custom domain. If
+sends already appear in Gmail's Sent folder, turn off **Save copies
 in Sent** to avoid duplicates. [Google's Gmail client settings](https://support.google.com/mail/answer/7126229)
 and [SMTP settings](https://support.google.com/a/answer/176600) provide more detail.
 Run `mcp-email-server account test <account> incoming`.
@@ -129,7 +131,9 @@ mode for the address. The Bridge password is separate from the Proton password.
 | IMAP    | `127.0.0.1` | 1143         | TLS or STARTTLS as shown by Bridge; Bridge username |
 | SMTP    | `127.0.0.1` | 1025         | TLS or STARTTLS as shown by Bridge; Bridge username |
 
-**Notes & verification.** Enter both hosts and ports manually. Bridge uses a
+**Notes & verification.** The **Proton Bridge** preset suggests the local
+STARTTLS defaults. Enter the Bridge username and verify the ports and security
+mode against **Mailbox details**. Bridge uses a
 [self-signed certificate](https://proton.me/support/bridge-ssl-connection-issue).
 If validation fails, see the [trusted loopback bridge exception](security.md#tls-certificate-verification)
 before changing certificate verification. Use the [ports shown in Bridge](https://proton.me/support/port-already-occupied-error),
@@ -209,7 +213,7 @@ password, generate one there and use it in place of your webmail password.
 | IMAP    | `imap.qiye.aliyun.com` | 993 TLS           | Full mailbox address |
 | SMTP    | `smtp.qiye.aliyun.com` | 465 TLS           | Full mailbox address |
 
-**Notes & verification.** Enter the hosts manually for your company domain.
+**Notes & verification.** Select **Alibaba Mail** for your company domain.
 Use [Alibaba's regional host table](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)
 for mailboxes hosted elsewhere. Run `mcp-email-server account test <account> incoming`.
 
@@ -227,8 +231,8 @@ account binding/security settings and generate a client-specific password
 | IMAP    | `imap.exmail.qq.com` | 993 TLS           | Full company mailbox address |
 | SMTP    | `smtp.exmail.qq.com` | 465 TLS           | Full company mailbox address |
 
-**Notes & verification.** Enter the hosts manually; the personal QQ Mail preset
-is separate. See [Tencent's enterprise mail client settings](https://main.qcloudimg.com/raw/document/product/pdf/613_46019_cn.pdf#page=25)
+**Notes & verification.** Select **Tencent Exmail** for your company domain;
+the personal **QQ Mail** preset is separate. See [Tencent's enterprise mail client settings](https://main.qcloudimg.com/raw/document/product/pdf/613_46019_cn.pdf#page=25)
 and run `mcp-email-server account test <account> incoming`.
 
 ## Custom IMAP and SMTP { #custom-imap-smtp }

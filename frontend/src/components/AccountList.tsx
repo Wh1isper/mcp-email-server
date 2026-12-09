@@ -1,6 +1,8 @@
 import { KeyRound, Mail, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 
+import { resolveProvider } from '../providerPresets'
 import type { AccountSummary } from '../types'
+import { ProviderIcon } from './ProviderIcons'
 
 function accountStatus(account: AccountSummary): string | null {
   if (account.incoming_binding === 'CLEANUP_REQUIRED' || account.outgoing_binding === 'CLEANUP_REQUIRED') return 'Cleanup needed'
@@ -30,10 +32,11 @@ export function AccountList({ accounts, busy, onAdd, onEdit, onPassword, onToggl
     <ul className="account-list" aria-label="Saved accounts">
       {accounts.map((account) => {
         const status = accountStatus(account)
+        const provider = resolveProvider(account.email_address)
         return (
           <li key={account.name}>
             <article className="account-card" aria-label={account.email_address}>
-              <div className="account-identity"><span className="account-avatar" aria-hidden="true"><Mail size={20} /></span><div><h2>{account.email_address}</h2><p>{account.name}</p></div></div>
+              <div className="account-identity"><span className="account-avatar" aria-hidden="true">{provider ? <ProviderIcon provider={provider.id} size={20} /> : <Mail size={20} />}</span><div><h2>{account.email_address}</h2><p>{account.name}</p></div></div>
               <span className={status ? `status-pill ${status === 'Paused' ? 'status-muted' : 'status-attention'}` : 'capability'}>{status ?? (account.has_outgoing ? 'Receive & send' : 'Receive only')}</span>
               <div className="account-actions">
                 <button type="button" className="secondary with-icon" disabled={busy} onClick={() => onEdit(account.name)}><Pencil size={15} aria-hidden="true" />Edit</button>

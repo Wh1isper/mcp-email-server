@@ -209,11 +209,12 @@ test('real browser completes secure local management workflows', async ({ browse
 
     const email = page.getByLabel('Email address')
     await email.fill('browser@qq.com')
-    const setupLink = page.getByRole('link', { name: 'Provider setup' })
+    const setupLink = page.getByRole('link', { name: 'Setup guide' })
     await expect(setupLink).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#qq-mail')
     await expect(setupLink).toHaveAttribute('target', '_blank')
     await expect(setupLink).toHaveAttribute('rel', 'noopener noreferrer')
-    await expect(page.getByText('QQ Mail settings suggested')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'QQ Mail' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('Password or app password')).toHaveAttribute('placeholder', 'Authorization code')
 
     await email.fill('browser@example.test')
     await page.getByLabel('Password or app password').fill(incomingSecret)
@@ -323,12 +324,17 @@ test('real browser completes secure local management workflows', async ({ browse
     await page.route('**/api/accounts', async (route) => { await holdRefresh; await route.continue() }, { times: 1 })
     const accountsRefresh = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/api/accounts'))
     await page.getByRole('button', { name: 'Reload settings' }).click()
+    let afterHeldReload = 0
     try {
       await expect(page.getByRole('button', { name: 'Reloading…' })).toBeDisabled()
       await expect(page.getByRole('button', { name: 'Password', exact: true })).toHaveCount(0)
+      afterHeldReload = requestUrls.length
     } finally { releaseRefresh() }
     expect((await accountsRefresh).ok()).toBe(true)
     await expect(page.getByRole('button', { name: 'Password' })).toBeVisible()
+    // Let the account reload check its target and start the workspace status refresh
+    // before the import preview starts its own target check.
+    await expect.poll(() => requestUrls.slice(afterHeldReload).filter((url) => url.endsWith('/api/status')).length).toBeGreaterThanOrEqual(2)
     expect(requestUrls.filter((url) => url.endsWith('/api/accounts/browser/credentials/incoming/set'))).toHaveLength(2)
     await navigation.getByRole('button', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
@@ -380,6 +386,71 @@ test('real browser completes secure local management workflows', async ({ browse
   expect(ui.child.exitCode).not.toBeNull()
 })
 
+
+test('real browser keeps selected enterprise settings and matches email-first Gmail', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi()
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(request.url()))
+
+  try {
+    const launchUrl = await ui.launchUrl
+    await openWithRetry(page, launchUrl)
+    await page.getByRole('button', { name: 'Add account' }).click()
+    const picker = page.getByRole('group', { name: 'Mail provider' })
+    const tiles = picker.locator('.provider-grid')
+    const gridColumns = () => tiles.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+    await expect(tiles.getByRole('button')).toHaveCount(10)
+    expect(await gridColumns()).toBe(5)
+    for (const tile of await picker.getByRole('button').all()) {
+      expect((await tile.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    }
+    const email = page.getByLabel('Email address')
+    const password = page.getByLabel('Password or app password', { exact: true })
+    const gmail = picker.getByRole('button', { name: 'Gmail' })
+    const alibaba = picker.getByRole('button', { name: 'Alibaba Mail' })
+    const guide = page.getByRole('link', { name: 'Setup guide' })
+    const desktopIcon = await gmail.locator('svg').evaluate((element) => getComputedStyle(element).color)
+    const startingRequestCount = requests.length
+    await email.fill('fiction_ui_demo@gmail.com')
+    await expect(gmail).toHaveAttribute('aria-pressed', 'true')
+    await expect(password).toHaveAttribute('placeholder', 'App password')
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#gmail')
+
+    await page.setViewportSize({ width: 640, height: 780 })
+    expect(await gridColumns()).toBe(2)
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    expect(await gridColumns()).toBe(2)
+    await expect(gmail.locator('svg')).not.toHaveCSS('color', desktopIcon)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
+    await alibaba.focus()
+    await page.keyboard.press('Space')
+    await email.fill('alice@company.example.test')
+    await email.blur()
+    await expect(alibaba).toHaveAttribute('aria-pressed', 'true')
+    await expect(gmail).toHaveAttribute('aria-pressed', 'false')
+    await expect(password).toHaveAttribute('placeholder', 'Client password')
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#aliyun-mail')
+    await page.getByText('Incoming server', { exact: true }).click()
+    await expect(page.getByLabel('Incoming mail server')).toHaveValue('imap.qiye.aliyun.com')
+    await expect(page.getByLabel('Login name')).toHaveValue('alice@company.example.test')
+    await page.getByText('Outgoing mail (SMTP)', { exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Enable sending' }).check()
+    await expect(page.getByLabel('Outgoing mail server')).toHaveValue('smtp.qiye.aliyun.com')
+    expect(requests.slice(startingRequestCount)).toEqual([])
+
+    await password.fill(incomingSecret)
+    await page.getByLabel('Outgoing mail password').fill(incomingSecret)
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(picker).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Alibaba Mail setup guide' })).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#aliyun-mail')
+    expect(requests.every((url) => new URL(url).origin === new URL(launchUrl).origin)).toBe(true)
+  } finally {
+    await ui.stop()
+  }
+})
 
 test('real browser explicitly prepares and imports detected earlier settings', async ({ page }) => {
   test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
@@ -515,9 +586,10 @@ test('capture README screenshots from the packaged UI', async ({ browser }) => {
   const navigation = page.getByRole('navigation', { name: 'Settings sections' })
   try {
     await openWithRetry(page, await ui.launchUrl)
-    for (const [name, canSend] of [['morgan', true], ['ops', false]] as const) {
+    // Consumer Gmail usernames cannot contain underscores; the preset is only used locally.
+    for (const [address, canSend] of [['morgan_ui_demo@gmail.com', true], ['ops@example.test', false]] as const) {
       await page.getByRole('button', { name: 'Add account' }).click()
-      await page.getByLabel('Email address').fill(`${name}@example.test`)
+      await page.getByLabel('Email address').fill(address)
       await page.getByLabel('Password or app password', { exact: true }).fill(incomingSecret)
       if (canSend) {
         await page.getByText('Outgoing mail (SMTP)', { exact: true }).click()
@@ -525,7 +597,7 @@ test('capture README screenshots from the packaged UI', async ({ browser }) => {
         await page.getByLabel('Outgoing mail password').fill(incomingSecret)
       }
       await page.getByRole('button', { name: 'Add account' }).click()
-      await expect(page.getByRole('heading', { name: `${name}@example.test` })).toBeVisible()
+      await expect(page.getByRole('heading', { name: address })).toBeVisible()
     }
     ui = await ui.restart()
     await openWithRetry(page, await ui.launchUrl)
@@ -535,13 +607,16 @@ test('capture README screenshots from the packaged UI', async ({ browser }) => {
     await page.setViewportSize({ width: 1120, height: 416 })
     await page.screenshot({ path: join(assets, 'ui-accounts.png'), animations: 'disabled' })
 
+    await page.setViewportSize({ width: 1120, height: 890 })
     await page.getByRole('button', { name: 'Add account' }).click()
-    // Consumer Gmail usernames cannot contain underscores; this only exercises the local preset.
-    await page.getByLabel('Email address').fill('morgan_ui_demo@gmail.com')
+    await page.getByLabel('Email address').fill('riley_ui_demo@gmail.com')
     await page.getByLabel('Email address').blur()
-    await expect(page.getByText('Gmail settings suggested')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Gmail' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByLabel('Password or app password')).toBeEmpty()
-    await page.setViewportSize({ width: 1120, height: 720 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    const editor = await page.locator('form.account-editor').boundingBox()
+    expect(editor && editor.y + editor.height).toBeLessThan(890)
     await page.mouse.move(0, 0)
     await page.screenshot({ path: join(assets, 'ui-add-account.png'), animations: 'disabled' })
 

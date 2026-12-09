@@ -75,11 +75,12 @@ source account types are supported. Failure or unsupported provider types leave
 legacy selected, and no path restarts the process automatically.
 
 **Accounts** lists saved accounts and keeps edit, pause/enable, soft removal,
-and password rotation in each account's context. The add form starts with the
-email address and IMAP credential. Use [Email Providers](providers.md) to get
-credentials and check the editable incoming and optional outgoing settings.
-The account form groups identity, connection details, permissions, and tags in
-separate disclosures. Suggestions change only while their fields are untouched.
+and password rotation in each account's context. The add form offers ten provider
+presets, **Custom IMAP/SMTP**, and a link for Outlook / M365 OAuth2 requirements.
+Type an email address to match a known domain, or choose a preset to keep that
+provider's settings for a custom address. The contextual setup guide points to
+[Email Providers](providers.md) for credentials and server details. The form
+keeps connection settings editable and never overwrites manually edited fields.
 
 **Settings** contains **Access & safety**, **Import legacy settings**, and
 **Diagnostics & setup**. Each disclosure loads only when opened. The CLI's

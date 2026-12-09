@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ApiError } from '../api'
@@ -32,7 +32,7 @@ test('waits for catalog revision and global grants before offering account creat
   ))
 })
 
-test('starts with email and password, then derives editable connection details', async () => {
+test('matches an email-first provider and derives editable connection details', async () => {
   const user = userEvent.setup()
   const api = createMockApi()
   render(<AccountsPanel api={api} target={target} />)
@@ -40,7 +40,9 @@ test('starts with email and password, then derives editable connection details',
   await user.click(await screen.findByRole('button', { name: 'Add account' }))
   await user.type(screen.getByLabelText('Email address'), 'alice.smith+work@gmail.com')
 
-  expect(screen.getByLabelText('Password or app password')).toBeVisible()
+  expect(screen.getByLabelText('Password or app password')).toHaveAttribute('placeholder', 'App password')
+  expect(screen.getByRole('button', { name: 'Gmail' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Password or app password')).toHaveAccessibleDescription('Use a Google App Password (requires 2-Step Verification).')
   expect(screen.queryByText(/connection details ready|settings filled in/i)).not.toBeInTheDocument()
   expect(screen.getByLabelText('Account nickname')).toHaveValue('alice.smith+work')
   expect(screen.getByLabelText('Name shown on sent mail')).toHaveValue('Alice Smith')
@@ -67,6 +69,143 @@ test('starts with email and password, then derives editable connection details',
   await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
   await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
   expect(screen.getByLabelText('Outgoing mail password')).toHaveValue('')
+})
+
+const guideBase = 'https://mcp-email-server.wh1isper.top/providers/#'
+
+async function openAddAccount() {
+  const user = userEvent.setup()
+  const api = createMockApi()
+  render(<AccountsPanel api={api} target={target} />)
+  await user.click(await screen.findByRole('button', { name: 'Add account' }))
+  return { user, api, email: screen.getByLabelText('Email address') }
+}
+
+test('offers ten named presets, manual setup and an OAuth2 guide without a discovery request', async () => {
+  const { user, api, email } = await openAddAccount()
+  const picker = screen.getByRole('group', { name: 'Mail provider' })
+  expect(within(picker).getAllByRole('button').map((tile) => tile.textContent)).toEqual([
+    'Gmail', 'iCloud', 'Fastmail', 'Yahoo', 'Zoho', 'Proton Bridge', 'QQ Mail', 'NetEase', 'Alibaba Mail', 'Tencent Exmail', 'Custom IMAP/SMTP',
+  ])
+  const outlook = within(picker).getByRole('link', { name: 'Outlook / M365 (OAuth2)' })
+  expect(outlook).toHaveAttribute('href', `${guideBase}outlook-microsoft-365`)
+  expect(outlook).toHaveAttribute('target', '_blank')
+  expect(outlook).toHaveAttribute('rel', 'noopener noreferrer')
+
+  await user.type(email, 'fiction@outlook.com')
+  await user.tab()
+  expect(screen.getByText(/Outlook mailboxes require OAuth2/)).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Setup guide' })).toHaveAttribute('href', `${guideBase}outlook-microsoft-365`)
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('')
+  expect(within(picker).getAllByRole('button', { pressed: false })).toHaveLength(11)
+
+  await user.clear(email)
+  await user.type(email, 'fiction@arbitrary.example.test')
+  const custom = screen.getByRole('button', { name: 'Custom IMAP/SMTP' })
+  expect(custom).toHaveAttribute('aria-pressed', 'false')
+  await user.tab()
+  expect(custom).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Incoming mail server')).toBeVisible()
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('imap.arbitrary.example.test')
+  const guide = screen.getByRole('link', { name: 'Setup guide' })
+  expect(guide).toHaveAttribute('href', `${guideBase}custom-imap-smtp`)
+  expect(guide).toHaveAttribute('target', '_blank')
+  expect(guide).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(api.accounts).toHaveBeenCalledTimes(1)
+  expect(api.createAccount).not.toHaveBeenCalled()
+})
+
+test('locks a company provider and preserves edited fields for both services', async () => {
+  const { user, email } = await openAddAccount()
+  const alibaba = screen.getByRole('button', { name: 'Alibaba Mail' })
+  await user.click(alibaba)
+  await user.type(email, 'alice.smith@company.example.test')
+  await user.click(screen.getByText('Incoming server', { exact: true }))
+  await user.click(screen.getByText('Outgoing mail (SMTP)', { exact: true }))
+  await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
+  expect(alibaba).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('imap.qiye.aliyun.com')
+  expect(screen.getByLabelText('Outgoing mail server')).toHaveValue('smtp.qiye.aliyun.com')
+  expect(screen.getByRole('link', { name: 'Setup guide' })).toHaveAttribute('href', `${guideBase}aliyun-mail`)
+  expect(screen.getByLabelText('Password or app password')).toHaveAttribute('placeholder', 'Client password')
+  expect(screen.getByLabelText('Account nickname')).toHaveValue('alice.smith')
+  expect(screen.getByLabelText('Name shown on sent mail')).toHaveValue('Alice Smith')
+
+  const incoming = within(screen.getByText('Incoming server', { exact: true }).closest('details')!)
+  const outgoing = within(screen.getByText('Outgoing mail (SMTP)', { exact: true }).closest('details')!)
+  await user.clear(incoming.getByLabelText('Incoming mail server'))
+  await user.clear(incoming.getByLabelText('Login name'))
+  await user.type(incoming.getByLabelText('Login name'), 'custom-imap-login')
+  await user.click(incoming.getByLabelText('Verify the server certificate'))
+  await user.selectOptions(outgoing.getByLabelText('Security'), 'plain')
+  await user.clear(outgoing.getByLabelText('Port'))
+  await user.type(outgoing.getByLabelText('Port'), '2525')
+  await user.click(screen.getByRole('button', { name: 'iCloud' }))
+  await user.clear(email)
+  await user.type(email, 'bob@gmail.com')
+  expect(screen.getByRole('button', { name: 'iCloud' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'Gmail' })).toHaveAttribute('aria-pressed', 'false')
+  expect(incoming.getByLabelText('Incoming mail server')).toHaveValue('')
+  expect(incoming.getByLabelText('Login name')).toHaveValue('custom-imap-login')
+  expect(incoming.getByLabelText('Verify the server certificate')).not.toBeChecked()
+  expect(outgoing.getByLabelText('Outgoing mail server')).toHaveValue('smtp.mail.me.com')
+  expect(outgoing.getByLabelText('Security')).toHaveValue('plain')
+  expect(outgoing.getByLabelText('Port')).toHaveValue(2525)
+  expect(outgoing.getByLabelText('Login name')).toHaveValue('bob@gmail.com')
+})
+
+test('adapts an explicit NetEase selection while retaining an overridden host', async () => {
+  const { user, email } = await openAddAccount()
+  await user.click(screen.getByRole('button', { name: 'NetEase' }))
+  await user.click(screen.getByText('Incoming server', { exact: true }))
+  await user.click(screen.getByText('Outgoing mail (SMTP)', { exact: true }))
+  await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
+  await user.type(email, 'fiction@126.com')
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('imap.126.com')
+  const smtp = screen.getByLabelText('Outgoing mail server')
+  expect(smtp).toHaveValue('smtp.126.com')
+  await user.clear(smtp)
+  await user.type(smtp, 'relay.example.test')
+  await user.clear(email)
+  await user.type(email, 'fiction@yeah.net')
+  expect(screen.getByRole('button', { name: 'NetEase' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('imap.yeah.net')
+  expect(smtp).toHaveValue('relay.example.test')
+})
+
+test('uses a provider icon for recognized account domains and a neutral avatar otherwise', async () => {
+  const api = createMockApi()
+  const account = {
+    name: 'work', email_address: 'fiction@pm.me', enabled: true, revision: 3,
+    has_outgoing: false, incoming_binding: 'ACTIVE' as const, outgoing_binding: null,
+  }
+  vi.mocked(api.accounts).mockResolvedValue([account, { ...account, name: 'other', email_address: 'fiction@example.test' }])
+  render(<AccountsPanel api={api} target={target} />)
+  const known = await screen.findByRole('article', { name: 'fiction@pm.me' })
+  const other = screen.getByRole('article', { name: 'fiction@example.test' })
+  expect(known.querySelector('.account-avatar .provider-icon-proton')).toHaveAttribute('aria-hidden', 'true')
+  expect(other.querySelector('.account-avatar .lucide-mail')).toBeInTheDocument()
+})
+
+test('opens Proton Bridge and Custom for manual details', async () => {
+  const { user, email } = await openAddAccount()
+  await user.click(screen.getByRole('button', { name: 'Proton Bridge' }))
+  await user.type(email, 'fiction@company.example.test')
+  expect(screen.getByLabelText('Password or app password')).toHaveAttribute('placeholder', 'Bridge password')
+  expect(screen.getByRole('link', { name: 'Setup guide' })).toHaveAttribute('href', `${guideBase}proton-mail-bridge`)
+  expect(screen.getByLabelText('Incoming mail server')).toBeVisible()
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('127.0.0.1')
+  expect(screen.getByLabelText('Port')).toHaveValue(1143)
+  expect(screen.getByLabelText('Security')).toHaveValue('starttls')
+  expect(screen.getByLabelText('Verify the server certificate')).toBeChecked()
+  expect(screen.getByLabelText('Login name')).toHaveValue('')
+  const summary = screen.getByText('Incoming server', { exact: true })
+  await user.click(summary)
+  expect(summary.closest('details')).not.toHaveAttribute('open')
+  await user.click(screen.getByRole('button', { name: 'Custom IMAP/SMTP' }))
+  expect(summary.closest('details')).toHaveAttribute('open')
+  expect(screen.getByLabelText('Incoming mail server')).toHaveValue('')
+  expect(screen.getByLabelText('Login name')).toHaveValue('fiction@company.example.test')
 })
 
 test('updates each untouched suggestion without overwriting edited fields', async () => {
