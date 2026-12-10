@@ -638,7 +638,7 @@
                     },
                     "include_html": {
                         "default": false,
-                        "description": "Include the complete decoded HTML body when available, independent of the plain-text window.",
+                        "description": "Include the selected decoded HTML representation, joined in MIME order without normalization, when available. Independent of the plain-text window.",
                         "title": "Include Html",
                         "type": "boolean"
                     }
@@ -974,7 +974,7 @@
                                     }
                                 ],
                                 "default": null,
-                                "description": "Complete decoded HTML body when requested, up to 1 MiB of UTF-8. Untrusted markup; omitted if unavailable, over the limit, or an OpenPGP/MIME status is reported.",
+                                "description": "Selected decoded HTML joined in MIME order without normalization. Untrusted markup that may contain fragments or multiple documents. Omitted if not requested, unavailable, not UTF-8 encodable, over 1 MiB of UTF-8, or an OpenPGP/MIME status is reported.",
                                 "title": "Html Body"
                             },
                             "pgp_status": {

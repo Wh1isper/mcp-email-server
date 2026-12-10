@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.message import EmailMessage, Message
+from email.mime.text import MIMEText
 from email.parser import BytesParser
 from email.utils import getaddresses, make_msgid
 from pathlib import Path
@@ -829,14 +830,22 @@ async def test_managed_stdio_missing_database_fails_closed_without_legacy_fallba
 async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(ALICE, ["INBOX", "Drafts"])
-    html = "<p>Keep <strong>this formatting</strong>.</p>"
+    first_html = "<p>Keep <strong>this formatting</strong>.</p>"
+    second_html = "<p>Keep the <em>rest of the message</em>, too.</p>"
+    html = first_html + second_html
     message = EmailMessage()
     message["From"] = BOB[0]
     message["To"] = ALICE[0]
     message["Subject"] = "HTML draft source"
     message["Message-ID"] = "<html-draft-source@example.test>"
     message.set_content("Plain alternative")
-    message.add_alternative(html, subtype="html")
+    message.add_alternative("<p>Non-selected HTML alternative</p>", subtype="html")
+    mixed = EmailMessage()
+    mixed.make_mixed()
+    mixed.attach(MIMEText(first_html, "html"))
+    mixed.add_attachment(b"%PDF-1.4\nTEST\n%%EOF", "application", "pdf", disposition="inline", filename="inline.pdf")
+    mixed.attach(MIMEText(second_html, "html"))
+    message.attach(mixed)
     with _imap_session(ALICE) as client:
         status, _ = client.append("INBOX", None, None, message.as_bytes(policy=policy.SMTP))
         assert status == "OK"
@@ -860,7 +869,8 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
             assert "html_body" not in default
             [item] = (await _call_tool(session, "get_emails_content", {**query, "include_html": True}))["emails"]
             assert item["body"].splitlines() == ["Plain alternative"]
-            assert item["html_body"].splitlines() == [html]
+            assert item["attachments"] == ["inline.pdf"]
+            assert item["html_body"] == html
             await _call_tool(
                 session,
                 "save_to_mailbox",
@@ -870,7 +880,7 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
                     "subject": "Re: HTML draft source",
                     "in_reply_to": item["message_id"],
                     "references": item["message_id"],
-                    "body": "<p>Reply</p><blockquote>" + item["html_body"].rstrip("\r\n") + "</blockquote>",
+                    "body": "<p>Reply</p><blockquote>" + item["html_body"] + "</blockquote>",
                     "html": True,
                 },
             )
