@@ -223,18 +223,25 @@ Body reads:
 - enforce a running UTF-8 body-byte budget in the provider adapter before each
   result is retained, then independently revalidate per-message and aggregate
   bytes at the application response boundary;
-- when `include_html` is true, return the complete decoded markup of the first
-  nonblank `text/html` part in traversal order as `html_body`, independent of the
-  plain-text body window. Skip attachments and all encapsulated `message/*`
-  subtrees. For `multipart/related`, only visit the `start` root (first child if
-  `start` is absent; no root if it does not match). Preserve the decoded text
-  without sanitizing, trimming, or merging parts;
-- omit `html_body` if not requested, no eligible part exists, the selected part
-  cannot be represented within 1 MiB of UTF-8, or the message has a recognized
-  OpenPGP/MIME status. If the selected part cannot be returned, keep the email
-  item and do not select another HTML part. The 1 MiB limit applies separately
-  to each returned body format; count both toward the 50 MiB aggregate body
-  budget and serialized result limits;
+- when `include_html` is true, select decoded, nonblank `text/html` parts for
+  `html_body`, independently of the plain-text body window and link selection.
+  Prune attachment, `message/*`, and `multipart/encrypted` subtrees. In
+  `multipart/related`, visit only the first child matching `start`, or the first
+  child if `start` is absent; an unmatched `start` yields nothing. In
+  `multipart/signed`, visit only the first child. In `multipart/alternative`,
+  try direct children in reverse order and select the first subtree that yields
+  nonblank HTML; skip empty candidates and use only the selected subtree. Visit
+  the children of other multipart containers in MIME order;
+- return one selected part exactly as decoded. For multiple parts, concatenate
+  the exact decoded strings in MIME order with `"".join(parts)`, without
+  sanitizing or normalizing them. Count UTF-8 bytes as the parts are consumed;
+  omit `html_body` if it was not requested, no eligible part exists, any selected
+  part cannot be encoded as UTF-8, the combined size exceeds 1 MiB, or the
+  message has a recognized OpenPGP/MIME status. An encoding or size failure
+  after selection omits the whole field without truncating it or falling back
+  to another alternative. Keep the email item and plain-text body. The 1 MiB
+  limit applies separately to each returned body format; count both toward the
+  50 MiB aggregate body budget and serialized result limits;
 - expose ordered `{text, url}` observations from HTML body anchors, even when
   plain text supplies the body; only the root selected by `start` (first child
   when omitted) contributes links inside `multipart/related`. Preserve the
@@ -530,5 +537,8 @@ catalog authority or secret binding state.
     exceptions, component and attachment isolation, character decoding and
     unfolding, URL and field bounds, forwarding parity, and decrypted no-spill
     behavior.
-15. Opt-in HTML body tests cover MIME selection, exact decoded text, omission,
-    independence from the plain-text window, batch bounds, and PGP isolation.
+15. Opt-in HTML body tests cover untouched single-part markup, ordered
+    concatenation across inline attachments, MIME pruning, last eligible
+    alternative selection (including empty candidates), and whole-field omission
+    without fallback on UTF-8 encoding or combined byte-limit failure. Cover
+    plain-text and link independence, batch bounds, and OpenPGP/MIME isolation.

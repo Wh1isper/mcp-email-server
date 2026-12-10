@@ -1026,6 +1026,18 @@ def _matches_related_start(content_id: str, start: str) -> bool:
     )
 
 
+def _related_root_parts(part: Message, payload: Sequence[object]) -> list[Message]:
+    """Select the related root without falling back if an explicit start does not match."""
+    start = part.get_param("start")
+    if start is None:
+        return [first] if payload and isinstance(first := payload[0], Message) else []
+    if isinstance(start, str):
+        for child in payload:
+            if isinstance(child, Message) and _matches_related_start(str(child.get("Content-ID", "")), start):
+                return [child]
+    return []
+
+
 def _html_links(html: str) -> list[dict[str, str]]:
     """Return the content links of an HTML email body, in document order, one per target.
 
@@ -1696,17 +1708,7 @@ class EmailClient:
                 if signed_container:
                     payload = payload[:1]
                 if related_root_only and part.get_content_type() == "multipart/related":
-                    start = part.get_param("start")
-                    if start is None:
-                        payload = payload[:1]
-                    else:
-                        payload = [
-                            child
-                            for child in payload
-                            if isinstance(child, Message)
-                            and isinstance(start, str)
-                            and _matches_related_start(str(child.get("Content-ID", "")), start)
-                        ][:1]
+                    payload = _related_root_parts(part, payload)
                 for child in payload:
                     if isinstance(child, Message):
                         yield from self._iter_content_parts(
@@ -1762,6 +1764,56 @@ class EmailClient:
         if not payload:
             return ""
         return charsets.decode_text(payload, part.get_content_charset("utf-8"))
+
+    def _iter_html_body_parts(self, part: Message) -> Iterator[str]:
+        """Yield the nonblank decoded parts of the selected HTML representation."""
+        content_type = part.get_content_type()
+        if (
+            part.get_content_maintype() == "message"
+            or self._is_attachment_part(part)
+            or content_type == "multipart/encrypted"
+        ):
+            return
+
+        if not part.is_multipart() or not isinstance(payload := part.get_payload(), list):
+            decoded = self._decode_text_part(part) if content_type == "text/html" else ""
+            if decoded.strip():
+                yield decoded
+            return
+
+        if content_type == "multipart/related":
+            payload = _related_root_parts(part, payload)
+        elif content_type == "multipart/signed":
+            payload = payload[:1]
+
+        alternative = content_type == "multipart/alternative"
+        for child in reversed(payload) if alternative else payload:
+            if not isinstance(child, Message):
+                continue
+            parts = self._iter_html_body_parts(child)
+            if alternative:
+                # A missing representation permits fallback; a selected one is atomic.
+                first = next(parts, None)
+                if first is not None:
+                    yield first
+                    yield from parts
+                    return
+            else:
+                yield from parts
+
+    def _extract_html_body(self, message: Message) -> str | None:
+        """Join eligible markup within the UTF-8 budget, or omit it as a whole."""
+        parts: list[str] = []
+        html_bytes = 0
+        for decoded in self._iter_html_body_parts(message):
+            try:
+                html_bytes += len(decoded.encode("utf-8"))
+            except UnicodeEncodeError:
+                return None
+            if html_bytes > APPLICATION_LIMITS.body_bytes:
+                return None
+            parts.append(decoded)
+        return "".join(parts) if parts else None
 
     def _parse_email_data(  # noqa: C901
         self,
@@ -1872,22 +1924,9 @@ class EmailClient:
             ),
         }
         if include_html and not decrypted:
-            for part, is_attachment in self._iter_content_parts(
-                content, related_root_only=True, exclude_encapsulated=True
-            ):
-                if is_attachment or part.get_content_type() != "text/html":
-                    continue
-                decoded = self._decode_text_part(part)
-                if not decoded.strip():
-                    continue
-                try:
-                    html_bytes = len(decoded.encode("utf-8"))
-                except UnicodeEncodeError:
-                    # Invalid Unicode in an optional field must not drop the message.
-                    break
-                if html_bytes <= APPLICATION_LIMITS.body_bytes:
-                    email_data["html_body"] = decoded
-                break
+            selected_html = self._extract_html_body(content)
+            if selected_html is not None:
+                email_data["html_body"] = selected_html
         return email_data
 
     @staticmethod

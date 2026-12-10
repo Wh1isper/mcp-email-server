@@ -27,7 +27,7 @@ before release.
 | mutations and independent effects                  | 07                     | capability, ambiguity, cancellation, no-bare-expunge, SMTP/sent-copy tests                                   |
 | schema, WAL/SHM security, retention/rebuild        | 08                     | exact schema/migration, POSIX + native Windows pre-open race, concurrency, corruption tests                  |
 | loopback UI security and packaging                 | 09                     | backend, frontend, real-browser, artifact, and no-Node tests                                                 |
-| exact MCP contract and stdio behavior              | 10                     | catalog snapshot, raw protocol, generic client, and GreenMail E2E; HTML body link selection and batch bounds |
+| exact MCP contract and stdio behavior              | 10                     | catalog snapshot, raw protocol, generic client, and GreenMail E2E; HTML composition, links, and batch bounds |
 | semantic keyword configuration and tag workflows   | 04, 06, 07, 08, 09, 10 | legacy/managed persistence, UI, provider/projection, mutation, catalog, and GreenMail E2E                    |
 | embedded attachment content                        | 04, 06, 10             | independent policy, MIME matrix, one-copy/global-result bounds, raw protocol, and GreenMail E2E              |
 | agent integration and safe setup handoff           | 11                     | Codex/Claude Code install fixtures, scenario, drift, and no-secret tests                                     |
@@ -35,11 +35,13 @@ before release.
 
 ### Optional HTML body read gate
 
-Verify spec 06's MIME selection, omission, UTF-8 body budgets, and OpenPGP/MIME
-isolation. Snapshot the additive input and output schemas and exercise an opt-in
-HTML read and formatted reply draft through GreenMail stdio without
-`email_command`. Document the option and untrusted-markup boundary in
-`docs/tools.md` and `docs/security.md`.
+Verify spec 06's MIME selection, ordered concatenation, atomic omission on
+UTF-8 encoding or byte-limit failure, and OpenPGP/MIME isolation. Snapshot
+`include_html` and `html_body` in the exact MCP catalog under spec 10. Through
+GreenMail stdio, read an Apple Mail-style message whose inline attachment splits
+the selected HTML, and save a formatted reply draft without `email_command`.
+Document the option and untrusted-markup boundary in `docs/tools.md` and
+`docs/security.md`.
 
 ### Calendar event read gate
 

@@ -121,8 +121,9 @@ class EmailBodyResponse(EmailMetadata):
     html_body: str | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Complete decoded HTML body when requested, up to 1 MiB of UTF-8. Untrusted markup; omitted if "
-        "unavailable, over the limit, or an OpenPGP/MIME status is reported.",
+        description="Selected decoded HTML joined in MIME order without normalization. Untrusted markup that may "
+        "contain fragments or multiple documents. Omitted if not requested, unavailable, not UTF-8 encodable, "
+        "over 1 MiB of UTF-8, or an OpenPGP/MIME status is reported.",
     )
     pgp_status: Literal["decrypted", "disabled", "unavailable"] | None = Field(
         default=None,

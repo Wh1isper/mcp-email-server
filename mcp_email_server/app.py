@@ -615,7 +615,8 @@ async def get_emails_content(
     include_html: Annotated[
         bool,
         Field(
-            description="Include the complete decoded HTML body when available, independent of the plain-text window."
+            description="Include the selected decoded HTML representation, joined in MIME order without normalization, "
+            "when available. Independent of the plain-text window."
         ),
     ] = False,
 ) -> EmailContentBatchResponse:
