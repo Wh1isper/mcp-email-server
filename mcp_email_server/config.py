@@ -30,6 +30,7 @@ from mcp_email_server.application.mutation_policy import (
     parse_mutations,
     validate_mutations,
 )
+from mcp_email_server.application.senders import SenderEntries, environment_sender_entries
 from mcp_email_server.bootstrap import (
     Bootstrap,
     Mode,
@@ -386,6 +387,7 @@ class EmailSettings(AccountAttributes):
     save_to_sent: bool = True  # Save sent emails to IMAP Sent folder
     sent_folder_name: str | None = None  # Override Sent folder name (auto-detect if None)
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries = ()
     allowed_mutations: list[MutationClass] | None = None
     drafts_mailbox: str | None = None
     allow_protocol_commands: bool = False
@@ -437,6 +439,7 @@ class EmailSettings(AccountAttributes):
         smtp_password: str | None = None,
         save_to_sent: bool = True,
         sent_folder_name: str | None = None,
+        allowed_from_addresses: SenderEntries = (),
         allowed_mutations: list[MutationClass] | None = None,
         drafts_mailbox: str | None = None,
         allow_protocol_commands: bool = False,
@@ -477,6 +480,7 @@ class EmailSettings(AccountAttributes):
             ),
             save_to_sent=save_to_sent,
             sent_folder_name=sent_folder_name,
+            allowed_from_addresses=allowed_from_addresses,
             allowed_mutations=allowed_mutations,
             drafts_mailbox=drafts_mailbox,
             allow_protocol_commands=allow_protocol_commands,
@@ -525,10 +529,12 @@ class EmailSettings(AccountAttributes):
             logger.warning("Missing required email configuration environment variable: IMAP_HOST")
             return None
 
+        allowed_from_addresses = environment_sender_entries(os.getenv("MCP_EMAIL_SERVER_ALLOWED_FROM_ADDRESSES"))
         try:
             return cls.init(
                 account_name=account_name,
                 full_name=full_name,
+                allowed_from_addresses=allowed_from_addresses,
                 email_address=email_address,
                 user_name=user_name,
                 password=password,

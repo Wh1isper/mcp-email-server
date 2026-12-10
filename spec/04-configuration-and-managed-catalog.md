@@ -78,6 +78,8 @@ handle-bound DACL, owner, reparse-point, identity, and locking checks in spec 08
 
 ## Managed Account Lifecycle
 
+Each account owns an ordered `allowed_from_addresses` list of bounded, case-insensitively unique address patterns and optional display names. Empty lists authorize only the primary address. Legacy TOML accepts strings and pairs; the environment account accepts comma-separated patterns inheriting its name. Import previews and applies this authority with account revision checks.
+
 Managed account operations are available through the shared application service:
 
 - list/show bounded non-secret summaries;

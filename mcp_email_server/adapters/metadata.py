@@ -9,7 +9,7 @@ from typing import TypeVar
 import aioimaplib
 
 from mcp_email_server import config as config_module
-from mcp_email_server.adapters.authority import resolve_local_account
+from mcp_email_server.adapters.authority import UnresolvedLegacySettings, resolve_local_account
 from mcp_email_server.application.accounts import EffectiveConfiguration
 from mcp_email_server.application.management import BindingRole
 from mcp_email_server.application.metadata import (
@@ -317,7 +317,7 @@ class LocalMetadataBackend:
 
     def effective_configuration(self) -> EffectiveConfiguration:
         mode = process_bootstrap(config_module.CONFIG_PATH).mode
-        settings = get_settings(reload=mode == "managed")
+        settings = get_settings(reload=True) if mode == "managed" else UnresolvedLegacySettings()
         return EffectiveConfiguration(
             accounts=tuple(account.masked() for account in settings.get_accounts()),
             allowed_recipients=tuple(settings.allowed_recipients),

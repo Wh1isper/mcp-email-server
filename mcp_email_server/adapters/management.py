@@ -29,6 +29,7 @@ from mcp_email_server.application.management import (
     validate_endpoint,
 )
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, parse_mutations, validate_mutations
+from mcp_email_server.application.senders import environment_sender_entries
 from mcp_email_server.bootstrap import (
     BootstrapError,
     BootstrapRevisionError,
@@ -269,6 +270,7 @@ class LocalManagementBackend:
             drafts_mailbox=account.drafts_mailbox,
             allow_protocol_commands=account.allow_protocol_commands,
             tags=account.tags,
+            allowed_from_addresses=account.allowed_from_addresses,
         )
         cls._validate_legacy_account_snapshot(snapshot)
         return snapshot
@@ -357,6 +359,7 @@ class LocalManagementBackend:
             account = EmailSettings.init(
                 account_name=account_name,
                 full_name=full_name,
+                allowed_from_addresses=environment_sender_entries(os.getenv("MCP_EMAIL_SERVER_ALLOWED_FROM_ADDRESSES")),
                 email_address=email_address,
                 user_name=user_name,
                 password=_PREVIEW_REDACTED,

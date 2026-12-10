@@ -477,6 +477,8 @@ async def test_mutation_append_keeps_ascii_mailboxes_and_allows_an_empty_draft(
     provider = ClassicMutationProvider(handler)
     account = MutationAccountSnapshot(
         account_name=email_settings.account_name,
+        email_address=email_settings.email_address,
+        full_name=email_settings.full_name,
         mode="legacy",
         allowed_senders=(),
         allowed_recipients=(),

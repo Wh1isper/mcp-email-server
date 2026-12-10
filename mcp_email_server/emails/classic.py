@@ -67,6 +67,7 @@ from mcp_email_server.application.mutations import (
     normalize_thread_message_ids,
     validate_mailbox_name,
 )
+from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.config import (
     EmailServer,
     EmailSettings,
@@ -1474,6 +1475,14 @@ def _smtp_error_category(error: Exception) -> str:
     return "unexpected"
 
 
+def _format_sender(sender_name: str, sender_address: str) -> str:
+    if sender_address.isascii():
+        return email.utils.formataddr((str(Header(sender_name, "utf-8")), sender_address))
+    # formataddr accepts only ASCII addr-specs. Preserve RFC 6532 UTF-8.
+    quoted_name = email.utils.quote(sender_name)
+    return f'"{quoted_name}" <{sender_address}>' if quoted_name else sender_address
+
+
 class EmailClient:
     def __init__(
         self,
@@ -1495,18 +1504,9 @@ class EmailClient:
             parsed_sender_name, parsed_sender_address = email.utils.parseaddr(raw_sender)
             self.sender_name = sender_name if sender_name is not None else parsed_sender_name
             self.sender_address = sender_address or parsed_sender_address or None
-        if self.sender_address is None:
-            self.sender = raw_sender
-        else:
-            try:
-                self.sender_address.encode("ascii")
-            except UnicodeEncodeError:
-                # ``formataddr`` requires an ASCII addr-spec. RFC 6532 permits
-                # this UTF-8 mailbox when SMTPUTF8 is negotiated at submission.
-                quoted_name = email.utils.quote(self.sender_name)
-                self.sender = f'"{quoted_name}" <{self.sender_address}>' if quoted_name else self.sender_address
-            else:
-                self.sender = email.utils.formataddr((str(Header(self.sender_name, "utf-8")), self.sender_address))
+        self.sender = (
+            raw_sender if self.sender_address is None else _format_sender(self.sender_name, self.sender_address)
+        )
 
         self.imap_class = aioimaplib.IMAP4_SSL if self.email_server.use_ssl else aioimaplib.IMAP4
 
@@ -3382,6 +3382,7 @@ class EmailClient:
         reply_to: str | None = None,
         *,
         extra_parts: list[Message] | None = None,
+        sender_override: tuple[str, str] | None = None,
     ) -> MIMEText | MIMEMultipart:
         """Compose an email message without sending it.
 
@@ -3398,7 +3399,7 @@ class EmailClient:
         source parts) into the same multipart container as file attachments. It is
         keyword-only so existing positional call sites keep their meaning.
         """
-        envelope_sender = self.envelope_sender
+        envelope_sender = self.envelope_sender if sender_override is None else sender_override[1]
 
         if attachments or extra_parts:
             msg = self._create_message_with_attachments(body, html, attachments, extra_parts)
@@ -3414,7 +3415,7 @@ class EmailClient:
 
         # The sender mailbox was formatted from structured identity fields at
         # construction time; do not parse the RFC 5322 header to recover it.
-        msg["From"] = self.sender
+        msg["From"] = self.sender if sender_override is None else _format_sender(*sender_override)
         msg["To"] = ", ".join(recipients)
 
         # Add CC header if provided (visible to recipients)
@@ -3469,6 +3470,7 @@ class EmailClient:
         reply_to: str | None = None,
         *,
         extra_parts: list[Message] | None = None,
+        sender_override: tuple[str, str] | None = None,
     ) -> DeliveryMutationOutcome:
         """Run one SMTP transaction and preserve phase-specific delivery evidence."""
         msg = self.compose_message(
@@ -3484,11 +3486,12 @@ class EmailClient:
             False,
             reply_to,
             extra_parts=extra_parts,
+            sender_override=sender_override,
         )
         all_recipients = [*recipients, *(cc or []), *(bcc or [])]
         envelope_recipients = [email.utils.parseaddr(recipient)[1] for recipient in all_recipients]
         # RFC 5321 reverse-path is an addr-spec, not an RFC 5322 name-addr.
-        envelope_sender = self.envelope_sender
+        envelope_sender = self.envelope_sender if sender_override is None else sender_override[1]
 
         async def submit(smtp: aiosmtplib.SMTP) -> DeliveryMutationOutcome:  # noqa: C901
             utf8_required = (
@@ -3533,6 +3536,7 @@ class EmailClient:
             if smtp.supports_extension("size"):
                 mail_options.insert(0, f"SIZE={len(message_bytes)}")
 
+            self._check_mutation_authority()
             try:
                 await smtp.mail(
                     envelope_sender,
@@ -3610,6 +3614,8 @@ class EmailClient:
 
             try:
                 self._check_mutation_authority()
+            except SenderPolicyDeniedError:
+                raise
             except PermissionError:
                 for accepted_index in accepted_indexes:
                     outcomes[accepted_index] = TargetMutationOutcome(

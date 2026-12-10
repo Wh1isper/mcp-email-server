@@ -3,7 +3,7 @@ import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 
 import { ApiError, type ManagementApi } from '../api'
 import { blankEndpoint, customProvider, mailSuggestion, outlookGuideUrl, providerGuideUrl, providerPresets, resolveProvider, type ProviderPreset } from '../providerPresets'
-import type { AccountDetails, AccountInput, AccountTag, CatalogTarget, MutationClass } from '../types'
+import type { SenderIdentity, AccountDetails, AccountInput, AccountTag, CatalogTarget, MutationClass } from '../types'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
 import { applyEndpointSuggestion, EndpointFields, endpointTouches, type EndpointSuggestionField, type EndpointTouches } from './EndpointFields'
 import { grantSummary, MutationGrants } from './MutationGrants'
@@ -38,6 +38,7 @@ const blankAccount = (): AccountInput => ({
   incoming: blankEndpoint(993),
   outgoing: null,
   tags: [],
+  allowed_from_addresses: [],
 })
 
 const editableAccount = (current: AccountDetails): AccountInput => ({
@@ -51,10 +52,30 @@ const editableAccount = (current: AccountDetails): AccountInput => ({
   sent_folder_name: current.sent_folder_name,
   incoming: current.incoming,
   outgoing: current.outgoing,
+  allowed_from_addresses: current.allowed_from_addresses ?? [],
   tags: current.tags.map((tag) => ({ ...tag })),
 })
 
 const blankTag = (): AccountTag => ({ name: '', keyword: '', description: '', writable: false })
+
+function SenderEditor({ entries, onChange }: { entries: SenderIdentity[]; onChange: (entries: SenderIdentity[]) => void }) {
+  const update = (index: number, patch: Partial<SenderIdentity>) => onChange(entries.map((entry, i) => i === index ? { ...entry, ...patch } : entry))
+  return (
+    <section className="details-body sender-editor" aria-label="Sender addresses">
+      <h2>Sender addresses</h2>
+      <p>Leave the list empty to send only from the primary email address. A blank display name uses the account name shown on sent mail.</p>
+      {entries.map((entry, index) => (
+        <div className="sender-row" key={index}>
+          <div className="field"><label htmlFor={`sender-address-${index}`}>Address or pattern</label><input id={`sender-address-${index}`} value={entry.address} required autoCapitalize="none" spellCheck={false} placeholder="support@example.com" onChange={(event) => update(index, { address: event.target.value })} /></div>
+          <div className="field"><label htmlFor={`sender-name-${index}`}>Display name (optional)</label><input id={`sender-name-${index}`} disabled={entry.full_name === ''} value={entry.full_name ?? ''} onChange={(event) => update(index, { full_name: event.target.value || null })} /></div>
+          <button type="button" className="secondary" aria-label={`Remove sender address ${index + 1}`} onClick={() => onChange(entries.filter((_, i) => i !== index))}><Trash2 size={16} aria-hidden="true" /></button>
+          <label className="field-checkbox sender-bare"><input type="checkbox" checked={entry.full_name === ''} onChange={(event) => update(index, { full_name: event.target.checked ? '' : null })} />Omit display name</label>
+        </div>
+      ))}
+      <button type="button" className="secondary with-icon" onClick={() => onChange([...entries, { address: '', full_name: null }])}><Plus size={16} aria-hidden="true" />Add sender address</button>
+    </section>
+  )
+}
 
 function TagEditor({ tags, onChange }: { tags: AccountTag[]; onChange: (tags: AccountTag[]) => void }) {
   const update = <K extends keyof AccountTag>(index: number, key: K, value: AccountTag[K]) => {
@@ -315,6 +336,7 @@ export function AccountEditor({
             <div className="field"><label htmlFor="account-name">Account nickname</label><input ref={accountNameRef} id="account-name" value={input.name} onChange={(event) => { setTouches((old) => ({ ...old, name: true })); update('name', event.target.value) }} required maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false} /><small>Identifies the account in MCP and CLI commands.</small></div>
             <div className="field"><label htmlFor="full-name">Name shown on sent mail</label><input id="full-name" value={input.full_name} onChange={(event) => { setTouches((old) => ({ ...old, full_name: true })); update('full_name', event.target.value) }} required maxLength={200} autoComplete="name" /></div>
           </div>
+          <SenderEditor entries={input.allowed_from_addresses} onChange={(entries) => update('allowed_from_addresses', entries)} />
         </details>
         <details className="setup-details" open={permissionsOpen} onToggle={(event) => setPermissionsOpen(event.currentTarget.open)}>
           <summary>Permissions &amp; tags</summary>

@@ -52,6 +52,7 @@ from mcp_email_server.application.reads import (
     GetEmailContentQuery,
     ListMailboxesQuery,
 )
+from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.emails.headers import DEFAULT_CONTENT_HEADERS, HEADER_NAME_PATTERN
 from mcp_email_server.emails.models import (
     AttachmentDownloadResponse,
@@ -69,6 +70,13 @@ HeaderNameInput = Annotated[
     str, Field(max_length=APPLICATION_LIMITS.content_header_name_bytes, pattern=HEADER_NAME_PATTERN)
 ]
 AddressInput = Annotated[str, Field(max_length=APPLICATION_LIMITS.address_bytes)]
+FromAddressInput = Annotated[
+    str | None,
+    Field(
+        max_length=APPLICATION_LIMITS.address_bytes,
+        description="Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+    ),
+]
 AttachmentPathInput = Annotated[str, Field(max_length=APPLICATION_LIMITS.attachment_path_bytes)]
 FlagInput = Annotated[str, Field(max_length=APPLICATION_LIMITS.flag_bytes)]
 AccountDiscoveryResult = Annotated[
@@ -362,8 +370,8 @@ async def get_account(account_name: str) -> AvailableAccount | None:
 
 @mcp.tool(
     description=(
-        "List configured accounts as stable non-secret capability records. Use only accounts with "
-        "can_receive=true for mail reads and can_send=true for send_email and forward_email. If the result is "
+        "List configured accounts as stable non-secret capability records. Check "
+        "allowed_from_addresses for permitted sender identities (empty means primary email_address only). Use accounts with can_receive=true for mail reads and can_send=true for send_email and forward_email. If the result is "
         "empty, ask the user to run `mcp-email-server ui` or the user-operated CLI; never ask for credentials "
         "in chat."
     ),
@@ -730,11 +738,13 @@ async def send_email(
             description="Email address to set as the Reply-To header. When set, email clients will reply to this address instead of the From address.",
         ),
     ] = None,
+    from_address: FromAddressInput = None,
 ) -> str:
     try:
         outcome = await send_email_command(
             SendCommand(
                 account_name=account_name,
+                from_address=from_address,
                 recipients=tuple(recipients),
                 subject=subject,
                 body=body,
@@ -747,6 +757,8 @@ async def send_email(
                 reply_to=reply_to,
             )
         )
+    except SenderPolicyDeniedError as exc:
+        raise ValueError(str(exc)) from exc
     except RecipientPolicyDeniedError as exc:
         raise ValueError(
             "Recipient(s) not in allowlist; configure allowed recipients through the user-operated CLI/UI "
@@ -819,11 +831,13 @@ async def forward_email(
         bool,
         Field(default=True, description="Whether to re-attach the source message's attachments."),
     ] = True,
+    from_address: FromAddressInput = None,
 ) -> str:
     try:
         outcome = await forward_email_command(
             ForwardCommand(
                 account_name=account_name,
+                from_address=from_address,
                 recipients=tuple(recipients),
                 subject="",
                 body=body,
@@ -834,6 +848,8 @@ async def forward_email(
                 include_attachments=include_attachments,
             )
         )
+    except SenderPolicyDeniedError as exc:
+        raise ValueError(str(exc)) from exc
     except RecipientPolicyDeniedError as exc:
         raise ValueError(
             "Recipient(s) not in allowlist; configure allowed recipients through the user-operated CLI/UI "
@@ -923,11 +939,13 @@ async def save_to_mailbox(
             description=r"IMAP flags to set on the message. Defaults to ['\Draft', '\Seen']. Common flags: '\Draft', '\Seen', '\Flagged'.",
         ),
     ] = None,
+    from_address: FromAddressInput = None,
 ) -> str:
     try:
         outcome = await save_to_mailbox_command(
             SaveToMailboxCommand(
                 account_name=account_name,
+                from_address=from_address,
                 recipients=tuple(recipients),
                 subject=subject,
                 body=body,
@@ -941,6 +959,8 @@ async def save_to_mailbox(
                 flags=tuple(flags) if flags is not None else None,
             )
         )
+    except SenderPolicyDeniedError as exc:
+        raise ValueError(str(exc)) from exc
     except RecipientPolicyDeniedError as exc:
         raise ValueError(
             "Recipient(s) not in allowlist; configure allowed recipients through the user-operated CLI/UI "
@@ -1014,21 +1034,26 @@ async def save_draft(
             description="Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
         ),
     ] = None,
+    from_address: FromAddressInput = None,
 ) -> str:
-    outcome = await get_application_runtime().mutations.save_draft.execute(
-        SaveDraftCommand(
-            account_name=account_name,
-            recipients=tuple(recipients or ()),
-            subject=subject,
-            body=body,
-            cc=tuple(cc or ()),
-            bcc=tuple(bcc or ()),
-            html=html,
-            attachments=tuple(attachments or ()),
-            in_reply_to=in_reply_to,
-            references=references,
+    try:
+        outcome = await get_application_runtime().mutations.save_draft.execute(
+            SaveDraftCommand(
+                account_name=account_name,
+                from_address=from_address,
+                recipients=tuple(recipients or ()),
+                subject=subject,
+                body=body,
+                cc=tuple(cc or ()),
+                bcc=tuple(bcc or ()),
+                html=html,
+                attachments=tuple(attachments or ()),
+                in_reply_to=in_reply_to,
+                references=references,
+            )
         )
-    )
+    except SenderPolicyDeniedError as exc:
+        raise ValueError(str(exc)) from exc
     warning = "; warning: reconciliation needed" if outcome.reconciliation_needed else ""
     return f"Draft save [{outcome.status}: {outcome.mailbox}; Message-Id: {outcome.message_id}{warning}]"
 

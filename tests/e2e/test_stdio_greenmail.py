@@ -2286,3 +2286,47 @@ async def test_pgp_read_and_ciphertext_forward_over_stdio(tmp_path: Path, mode, 
                     assert sentinel.encode() not in db.read_bytes()
             log.seek(0)
             assert sentinel not in log.read()
+
+
+@pytest.mark.asyncio
+async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["INBOX", "Sent", "Drafts"])
+    _ensure_empty_mailboxes(BOB, ["INBOX"])
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        CONFIG_TEMPLATE.replace(
+            'account_name = "alice"',
+            'account_name = "alice"\ndrafts_mailbox = "Drafts"\nallowed_from_addresses = [{ address="support@alias.example", full_name="Acme Support" }]',
+        )
+    )
+    config_path.chmod(0o600)
+    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING"})
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")),
+        args=["stdio"],
+        env=server_env,
+        cwd=Path.cwd(),
+    )
+    async with stdio_client(server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
+            await session.initialize()
+            arguments = {
+                "account_name": "alice",
+                "from_address": "support@alias.example",
+                "body": "Synthetic sender policy test",
+                "recipients": [BOB[0]],
+            }
+            for tool, target, mailbox in [("send_email", BOB, "INBOX"), ("save_draft", ALICE, "Drafts")]:
+                subject = f"alias-{uuid.uuid4().hex}"
+                await _call_tool(session, tool, {**arguments, "subject": subject})
+                message = _wait_for_message(target, mailbox, subject).message
+                assert getaddresses(message.get_all("From", [])) == [("Acme Support", "support@alias.example")]
+                assert str(message["Message-ID"]).endswith("@alias.example>")
+            subject = f"denied-{uuid.uuid4().hex}"
+            rejected = await session.call_tool(
+                "send_email", arguments={**arguments, "subject": subject, "from_address": "other@alias.example"}
+            )
+            assert rejected.isError and "allowed_from_addresses" in _text_content(rejected)
+            assert _find_message(BOB, "INBOX", subject) is None

@@ -537,3 +537,23 @@ test('editing preserves explicit read-only grants despite global read/write, and
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
   await waitFor(() => expect(api.updateAccount).toHaveBeenLastCalledWith('readonly', expect.objectContaining({ allowed_mutations: null }), target))
 })
+
+
+test('removes sender identities and inherits the name when left blank', async () => {
+  const user = userEvent.setup()
+  const api = createMockApi()
+  render(<AccountsPanel api={api} target={target} />)
+  await user.click(await screen.findByRole('button', { name: 'Add account' }))
+  await user.type(screen.getByLabelText('Email address'), 'owner@example.test')
+  await user.type(screen.getByLabelText('Password or app password'), 'synthetic-secret')
+  await user.click(screen.getByText('Account details', { exact: true }))
+  const editor = within(screen.getByRole('region', { name: 'Sender addresses' }))
+  await user.click(editor.getByText('Add sender address'))
+  await user.click(editor.getByText('Add sender address'))
+  await user.type(editor.getAllByLabelText('Address or pattern')[1]!, '*@example.test')
+  await user.click(editor.getByRole('button', { name: 'Remove sender address 1' }))
+  await user.click(screen.getByRole('button', { name: 'Add account' }))
+  await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({
+    allowed_from_addresses: [{ address: '*@example.test', full_name: null }],
+  }), { incoming: 'synthetic-secret', outgoing: null }, 1, target))
+})

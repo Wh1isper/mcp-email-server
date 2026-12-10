@@ -116,6 +116,7 @@ export function ImportPanel({ api, hasLegacySource = true, onChanged, onReloadTa
                   <div className="details-body">
                     <p><strong>Incoming:</strong> {endpointSummary(item.source.incoming)} · password from {passwordSourceLabel(item.source.incoming_secret_source)}</p>
                     <p><strong>Outgoing:</strong> {item.source.outgoing ? `${endpointSummary(item.source.outgoing)} · password from ${passwordSourceLabel(item.source.outgoing_secret_source)}` : 'Not configured'}</p>
+                    <p><strong>Sender addresses:</strong> {item.source.allowed_from_addresses?.length ? item.source.allowed_from_addresses.map((entry) => `${entry.address} (${entry.full_name === '' ? 'no display name' : entry.full_name ?? 'account name'})`).join(', ') : 'Primary address only'}</p>
                     <p><strong>Sent copy:</strong> {item.source.save_to_sent ? item.source.sent_folder_name ?? 'Default Sent folder' : 'Off'}</p>
                   </div>
                 </details>

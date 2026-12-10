@@ -92,7 +92,7 @@ Protocol acceptance traceability (this branch, not an already released version):
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | 04-P1      | `config.py`, `managed.py`, `application/management.py`, `adapters/{authority,management,protocol}.py`, `cli.py`, `web_ui/`, `frontend/src/components/AccountsPanel.tsx` | `tests/test_protocol_commands.py`, `test_managed_cli.py`, `test_web_ui_management.py`, account editor unit tests and `frontend/e2e/local-management.spec.ts`                | `docs/configuration.md`, `security.md`, `transports.md`, `getting-started.md` |
 | 07-P1      | `application/protocol.py`, `adapters/protocol.py`, `metadata_index.py`                                                                                                  | `tests/test_protocol_commands.py` loopback IMAP/SMTP, cancellation, limits, late secret and revocation tests; `test_metadata_index.py`; `tests/e2e/test_stdio_greenmail.py` | `docs/tools.md`, `security.md`, `troubleshooting.md`                          |
-| 08-P1      | `managed.py` exact v8 schema and transactional v3/v4/v5/v6/v7 migration                                                                                                 | `tests/test_managed_catalog.py`, `test_mutation_class_policy.py`, `test_protocol_commands.py` v5 migration and rollback                                                     | `docs/configuration.md`, `security.md`, `troubleshooting.md`                  |
+| 08-P1      | `managed.py` exact v9 schema and transactional v3/v4/v5/v6/v7/v8 migration                                                                                              | `tests/test_managed_catalog.py`, `test_mutation_class_policy.py`, `test_protocol_commands.py` v5 migration and rollback                                                     | `docs/configuration.md`, `security.md`, `troubleshooting.md`                  |
 | 10-P1      | `app.py`, `application/protocol.py`, `runtime.py`                                                                                                                       | `tests/fixtures/mcp_catalog.json`, `test_protocol_commands.py`, `test_stdio_protocol.py`, `test_mcp_tools.py`, GreenMail                                                    | `docs/tools.md`                                                               |
 
 Independent protocol review identified one SMTP parser ambiguity: a malformed or
@@ -118,6 +118,8 @@ environment (152 tests; one dependency forward-reference warning). Local tests
 ran on Linux; native Windows execution remains the repository CI gate.
 
 ### Mutation-class policy delivery gate
+
+Sender identities: verify spec 04 parsing, import and migration; spec 07 admission and late revocation at each effect; spec 09 editor persistence; and spec 10 discovery and all compose schemas. Exercise actual send/draft headers and denied aliases through GreenMail.
 
 This accepted alternative to #209 is not declared shipped by this specification.
 Before release, link concrete implementation and verification for:

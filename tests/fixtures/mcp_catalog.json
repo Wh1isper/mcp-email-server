@@ -2,7 +2,7 @@
     "tools": [
         {
             "name": "list_available_accounts",
-            "description": "List configured accounts as stable non-secret capability records. Use only accounts with can_receive=true for mail reads and can_send=true for send_email and forward_email. If the result is empty, ask the user to run `mcp-email-server ui` or the user-operated CLI; never ask for credentials in chat.",
+            "description": "List configured accounts as stable non-secret capability records. Check allowed_from_addresses for permitted sender identities (empty means primary email_address only). Use accounts with can_receive=true for mail reads and can_send=true for send_email and forward_email. If the result is empty, ask the user to run `mcp-email-server ui` or the user-operated CLI; never ask for credentials in chat.",
             "inputSchema": {
                 "properties": {},
                 "title": "list_available_accountsArguments",
@@ -10,6 +10,32 @@
             },
             "outputSchema": {
                 "$defs": {
+                    "AllowedFromAddress": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "address": {
+                                "maxLength": 1024,
+                                "title": "Address",
+                                "type": "string"
+                            },
+                            "full_name": {
+                                "anyOf": [
+                                    {
+                                        "maxLength": 65536,
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "title": "Full Name"
+                            }
+                        },
+                        "required": ["address"],
+                        "title": "AllowedFromAddress",
+                        "type": "object"
+                    },
                     "AvailableAccount": {
                         "description": "Stable non-secret capabilities for one account exposed to agents.",
                         "properties": {
@@ -40,6 +66,15 @@
                                 ],
                                 "default": null,
                                 "title": "Email Address"
+                            },
+                            "allowed_from_addresses": {
+                                "default": [],
+                                "items": {
+                                    "$ref": "#/$defs/AllowedFromAddress"
+                                },
+                                "maxItems": 1000,
+                                "title": "Allowed From Addresses",
+                                "type": "array"
                             },
                             "can_receive": {
                                 "title": "Can Receive",
@@ -1332,6 +1367,20 @@
                         "default": null,
                         "description": "Email address to set as the Reply-To header. When set, email clients will reply to this address instead of the From address.",
                         "title": "Reply To"
+                    },
+                    "from_address": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+                        "title": "From Address"
                     }
                 },
                 "required": ["account_name", "recipients", "subject", "body"],
@@ -1440,6 +1489,20 @@
                         "description": "Whether to re-attach the source message's attachments.",
                         "title": "Include Attachments",
                         "type": "boolean"
+                    },
+                    "from_address": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+                        "title": "From Address"
                     }
                 },
                 "required": ["account_name", "email_id", "recipients"],
@@ -1610,6 +1673,20 @@
                         "default": null,
                         "description": "IMAP flags to set on the message. Defaults to ['\\Draft', '\\Seen']. Common flags: '\\Draft', '\\Seen', '\\Flagged'.",
                         "title": "Flags"
+                    },
+                    "from_address": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+                        "title": "From Address"
                     }
                 },
                 "required": ["account_name", "recipients", "subject", "body"],
@@ -1762,6 +1839,20 @@
                         "default": null,
                         "description": "Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
                         "title": "References"
+                    },
+                    "from_address": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+                        "title": "From Address"
                     }
                 },
                 "required": ["account_name", "subject", "body"],

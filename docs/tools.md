@@ -502,6 +502,13 @@ a configured tag. An omitted `writable` value is reported as `false`.
 
 ## Composing messages
 
+`send_email`, `forward_email`, `save_draft`, and `save_to_mailbox` accept `from_address`,
+a single bare address such as `support@example.com`. Check `allowed_from_addresses` in
+`list_available_accounts` or `email://{account_name}`. On a reply, prefer the matching original
+recipient if permitted. Omit the argument to use the account’s primary identity. The server
+selects the display name and uses the same address for `From`, SMTP `MAIL FROM`, and the
+Message-ID domain. Provider-side send-as permissions still apply.
+
 ### `send_email`
 
 Sends a message through the selected account's SMTP server. It supports:
