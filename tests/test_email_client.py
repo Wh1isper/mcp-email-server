@@ -13,6 +13,7 @@ import pytest
 from aiosmtplib.email import flatten_message
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS
+from mcp_email_server.application.metadata import MetadataProviderObservationError
 from mcp_email_server.config import EmailServer
 from mcp_email_server.emails.classic import (
     EmailClient,
@@ -1128,7 +1129,7 @@ class TestEmailClient:
         mock_imap._client_task.set_result(None)
         mock_imap.wait_hello_from_server = AsyncMock()
         mock_imap.login = AsyncMock(return_value=MagicMock(result="OK", lines=[]))
-        mock_imap.select = AsyncMock(return_value=("OK", []))
+        mock_imap.select = AsyncMock(return_value=("OK", [b"3 EXISTS"]))
         mock_imap.uid_search = AsyncMock(return_value=("OK", [b"1 2 3"]))
         mock_imap.logout = AsyncMock()
 
@@ -1797,10 +1798,10 @@ class TestBatchFetchSenders:
             return_value=(
                 "OK",
                 [
-                    b"1 FETCH (UID 100 BODY[HEADER.FIELDS (FROM)] {25}",
+                    b"1 FETCH (UID 100 BODY[HEADER.FIELDS (FROM)] {27}",
                     bytearray(b"From: alice@example.com\r\n\r\n"),
                     b")",
-                    b"2 FETCH (UID 101 BODY[HEADER.FIELDS (FROM)] {32}",
+                    b"2 FETCH (UID 101 BODY[HEADER.FIELDS (FROM)] {28}",
                     bytearray(b"From: Bob <bob@evil.com>\r\n\r\n"),
                     b")",
                 ],
@@ -1979,8 +1980,8 @@ class TestSenderFilterCoverage:
         mock_imap.uid.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_batch_fetch_senders_skips_unparseable_header(self, email_client):
-        """A header block that fails to parse is skipped, not added."""
+    async def test_batch_fetch_senders_rejects_unparseable_header(self, email_client):
+        """A returned header block must be parseable."""
         mock_imap = AsyncMock()
         mock_imap.uid = AsyncMock(
             return_value=(
@@ -1988,9 +1989,11 @@ class TestSenderFilterCoverage:
                 [b"1 FETCH (UID 100 BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x"), b")"],
             )
         )
-        with patch.object(email_client, "_parse_headers", return_value=None):
-            result = await email_client._batch_fetch_senders(mock_imap, [b"100"])
-        assert result == {}
+        with (
+            patch.object(email_client, "_parse_headers", return_value=None),
+            pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"),
+        ):
+            await email_client._batch_fetch_senders(mock_imap, [b"100"])
 
     @pytest.mark.asyncio
     async def test_batch_fetch_senders_proton_bridge_format(self, email_client):
@@ -2000,7 +2003,7 @@ class TestSenderFilterCoverage:
             return_value=(
                 "OK",
                 [
-                    b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {23}",
+                    b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {25}",
                     bytearray(b"From: bob@example.com\r\n\r\n"),
                     b" UID 200)",
                 ],
@@ -2032,35 +2035,40 @@ class TestSenderFilterCoverage:
         mock_fd.assert_not_called()  # early return before the date fetch
 
     @pytest.mark.asyncio
-    async def test_batch_fetch_senders_non_bytearray_payload_skipped(self, email_client):
-        """An item whose payload is not a bytearray matches neither branch and is skipped."""
+    async def test_batch_fetch_senders_rejects_nonliteral_payload(self, email_client):
+        """An advertised literal must be returned as a bytearray."""
         mock_imap = AsyncMock()
         mock_imap.uid = AsyncMock(
             return_value=("OK", [b"1 FETCH (UID 100 BODY[HEADER.FIELDS (FROM)] {0}", b"not-bytearray", b")"])
         )
-        result = await email_client._batch_fetch_senders(mock_imap, [b"100"])
-        assert result == {}
+        with pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"):
+            await email_client._batch_fetch_senders(mock_imap, [b"100"])
 
     @pytest.mark.asyncio
-    async def test_batch_fetch_senders_proton_missing_uid_skipped(self, email_client):
-        """A trailing-payload item with no UID is skipped."""
+    async def test_batch_fetch_senders_rejects_literal_with_no_uid(self, email_client):
+        """A returned header literal needs a UID before or after it."""
         mock_imap = AsyncMock()
         mock_imap.uid = AsyncMock(
-            return_value=("OK", [b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {x}", bytearray(b"From: a@b.com\r\n\r\n"), b")"])
+            return_value=(
+                "OK",
+                [b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {17}", bytearray(b"From: a@b.com\r\n\r\n"), b")"],
+            )
         )
-        result = await email_client._batch_fetch_senders(mock_imap, [b"100"])
-        assert result == {}
+        with pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"):
+            await email_client._batch_fetch_senders(mock_imap, [b"100"])
 
     @pytest.mark.asyncio
-    async def test_batch_fetch_senders_proton_unparseable_skipped(self, email_client):
-        """A trailing-UID item whose header fails to parse is skipped."""
+    async def test_batch_fetch_senders_rejects_unparseable_header_with_trailing_uid(self, email_client):
+        """A returned header block must be parseable even with a trailing UID."""
         mock_imap = AsyncMock()
         mock_imap.uid = AsyncMock(
             return_value=("OK", [b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x"), b" UID 300)"])
         )
-        with patch.object(email_client, "_parse_headers", return_value=None):
-            result = await email_client._batch_fetch_senders(mock_imap, [b"300"])
-        assert result == {}
+        with (
+            patch.object(email_client, "_parse_headers", return_value=None),
+            pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"),
+        ):
+            await email_client._batch_fetch_senders(mock_imap, [b"300"])
 
 
 def _metadata_imap(search_uids: bytes) -> AsyncMock:

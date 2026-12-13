@@ -286,8 +286,11 @@ GreenMail tests exercise real IMAP/SMTP through MCP stdio, including restart,
 managed selection, read/mutation evidence, exact same-day timezone-aware
 `INTERNALDATE` filtering before total and pagination, RFC 5321/RFC 5322 sender
 separation when a display name contains address-special characters, and ordinary
-ASCII APPEND/search behavior. Deterministic protocol tests additionally exercise
-quoted/grouped RFC 5322 addresses, MIME attachment subtrees, charset failure and
+ASCII APPEND/search behavior. Deterministic provider tests exercise omitted
+FETCH rows, malformed and extended FETCH attributes, quoted sender field names,
+and snapshot UID inventory fallback when `UID SEARCH ALL` exceeds `STATUS
+MESSAGES`. Protocol tests also
+exercise quoted/grouped RFC 5322 addresses, MIME attachment subtrees, charset failure and
 legacy CJK superset decoding,
 exact IMAP LIST and multi-literal SEARCH framing, SMTPUTF8 decisions, SMTP DATA
 7-bit/8-bit/binary transport classification, and RFC 6855 APPEND because the

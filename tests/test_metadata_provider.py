@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from pydantic import SecretStr
@@ -20,6 +20,7 @@ from mcp_email_server.emails.classic import (
     MetadataQueryTooBroadError,
     _MetadataHeaderBudget,
 )
+from mcp_email_server.log import logger
 
 NOW = datetime(2026, 7, 22, 4, 0, tzinfo=UTC)
 
@@ -87,6 +88,7 @@ async def test_snapshot_is_complete_only_for_exact_bounded_epoch_and_uses_peek_h
     assert snapshot.emails[0]["_internal_date"] == NOW
     headers.assert_awaited_once_with(imap, ["3", "2", "1"], include_flags=True)
     assert imap.status.await_count == 2
+    imap.fetch.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -327,17 +329,17 @@ async def test_snapshot_search_failure_is_not_interpreted_as_empty_coverage() ->
 
 
 @pytest.mark.asyncio
-async def test_provider_fallback_rejects_incomplete_sender_allowlist_evidence() -> None:
+async def test_provider_fallback_rejects_sender_uid_outside_search_candidates() -> None:
     client = _client()
     imap = _imap()
     imap.select.return_value = ("OK", [])
     imap.uid_search.return_value = ("OK", [b"1 2"])
     with (
         patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
-        patch.object(client, "_batch_fetch_senders", AsyncMock(return_value={"1": "allowed@example.test"})),
+        patch.object(client, "_batch_fetch_senders", AsyncMock(return_value={"3": "allowed@example.test"})),
         patch.object(client, "_batch_fetch_dates", AsyncMock()) as dates,
     ):
-        with pytest.raises(RuntimeError, match="incomplete sender metadata"):
+        with pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"):
             await client.get_emails_metadata(allowed_senders=["allowed@example.test"])
     dates.assert_not_awaited()
 
@@ -489,7 +491,7 @@ async def test_provider_fallback_rejects_same_count_wrong_internaldate_uid_set()
         patch.object(client, "_batch_fetch_dates", AsyncMock(return_value={"1": NOW, "999": NOW})),
         patch.object(client, "_batch_fetch_headers", AsyncMock()) as headers,
     ):
-        with pytest.raises(MetadataProviderObservationError, match="incomplete INTERNALDATE"):
+        with pytest.raises(MetadataProviderObservationError, match="invalid INTERNALDATE metadata: unexpected UID"):
             await client.get_emails_metadata()
 
     headers.assert_not_awaited()
@@ -506,6 +508,378 @@ async def test_internaldate_fetch_rejects_unrequested_response_uid() -> None:
 
     with pytest.raises(MetadataProviderObservationError, match="invalid INTERNALDATE"):
         await client._fetch_dates_chunk(imap, ["1"], 1, 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [b"* 5 FETCH (UID 5)"],
+        [b"5 FETCH UID 5 INTERNALDATE NIL"],
+        [b"5 FETCH(UID 5 INTERNALDATE NIL)"],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" X-GM-LABELS [("unclosed section"))'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" BODY[HEADER.FIELDS )] NIL)'],
+        [b'5 FETCH (INTERNALDATE "22-Jul-2026 04:00:00 +0000" RFC822.TEXT "text UID 5 ignored")'],
+        [b"5 FETCH (UID 5 INTERNALDATE NIL)"],
+        [b'5 FETCH (UID 5 INTERNALDATE "not-a-date")'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000 FLAGS (junk)")'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000"'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000)'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" X-GM-MSGID)'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" MODSEQ (123)'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" BODY[HEADER.FIELDS (FROM) NIL)'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" RFC822.TEXT {1} FLAGS (\\Seen))'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000" INTERNALDATE NIL)'],
+        [b'5 FETCH (INTERNALDATE "22-Jul-2026 04:00:00 +0000")'],
+        [b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000")'] * 2,
+    ],
+)
+async def test_internaldate_fetch_rejects_invalid_rows(rows: list[bytes]) -> None:
+    imap = _imap()
+    imap.uid.return_value = ("OK", rows)
+    with pytest.raises(MetadataProviderObservationError, match="invalid INTERNALDATE metadata"):
+        await _client()._fetch_dates_chunk(imap, ["5"], 1, 1)
+
+
+@pytest.mark.asyncio
+async def test_internaldate_fetch_accepts_additional_attributes_without_reading_their_contents() -> None:
+    imap = _imap()
+    imap.uid.return_value = (
+        "OK",
+        [
+            rb'5 FETCH (X-GM-MSGID 42 RFC822.TEXT "escaped quote \" UID 999" '
+            rb'INTERNALDATE "22-Jul-2026 04:00:00 +0000" X-GM-LABELS (("text ) ] UID 999")) MODSEQ (123) UID 5)',
+        ],
+    )
+    assert await _client()._fetch_dates_chunk(imap, ["5"], 1, 1) == {"5": NOW}
+
+
+@pytest.mark.asyncio
+async def test_internaldate_fetch_ignores_nested_extension_literals_and_reads_the_trailing_uid() -> None:
+    imap = _imap()
+    subject = bytearray(b'5 FETCH (UID 999 INTERNALDATE "ignored")')
+    imap.uid.return_value = (
+        "OK",
+        [
+            b'5 FETCH (INTERNALDATE "22-Jul-2026 04:00:00 +0000" ' + f"ENVELOPE (NIL {{{len(subject)}}}".encode(),
+            subject,
+            b" NIL NIL NIL NIL NIL NIL NIL NIL) UID 5)",
+        ],
+    )
+    assert await _client()._fetch_dates_chunk(imap, ["5"], 1, 1) == {"5": NOW}
+
+
+@pytest.mark.asyncio
+async def test_internaldate_fetch_never_interprets_orphaned_literals_as_rows() -> None:
+    imap = _imap()
+    imap.uid.return_value = ("OK", [bytearray(b'5 FETCH (UID 5 INTERNALDATE "22-Jul-2026 04:00:00 +0000")')])
+    assert await _client()._fetch_dates_chunk(imap, ["5"], 1, 1) == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("page, expected_uid", [(1, "2"), (2, "1")])
+async def test_live_metadata_ignores_stale_search_uids_before_sorting_and_pagination(
+    page: int, expected_uid: str
+) -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", [b"2 EXISTS", b"SELECT completed"])
+    imap.uid_search.return_value = ("OK", [b"1 2 80001"])
+    imap.uid.return_value = (
+        "OK",
+        [
+            b"* 2 EXPUNGE",
+            b"* 1 FETCH (FLAGS (\\Seen UID 80001 INTERNALDATE))",
+            b'* 2 FETCH (INTERNALDATE "22-Jul-2026 04:00:00 +0000" FLAGS (\\Seen) UID 2)',
+            b'1 FETCH (UID 1 INTERNALDATE "21-Jul-2026 04:00:00 +0000")',
+            b"FETCH completed",
+        ],
+    )
+    warnings: list[str] = []
+    sink = logger.add(lambda message: warnings.append(message.record["message"]), level="WARNING")
+    try:
+        with (
+            patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
+            patch.object(
+                client, "_batch_fetch_headers", AsyncMock(return_value={expected_uid: {"email_id": expected_uid}})
+            ) as headers,
+        ):
+            total, messages = await client.get_emails_metadata(page=page, page_size=1)
+    finally:
+        logger.remove(sink)
+
+    assert (total, messages) == (2, [{"email_id": expected_uid}])
+    assert warnings == ["Skipping 1 UID SEARCH candidates with no INTERNALDATE FETCH row"]
+    headers.assert_awaited_once()
+    assert headers.await_args.args[1] == [expected_uid]
+    imap.uid.assert_awaited_once_with("fetch", "1,2,80001", "(INTERNALDATE)")
+    imap.fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_live_matches", [True, False])
+async def test_filtered_metadata_accepts_partial_or_total_fetch_omissions(has_live_matches: bool) -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", [b"* 2 EXISTS"])
+    imap.uid_search.return_value = ("OK", [b"1 2 80001"])
+    imap.uid.return_value = (
+        "OK",
+        [
+            b'1 FETCH (UID 1 INTERNALDATE "21-Jul-2026 04:00:00 +0000")',
+            b'2 FETCH (UID 2 INTERNALDATE "22-Jul-2026 04:00:00 +0000")',
+        ]
+        if has_live_matches
+        else [b"FETCH completed"],
+    )
+    with (
+        patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
+        patch.object(client, "_batch_fetch_headers", AsyncMock(return_value={"2": {"email_id": "2"}})) as headers,
+    ):
+        result = await client.get_emails_metadata(subject="matching", since=NOW)
+    if has_live_matches:
+        assert result == (1, [{"email_id": "2"}])
+        assert headers.await_args.args[1] == ["2"]
+    else:
+        assert result == (0, [])
+        headers.assert_not_awaited()
+
+
+def _sender_fetch_rows(uid: int, sender: str) -> list[bytes | bytearray]:
+    literal = f"From: {sender}\r\n\r\n".encode()
+    return [f"1 FETCH (UID {uid} BODY[HEADER.FIELDS (FROM)]<0> {{{len(literal)}}}".encode(), bytearray(literal), b")"]
+
+
+@pytest.mark.asyncio
+async def test_live_metadata_sender_allowlist_drops_omissions_but_filters_returned_senders() -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", [b"2 EXISTS"])
+    imap.uid_search.return_value = ("OK", [b"1 2 80001"])
+    imap.uid.return_value = (
+        "OK",
+        [
+            b"* 1 FETCH (FLAGS (UID 80001))",
+            *_sender_fetch_rows(1, "allowed@example.test"),
+            *_sender_fetch_rows(2, "blocked@example.test"),
+        ],
+    )
+    with (
+        patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
+        patch.object(client, "_batch_fetch_dates", AsyncMock(return_value={"1": NOW})) as dates,
+        patch.object(client, "_batch_fetch_headers", AsyncMock(return_value={"1": {"email_id": "1"}})),
+        patch("mcp_email_server.emails.classic.logger.warning") as warn,
+    ):
+        assert await client.get_emails_metadata(allowed_senders=["allowed@example.test"]) == (1, [{"email_id": "1"}])
+    warn.assert_called_once_with("Skipping {} UID SEARCH candidates with no sender FETCH row", 1)
+    dates.assert_awaited_once_with(imap, ["1"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [b"* 1 FETCH (UID 1)"],
+        [b"1 FETCH UID 1"],
+        [b"1 FETCH(UID 1 BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x"), b")"],
+        [b"1 FETCH (UID 1 X-GM-LABELS (\x00) BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x"), b")"],
+        [
+            b'1 FETCH (RFC822.TEXT "text UID 1 ignored" BODY[HEADER.FIELDS (FROM)] {30}',
+            bytearray(b"From: allowed@example.test\r\n\r\n"),
+            b")",
+        ],
+        [b"1 FETCH (BODY[HEADER.FIELDS (FROM)] {30}", bytearray(b"From: allowed@example.test\r\n\r\n"), b" UID 1"],
+        [b"1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x")],
+        [b"1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {2}", bytearray(b"x"), b")"],
+        [b"1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {1}", bytearray(b"x"), b" UID 1)"],
+        [
+            b"1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM)] {1}",
+            bytearray(b"x"),
+            b' BODY[HEADER.FIELDS ("FROM")]<0> {1}',
+            bytearray(b"x"),
+            b")",
+        ],
+        _sender_fetch_rows(3, "unexpected@example.test"),
+        _sender_fetch_rows(1, "duplicate@example.test") * 2,
+    ],
+)
+async def test_live_metadata_rejects_invalid_sender_rows_even_on_filtered_search(rows: list[bytes | bytearray]) -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", [])
+    imap.uid_search.return_value = ("OK", [b"1 2"])
+    imap.uid.return_value = ("OK", rows)
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        with pytest.raises(MetadataProviderObservationError, match="invalid sender metadata"):
+            await client.get_emails_metadata(subject="matching", allowed_senders=["allowed@example.test"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("header_name", [b'BODY[HEADER.FIELDS ("FROM")]<0>', b"body[header.fields (from)]"])
+async def test_sender_fetch_accepts_header_section_and_extensions_across_literals(header_name: bytes) -> None:
+    imap = _imap()
+    extra = bytearray(b"1 FETCH (UID 99)")
+    sender = bytearray(b"From: allowed@example.test\r\n\r\n")
+    imap.uid.return_value = (
+        "OK",
+        [
+            f"1 FETCH (X-GM-MSGID 42 RFC822.TEXT {{{len(extra)}}}".encode(),
+            extra,
+            b" " + header_name + f" {{{len(sender)}}}".encode(),
+            sender,
+            b" MODSEQ (123) UID 1)",
+        ],
+    )
+    assert await _client()._batch_fetch_senders(imap, ["1"]) == {"1": "allowed@example.test"}
+
+
+@pytest.mark.asyncio
+async def test_all_query_after_sender_filter_can_lose_every_remaining_date_row() -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", [bytearray(b"  * 2 EXISTS  ")])
+    imap.uid_search.return_value = ("OK", [b"1 2"])
+    imap.uid.side_effect = [
+        ("OK", [*_sender_fetch_rows(1, "allowed@example.test"), *_sender_fetch_rows(2, "blocked@example.test")]),
+        ("OK", [b"FETCH completed"]),
+    ]
+    with (
+        patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
+        patch.object(client, "_batch_fetch_headers", AsyncMock()) as headers,
+    ):
+        assert await client.get_emails_metadata(allowed_senders=["allowed@example.test"]) == (0, [])
+    assert imap.uid.await_args_list[-1] == call("fetch", "1", "(INTERNALDATE)")
+    headers.assert_not_awaited()
+
+
+@pytest.mark.parametrize("response", [None, ("OK",), ("OK", None), ("OK", [None, b"FLAGS (\\Seen)"])])
+def test_select_exists_ignores_missing_optional_state(response: object) -> None:
+    assert EmailClient._parse_select_exists(response) is None
+
+
+def test_select_exists_accepts_bytearray_and_surrounding_whitespace() -> None:
+    assert EmailClient._parse_select_exists(("OK", [b"0 EXISTS", bytearray(b"  * 2 exists  ")])) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exists", [[], [b"0 EXISTS"], [b"1 EXISTS"]])
+@pytest.mark.parametrize("allowed_senders", [None, ["allowed@example.test"]])
+async def test_all_search_fetch_omissions_require_positive_exists_to_fail_closed(
+    exists: list[bytes], allowed_senders: list[str] | None
+) -> None:
+    client = _client()
+    imap = _imap()
+    imap.select.return_value = ("OK", exists)
+    imap.uid_search.return_value = ("OK", [b"1 2"])
+    imap.uid.return_value = ("OK", [b"FETCH completed"])
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        if exists == [b"1 EXISTS"]:
+            if allowed_senders:
+                with pytest.raises(RuntimeError, match="incomplete sender metadata"):
+                    await client.get_emails_metadata(allowed_senders=allowed_senders)
+            else:
+                with pytest.raises(
+                    MetadataProviderObservationError, match="incomplete INTERNALDATE metadata for 2 UIDs"
+                ):
+                    await client.get_emails_metadata()
+        else:
+            assert await client.get_emails_metadata(allowed_senders=allowed_senders) == (0, [])
+    imap.uid.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_explicit_sender_policy_targets_still_fail_closed_when_fetch_omits_uid() -> None:
+    client = _client()
+    imap = _imap()
+    imap.uid.return_value = ("OK", _sender_fetch_rows(2, "allowed@example.test"))
+    assert await client._blocked_uids(imap, ["1", "2"], ["allowed@example.test"]) == {"1"}
+    imap.uid.return_value = ("OK", [b"FETCH completed"])
+    with pytest.raises(ValueError, match="Failed to fetch email"):
+        await client._enforce_sender_allowlist(imap, "1", ["allowed@example.test"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message_count", [0, 503])
+async def test_snapshot_replaces_overcounting_search_with_bounded_mailstore_inventory(message_count: int) -> None:
+    client = _client()
+    imap = _imap()
+    imap.list.return_value = ("OK", [])
+    imap.status.return_value = ("OK", [f"INBOX (UIDVALIDITY 77 UIDNEXT 2000 MESSAGES {message_count})".encode()])
+    imap.select.return_value = ("OK", [f"{message_count} EXISTS".encode()])
+    uids = [str(sequence * 2) for sequence in range(1, message_count + 1)]
+    imap.uid_search.return_value = ("OK", [" ".join([*uids, "1", "3"]).encode()])
+
+    async def fetch(message_set: str, item: str) -> tuple[str, list[bytes]]:
+        assert item == "(UID)"
+        start, end = map(int, message_set.split(":"))
+        return "OK", [
+            b"1 FETCH (FLAGS (\\Seen))",
+            *(f"{sequence} FETCH (UID {sequence * 2})".encode() for sequence in range(start, end + 1)),
+        ]
+
+    imap.fetch.side_effect = fetch
+
+    async def dates(_imap: AsyncMock, batch: list[str]) -> dict[str, datetime]:
+        assert set(batch) <= set(uids)
+        return dict.fromkeys(batch, NOW)
+
+    async def headers(_imap: AsyncMock, batch: list[str], *, include_flags: bool) -> dict[str, dict[str, str]]:
+        assert include_flags
+        return {uid: {"email_id": uid} for uid in batch}
+
+    with (
+        patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
+        patch.object(client, "_batch_fetch_dates", AsyncMock(side_effect=dates)),
+        patch.object(client, "_batch_fetch_headers", AsyncMock(side_effect=headers)),
+    ):
+        snapshot = await client.get_mailbox_metadata_snapshot(maximum_window=503)
+
+    assert snapshot.complete is True
+    assert [email["email_id"] for email in snapshot.emails] == list(reversed(uids))
+    imap.uid_search.assert_awaited_once_with("ALL", charset=None)
+    assert imap.fetch.await_args_list == ([call("1:500", "(UID)"), call("501:503", "(UID)")] if message_count else [])
+    imap.uid.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_chunked_uid_inventory_accepts_additional_attributes() -> None:
+    imap = _imap()
+    imap.fetch.return_value = ("OK", [b"* 1 FETCH (MODSEQ (123) X-GM-MSGID 42 UID 77)"])
+    assert await _client()._fetch_uid_inventory(imap, maximum_uids=1, message_count=1) == ["77"]
+
+
+@pytest.mark.asyncio
+async def test_chunked_uid_inventory_rejects_count_over_ceiling_before_fetch() -> None:
+    imap = _imap()
+    with pytest.raises(MetadataQueryTooBroadError, match="exceeded 500 candidate UIDs"):
+        await _client()._fetch_uid_inventory(imap, maximum_uids=500, message_count=501)
+    imap.fetch.assert_not_awaited()
+    imap.uid.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_chunked_uid_inventory_rejects_duplicate_across_fetches() -> None:
+    imap = _imap()
+    imap.fetch.side_effect = [("OK", [b"1 FETCH (UID 8)"]), ("OK", [b"501 FETCH (UID 8)"])]
+    with pytest.raises(MetadataProviderObservationError, match="invalid UID inventory"):
+        await _client()._fetch_uid_inventory(imap, maximum_uids=600, message_count=501)
+    assert imap.fetch.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [b"1 FETCH (UID 8)", b"1 FETCH (UID 9)"],
+        [b"1 FETCH (UID 8)", b"3 FETCH (UID 9)"],
+        [b"01 FETCH (UID 8)", b"2 FETCH (UID 9)"],
+    ],
+)
+async def test_chunked_uid_inventory_rejects_invalid_sequence_membership(rows: list[bytes]) -> None:
+    imap = _imap()
+    imap.fetch.return_value = ("OK", rows)
+    with pytest.raises(MetadataProviderObservationError, match="invalid UID inventory"):
+        await _client()._fetch_uid_inventory(imap, maximum_uids=2, message_count=2)
 
 
 @pytest.mark.asyncio
