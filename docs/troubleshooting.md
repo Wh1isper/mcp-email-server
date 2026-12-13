@@ -287,11 +287,20 @@ subject, body, text, flag, or attachment filter. Increasing `page_size` cannot
 bypass the limit; `page_size` is restricted to 1 through 100. Some providers,
 including iCloud, omit the untagged empty `SEARCH` response and return only a
 successful tagged completion line; this known response shape is treated as zero
-matches. An `invalid UID search results` or incomplete provider-metadata error
-means the server returned another malformed UID set or did not return exact
-sender/INTERNALDATE evidence for every requested UID. The request is rejected
-rather than expanding a UID range or returning an incorrect page; retry after
-the mailbox is stable or report the provider issue.
+matches. iCloud can also return stale UIDs from its search index, and any IMAP
+server can lose a search match to a concurrent expunge. A successful sender or
+`INTERNALDATE` FETCH can omit those UIDs. The tool logs the number omitted and
+drops them before calculating the total and page. If snapshot refresh finds
+more `UID SEARCH ALL` results than `STATUS MESSAGES`, it reads the mailstore's
+UID list in bounded sequence-number FETCH batches.
+
+An `invalid UID search results` or provider-metadata error means that the
+server returned malformed search or FETCH data, omitted a required field from
+a returned row, provided an unrequested or duplicate UID in the sender or
+`INTERNALDATE` fetch, or returned no rows from an `ALL` query's sender fetch or
+its unfiltered `INTERNALDATE` fetch despite a positive `SELECT EXISTS` count.
+An incomplete final page also fails. Retry after the mailbox is stable or report
+the provider issue.
 
 Some IMAP servers, including NetEase (`imap.163.com`, `imap.126.com`, and
 `imap.yeah.net`), accept `UID SEARCH` and then return no matches, including for

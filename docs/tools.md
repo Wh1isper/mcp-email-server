@@ -260,7 +260,9 @@ mailbox. `STATUS` must return `MESSAGES`. `UIDVALIDITY` and `UIDNEXT` are also
 read from `SELECT` when `STATUS` omits them. A value that is still missing stays
 unknown. The probe does not store `max(uid) + 1` as `UIDNEXT` and does not hash
 the UID set into a `UIDVALIDITY`. Servers that omit `UIDNEXT`, including the
-reported NetEase IMAP responses, are covered by `UID FETCH 1:* (UID)`. That
+reported NetEase IMAP responses, are covered by `UID FETCH 1:* (UID)`. When
+`UID SEARCH ALL` returns more UIDs than `MESSAGES`, refresh uses bounded
+sequence-number `FETCH` batches to read the mailstore UID inventory. The
 inventory may contain gaps from expunged messages. Coverage is exact when the
 inventory length equals `MESSAGES` and every UID has header and `INTERNALDATE`
 evidence inside the snapshot bounds. If `UIDVALIDITY` is omitted, rows from an
@@ -326,9 +328,14 @@ range are rejected before any UID FETCH. Metadata header requests use IMAP
 partial fetches, with a limit of 64 KiB per
 message. A filtered metadata query still applies the header budget once to that
 query. A projection refresh applies it once per UID batch. Each wire FETCH is also
-sized below that aggregate ceiling. Missing, duplicate, or mismatched sender or
-INTERNALDATE evidence is a bounded error because the server cannot otherwise
-prove the exact total or ordering. Transport and protocol failures are mapped to
+sized below that aggregate ceiling. When a successful sender or `INTERNALDATE`
+FETCH has no row for a search UID (e.g. a stale iCloud search entry or a concurrent
+expunge), the tool logs only the number omitted and excludes those candidates
+from `total` and pagination. Malformed rows, missing FETCH fields, and unrequested
+or duplicate UIDs remain bounded errors. When `SELECT EXISTS` is positive, an
+`ALL` query also fails if the sender fetch (when required) returns no rows, or
+if the `INTERNALDATE` fetch returns no rows and no sender allowlist is active.
+The final page still requires headers for every selected UID. Transport and protocol failures are mapped to
 bounded categories without returning provider-controlled detail. If a work or
 payload ceiling is exceeded,
 the tool returns a bounded error instead of an inexact `total`, partial page, or
