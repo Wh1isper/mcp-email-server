@@ -18,6 +18,10 @@ _RUNTIME_EXCLUSIONS = (
     "/app/pyproject.toml",
     "/app/tests",
     "/app/uv.lock",
+    "/usr/local/bin/pip",
+    "/usr/local/bin/pip3",
+    "/usr/local/lib/python3.13/ensurepip",
+    "/usr/local/lib/python3.13/site-packages/pip",
 )
 
 
