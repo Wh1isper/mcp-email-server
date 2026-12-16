@@ -37,11 +37,16 @@ LABEL org.opencontainers.image.source="https://github.com/Wh1isper/mcp-email-ser
       org.opencontainers.image.description="MCP server for IMAP and SMTP email workflows" \
       org.opencontainers.image.licenses="BSD-3-Clause"
 
-# tini reaps the children the server spawns; without an init the container
-# accumulates zombies on long-running IMAP sessions.
+# Apply Debian security updates before installing tini, which reaps child
+# processes. The app runs from the copied venv and needs no base Python installers.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends tini \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+    /usr/local/bin/pip* \
+    /usr/local/lib/python*/ensurepip \
+    /usr/local/lib/python*/site-packages/pip* \
+    /usr/local/lib/python*/site-packages/setuptools*
 
 WORKDIR /app
 

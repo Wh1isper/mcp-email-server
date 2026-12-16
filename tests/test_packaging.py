@@ -208,6 +208,21 @@ def test_container_build_context_and_runtime_copy_are_restricted() -> None:
     assert 'org.opencontainers.image.licenses="BSD-3-Clause"' in dockerfile
 
 
+def test_container_runtime_upgrades_debian_and_removes_python_installers() -> None:
+    dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
+    _, runtime = dockerfile.split("FROM python:${PYTHON_VERSION}-slim AS runtime\n", maxsplit=1)
+    commands = " ".join(runtime.replace("\\\n", "").split())
+    assert (
+        "RUN apt-get update && apt-get upgrade -y --no-install-recommends"
+        " && apt-get install -y --no-install-recommends tini" in commands
+    )
+    assert (
+        "&& rm -rf /var/lib/apt/lists/* /usr/local/bin/pip*"
+        " /usr/local/lib/python*/ensurepip /usr/local/lib/python*/site-packages/pip*"
+        " /usr/local/lib/python*/site-packages/setuptools*" in commands
+    )
+
+
 def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) -> None:
     uv = shutil.which("uv")
     assert uv is not None

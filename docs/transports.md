@@ -183,6 +183,12 @@ Connect the MCP client to:
 http://localhost:9557/mcp
 ```
 
+Starting with MCP Python SDK 1.30.0, a stateful Streamable HTTP session with no
+open `GET` stream and no request in flight expires after 30 minutes
+(`session_idle_timeout=1800`). The next request with that session ID
+receives `404 Session not found`; the client must run `initialize` again. Each
+process allows up to 10,000 concurrent stateful sessions (`max_sessions=10_000`).
+
 The host and port can also be supplied as defaults through environment
 variables:
 
