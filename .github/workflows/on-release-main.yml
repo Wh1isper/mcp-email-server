@@ -164,6 +164,43 @@ jobs:
           tag: ${{ github.ref }}
           overwrite: true
 
+  publish-mcp-registry:
+    name: Publish to the MCP Registry
+    needs: [verify-release-source, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out exact release source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify-release-source.outputs.release_sha }}
+          persist-credentials: false
+
+      - name: Stamp application release metadata
+        run: python3 dev/set_release_version.py "${{ needs.verify-release-source.outputs.release_version }}"
+
+      - name: Download and verify mcp-publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.33
+          # Linux amd64 tarball digest from registry_1.8.33_checksums.txt in the upstream release assets.
+          MCP_PUBLISHER_SHA256: 826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/$archive"
+          printf '%s  %s\n' "$MCP_PUBLISHER_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" mcp-publisher
+
+      - name: Authenticate and publish server metadata
+        run: |
+          set -euo pipefail
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing --retry-timeout 60s server.json
+
   publish-container:
     name: Publish container image
     runs-on: ubuntu-latest

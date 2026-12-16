@@ -106,6 +106,7 @@ include = [
     "/mkdocs.yml",
     "/pyproject.toml",
     "/pytest.ini",
+    "/server.json",
     "/uv.lock",
 ]
 

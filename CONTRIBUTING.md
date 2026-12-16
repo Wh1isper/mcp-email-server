@@ -203,8 +203,9 @@ This section is for project maintainers.
 
 The release tag is the application version authority. The workflow pins and
 verifies the peeled release-tag commit, then deterministically stamps its normalized value
-into `pyproject.toml` and the matching editable entry in `uv.lock` inside each
-isolated release job. It does not rewrite plugin metadata. The complete Python
+into `pyproject.toml`, the matching editable entry in `uv.lock`, and the
+server and package versions in `server.json`. All application version fields
+must agree before stamping; plugin metadata is unchanged. The complete Python
 3.11-3.15 matrix runs against that stamped release tree. A separate unprivileged
 validation job rebuilds the locked frontend, rejects staged-asset drift, runs the
 default-Python, documentation, browser, packaging, GreenMail, and native
@@ -216,6 +217,19 @@ checks out and stamps the same exact release commit, then publishes Linux
 `amd64` and `arm64` images tagged with the normalized release version and
 `latest` to `ghcr.io/wh1isper/mcp-email-server`. New packages must be made public
 in GitHub Packages so the documented unauthenticated pull path remains valid.
+
+After PyPI publication succeeds, `publish-mcp-registry` checks out the same
+verified commit and stamps `server.json` with the exact published version. It
+verifies the pinned Linux `mcp-publisher` archive against its upstream release
+SHA-256, authenticates to the [official MCP Registry](https://registry.modelcontextprotocol.io)
+with GitHub Actions OIDC, and submits the manifest. The publisher retries a
+missing PyPI version for up to 60 seconds and accepts an identical active
+Registry entry on rerun. If the PyPI upload succeeded but Registry publication
+failed, fix the cause and rerun the failed Registry job, not the PyPI upload.
+Keep the case-sensitive name `io.github.Wh1isper/mcp-email-server` in sync with
+the `mcp-name` marker in `README.md`; PyPI serves that marker in the package
+description. When updating the publisher, update both the pinned tag and its
+official archive digest.
 
 Plugin semver is independent from the Python application. Bump the plugin
 manifests and marketplace entry only when the bundled manifests, `.mcp.json`,
