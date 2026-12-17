@@ -300,6 +300,7 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         ".pre-commit-config.yaml",
         "codecov.yaml",
         "Dockerfile",
+        "glama.json",
         "server.json",
         "plugins/mcp-email-server/.codex-plugin/plugin.json",
         "plugins/mcp-email-server/.claude-plugin/plugin.json",
