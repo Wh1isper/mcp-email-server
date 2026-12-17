@@ -139,9 +139,9 @@ lock, crash, and atomic-write coverage may not be replaced by mocks.
 
 The release workflow verifies the exact
 peeled tag commit, validates canonical `X.Y.Z` with an optional `v` prefix, and
-deterministically stamps the normalized value into only the isolated release jobs'
-Python package metadata and
-matching editable lock entry. It then reruns Python 3.11-3.15 against the stamped
+stamps the normalized value into the isolated release jobs' Python package metadata,
+editable lock entry, and MCP Registry manifest (both server and package versions).
+It then reruns Python 3.11-3.15 against the stamped
 release tree. Plugin versions are independent and are not rewritten by an
 application release. A separate validation job repeats the frontend, static,
 default-Python, docs, browser, package, and GreenMail gates, builds `dist/` once,
@@ -154,7 +154,11 @@ E2E, package, and container gates pass, a separate `packages: write` job rebuild
 that exact Dockerfile for Linux `amd64` and `arm64` and publishes the normalized
 release version plus `latest` to `ghcr.io/wh1isper/mcp-email-server`. The
 credential-bearing Python publish job receives only the checksum-verified
-artifacts and cannot rebuild them.
+artifacts and cannot rebuild them. After PyPI publication succeeds, a separate
+job submits the stamped `server.json` to the official MCP Registry using GitHub
+Actions OIDC. The distribution tests verify that `server.json` ships in the
+sdist and stays out of the runtime wheel. See the repository's release guide
+for Registry publication and reruns.
 
 The management CLI contract suite invokes every finite `config` and `account`
 command plus reset and credential migration in JSON mode. It parses the complete

@@ -247,6 +247,10 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         }
         entry_points_name = next(name for name in wheel_names if name.endswith(".dist-info/entry_points.txt"))
         entry_points = archive.read(entry_points_name).decode("utf-8")
+        metadata_name = next(name for name in wheel_names if name.endswith(".dist-info/METADATA"))
+        metadata = archive.read(metadata_name).decode("utf-8")
+    manifest = json.loads((REPOSITORY / "server.json").read_text(encoding="utf-8"))
+    assert f"<!-- mcp-name: {manifest['name']} -->" in metadata
     assert "mcp-email-server = mcp_email_server.cli:app" in entry_points
     assert "mcp-email-server-plugin = mcp_email_server.cli:plugin_stdio" in entry_points
     expected_runtime = {
@@ -296,6 +300,7 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         ".pre-commit-config.yaml",
         "codecov.yaml",
         "Dockerfile",
+        "server.json",
         "plugins/mcp-email-server/.codex-plugin/plugin.json",
         "plugins/mcp-email-server/.claude-plugin/plugin.json",
         "plugins/mcp-email-server/.mcp.json",
@@ -520,6 +525,33 @@ def test_ci_and_release_use_the_same_exact_artifact_verification_path() -> None:
     }
     assert set(publish["needs"]) == release_dependencies  # type: ignore[arg-type]
 
+    publish_registry = _workflow_job(release, "publish-mcp-registry")
+    assert publish_registry["needs"] == ["verify-release-source", "publish"]
+    assert publish_registry["permissions"] == {"contents": "read", "id-token": "write"}
+    assert publish_registry["runs-on"] == "ubuntu-24.04"
+    registry_steps = _workflow_steps(release, "publish-mcp-registry")
+    registry_checkout = next(step for step in registry_steps if step.get("uses") == "actions/checkout@v6")
+    assert registry_checkout["with"] == {
+        "ref": "${{ needs.verify-release-source.outputs.release_sha }}",
+        "persist-credentials": False,
+    }
+    download = next(step for step in registry_steps if step.get("name") == "Download and verify mcp-publisher")
+    publisher = download["env"]
+    assert isinstance(publisher, dict)
+    assert re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", publisher["MCP_PUBLISHER_VERSION"])
+    assert re.fullmatch(r"[a-f0-9]{64}", publisher["MCP_PUBLISHER_SHA256"])
+    download_command = download["run"]
+    assert isinstance(download_command, str)
+    assert "mcp-publisher_linux_amd64.tar.gz" in download_command
+    assert "/releases/download/${MCP_PUBLISHER_VERSION}/" in download_command
+    assert download_command.index("sha256sum --check") < download_command.index("tar -xzf")
+    registry_runs = _workflow_job_runs(release, "publish-mcp-registry")
+    assert registry_runs[-1].splitlines()[1:] == [
+        "./mcp-publisher login github-oidc",
+        "./mcp-publisher publish --skip-existing --retry-timeout 60s server.json",
+    ]
+    assert registry_runs[-2] == download_command.strip()
+
     publish_container = _workflow_job(release, "publish-container")
     assert set(publish_container["needs"]) == release_dependencies  # type: ignore[arg-type]
     assert publish_container["permissions"] == {"contents": "read", "packages": "write"}
@@ -565,7 +597,12 @@ def test_ci_and_release_use_the_same_exact_artifact_verification_path() -> None:
 
     expected_ref = "${{ needs.verify-release-source.outputs.release_sha }}"
     stamp_command = 'python3 dev/set_release_version.py "${{ needs.verify-release-source.outputs.release_version }}"'
-    for job_name in ("release-python-matrix", "release-validation-and-build", "publish-container"):
+    for job_name in (
+        "release-python-matrix",
+        "release-validation-and-build",
+        "publish-container",
+        "publish-mcp-registry",
+    ):
         steps = _workflow_steps(release, job_name)
         checkout = next(step for step in steps if step.get("uses") == "actions/checkout@v6")
         options = checkout["with"]
@@ -581,8 +618,9 @@ def test_ci_and_release_use_the_same_exact_artifact_verification_path() -> None:
             "release-validation-and-build",
             "publish",
             "publish-container",
+            "publish-mcp-registry",
         )
         for command in _workflow_job_runs(release, job_name)
     ]
-    assert sum("set_release_version" in command for command in release_commands) == 4
+    assert sum("set_release_version" in command for command in release_commands) == 5
     assert "uv lock" not in release_commands

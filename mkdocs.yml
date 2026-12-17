@@ -1,7 +1,10 @@
 site_name: mcp-email-server
 repo_url: https://github.com/Wh1isper/mcp-email-server
 site_url: https://mcp-email-server.wh1isper.top
-site_description: Read, search, organize, and send email through IMAP and SMTP with MCP
+site_description: >-
+  Local multi-account IMAP and SMTP MCP server for Claude Desktop, Claude Code,
+  Codex, and Cursor, with a loopback setup UI, OS Keychain or private SecretStore
+  credential storage, and sender and recipient allowlists.
 site_author: wh1isper
 edit_uri: edit/main/docs/
 repo_name: wh1isper/mcp-email-server
@@ -11,14 +14,15 @@ nav:
   - Home: index.md
   - Getting Started: getting-started.md
   - Email Providers: providers.md
-  - Configuration: configuration.md
-  - Validation: validation.md
   - MCP Tools: tools.md
-  - Transports: transports.md
   - Security: security.md
+  - Configuration: configuration.md
   - Guides: guides.md
+  - Transports: transports.md
   - Troubleshooting: troubleshooting.md
-  - Contributing: https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md
+  - Development:
+      - Validation: validation.md
+      - Contributing: https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md
 
 validation:
   links:
@@ -59,6 +63,9 @@ extra:
 
 markdown_extensions:
   - attr_list
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
   - toc:
       permalink: true
   - pymdownx.arithmatex:

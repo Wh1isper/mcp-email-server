@@ -1,5 +1,7 @@
 # mcp-email-server
 
+<!-- mcp-name: io.github.Wh1isper/mcp-email-server -->
+
 [![Release](https://img.shields.io/github/v/release/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Wh1isper/mcp-email-server/main.yml?branch=main)](https://github.com/Wh1isper/mcp-email-server/actions/workflows/main.yml)
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://mcp-email-server.wh1isper.top/)
@@ -8,9 +10,9 @@
 
 **Read, search, organize, and send email from your MCP client.**
 
-- Connect multiple IMAP inboxes. Add SMTP to the accounts that send mail.
-- Search mail, work with attachments, save drafts, and reply in the original thread.
-- Manage accounts, passwords, and access rules in a local UI on Windows, macOS, and Linux.
+- Connect multiple IMAP inboxes, search mail, handle attachments, save drafts, and send threaded SMTP replies.
+- Control mailbox writes per account and restrict outgoing mail with a recipient allowlist.
+- Set up accounts in the local UI on Windows, macOS, or Linux. Managed credentials use macOS Keychain or hardened local SQLite storage on Windows and Linux. MCP exposes no account-management tools or email credentials.
 
 ![Accounts view with two fictional email accounts and their receive and send capabilities](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png)
 
@@ -31,7 +33,7 @@ app password, or authorization code from the [provider guide](https://mcp-email-
 
 ### 2. Connect your MCP client
 
-Add this local stdio server to your client's MCP configuration:
+In **Claude Desktop**, **Cursor**, or another client that uses `mcpServers`, add this local stdio server:
 
 ```json
 {
@@ -44,20 +46,38 @@ Add this local stdio server to your client's MCP configuration:
 }
 ```
 
+In **Claude Code**, install the project plugin from inside the client:
+
+```text
+/plugin marketplace add https://github.com/Wh1isper/mcp-email-server.git
+/plugin install mcp-email-server@mcp-email-server
+```
+
+For **Codex**, add the project marketplace from a terminal:
+
+```bash
+codex plugin marketplace add https://github.com/Wh1isper/mcp-email-server.git
+```
+
+Then install `mcp-email-server` from that marketplace in the ChatGPT desktop
+Plugins Directory. The [plugin](https://mcp-email-server.wh1isper.top/guides/#optional-codex-and-claude-code-plugin)
+hands account and credential setup back to your local UI or terminal. Keep
+credentials and the one-time UI link out of chat.
+
 ### 3. Check your inbox
 
 Restart the client and ask: **“List my email accounts and show recent messages.”**
-To send mail, configure SMTP and add an allowed recipient in **Settings → Access & safety**.
+To send mail, use an SMTP-enabled account with the `send` grant and add an
+allowed recipient in **Settings → Access & safety**.
 
 ## Email providers
 
 [Gmail](https://mcp-email-server.wh1isper.top/providers/#gmail) · [iCloud](https://mcp-email-server.wh1isper.top/providers/#icloud) · [Yahoo](https://mcp-email-server.wh1isper.top/providers/#yahoo) · [Fastmail](https://mcp-email-server.wh1isper.top/providers/#fastmail) · [Zoho](https://mcp-email-server.wh1isper.top/providers/#zoho) · [Proton Mail Bridge](https://mcp-email-server.wh1isper.top/providers/#proton-mail-bridge) · [QQ Mail](https://mcp-email-server.wh1isper.top/providers/#qq-mail) · [NetEase](https://mcp-email-server.wh1isper.top/providers/#netease) · [Alibaba Mail](https://mcp-email-server.wh1isper.top/providers/#aliyun-mail) · [Tencent Exmail](https://mcp-email-server.wh1isper.top/providers/#tencent-exmail) · [Custom IMAP/SMTP](https://mcp-email-server.wh1isper.top/providers/#custom-imap-smtp)
 
-See [Outlook / Microsoft 365](https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365) for the OAuth2 requirement.
+[Outlook / Microsoft 365](https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365) requires OAuth2 for IMAP.
 
 ## Other ways to run
 
-- [Codex and Claude Code plugin](https://mcp-email-server.wh1isper.top/guides/#optional-codex-and-claude-code-plugin)
 - [Docker images](https://mcp-email-server.wh1isper.top/getting-started/#run-the-official-container-image)
 - [Headless CLI](https://mcp-email-server.wh1isper.top/configuration/#managed-cli-setup) or [HTTP transports](https://mcp-email-server.wh1isper.top/transports/)
 

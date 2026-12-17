@@ -1,53 +1,82 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 
-_VERSION = re.compile(r"(?:v)?(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)\Z")
+_VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 _PROJECT_VERSION = re.compile(r'^version = "(?P<version>[^"]+)"$', re.MULTILINE)
 _LOCKED_PROJECT_VERSION = re.compile(
     r'(?m)^(?P<prefix>\[\[package\]\]\nname = "mcp-email-server"\nversion = ")'
     r'(?P<version>[^"]+)'
     r'(?P<suffix>"\nsource = \{ editable = "\." \})$'
 )
-_VERSIONED_FILES = (Path("pyproject.toml"), Path("uv.lock"))
+_VERSIONED_FILES = (Path("pyproject.toml"), Path("uv.lock"), Path("server.json"))
 
 
 def _normalize_version(value: str) -> str:
-    match = _VERSION.fullmatch(value)
-    if match is None:
+    version = value.removeprefix("v")
+    if _VERSION.fullmatch(version) is None:
         raise ValueError("Release version must use vX.Y.Z or X.Y.Z with canonical non-negative integers")
-    return ".".join((match["major"], match["minor"], match["patch"]))
+    return version
+
+
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise RuntimeError("server.json contains duplicate object keys")
+    return result
+
+
+def _stamp_registry_manifest(manifest: str, current: str, version: str) -> str:
+    registry = json.loads(manifest, object_pairs_hook=_unique_json_object)
+    if not isinstance(registry, dict) or registry.get("version") != current:
+        raise RuntimeError("server.json version does not match pyproject.toml")
+    packages = registry.get("packages")
+    if not isinstance(packages, list) or not packages:
+        raise RuntimeError("server.json must contain at least one package")
+    for index, package in enumerate(packages):
+        if not isinstance(package, dict) or package.get("version") != current:
+            raise RuntimeError(f"server.json packages[{index}] version does not match pyproject.toml")
+
+    registry["version"] = version
+    for package in packages:
+        package["version"] = version
+    return json.dumps(registry, ensure_ascii=False, indent=4) + "\n"
 
 
 def update_release_version(root: Path, release: str) -> str:
-    """Stamp application package metadata without changing plugin versions."""
+    """Preflight and stamp application and Registry metadata without changing plugin versions."""
 
     version = _normalize_version(release)
-    project_path = root / "pyproject.toml"
-    lock_path = root / "uv.lock"
+    project_path, lock_path, registry_path = (root / relative for relative in _VERSIONED_FILES)
     project = project_path.read_text(encoding="utf-8")
     lock = lock_path.read_text(encoding="utf-8")
 
-    project_match = _PROJECT_VERSION.search(project)
-    lock_match = _LOCKED_PROJECT_VERSION.search(lock)
-    if project_match is None:
+    project_matches = list(_PROJECT_VERSION.finditer(project))
+    lock_matches = list(_LOCKED_PROJECT_VERSION.finditer(lock))
+    if len(project_matches) != 1:
         raise RuntimeError("pyproject.toml has no unambiguous project version")
-    if lock_match is None:
+    if len(lock_matches) != 1:
         raise RuntimeError("uv.lock has no unambiguous editable mcp-email-server package version")
+    (project_match,) = project_matches
+    (lock_match,) = lock_matches
 
     current = project_match["version"]
     locked = lock_match["version"]
-    if _normalize_version(current) != current:
+    if _VERSION.fullmatch(current) is None:
         raise RuntimeError("The current project version is not canonical X.Y.Z")
     if locked != current:
         raise RuntimeError("uv.lock project version does not match pyproject.toml")
 
     updated_project = project[: project_match.start("version")] + version + project[project_match.end("version") :]
     updated_lock = lock[: lock_match.start("version")] + version + lock[lock_match.end("version") :]
+    updated_registry = _stamp_registry_manifest(registry_path.read_text(encoding="utf-8"), current, version)
+
     project_path.write_text(updated_project, encoding="utf-8")
     lock_path.write_text(updated_lock, encoding="utf-8")
+    registry_path.write_text(updated_registry, encoding="utf-8")
     return version
 
 

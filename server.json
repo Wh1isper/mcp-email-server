@@ -1,0 +1,31 @@
+{
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "io.github.Wh1isper/mcp-email-server",
+    "title": "MCP Email Server",
+    "description": "Local multi-account IMAP and SMTP MCP server for reading, organizing, and sending email.",
+    "repository": {
+        "url": "https://github.com/Wh1isper/mcp-email-server",
+        "source": "github"
+    },
+    "websiteUrl": "https://mcp-email-server.wh1isper.top/",
+    "version": "0.0.1",
+    "packages": [
+        {
+            "registryType": "pypi",
+            "registryBaseUrl": "https://pypi.org",
+            "identifier": "mcp-email-server",
+            "version": "0.0.1",
+            "runtimeHint": "uvx",
+            "transport": {
+                "type": "stdio"
+            },
+            "packageArguments": [
+                {
+                    "type": "positional",
+                    "value": "stdio",
+                    "isRequired": true
+                }
+            ]
+        }
+    ]
+}
