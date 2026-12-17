@@ -12,7 +12,13 @@ Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own
 
 - [Home](https://mcp-email-server.wh1isper.top/): Overview, quickstart by MCP client, and security controls.
 - [Getting Started](https://mcp-email-server.wh1isper.top/getting-started/): Install, add an account, connect a client, verify access, or upgrade.
+- [Claude Desktop guide](https://mcp-email-server.wh1isper.top/clients/claude-desktop/): Local stdio configuration for macOS and Windows, inbox checks, and GUI PATH troubleshooting.
+- [Claude Code guide](https://mcp-email-server.wh1isper.top/clients/claude-code/): Plugin installation, updates, removal, safe setup, and direct stdio registration.
+- [Codex guide](https://mcp-email-server.wh1isper.top/clients/codex/): Local marketplace and ChatGPT desktop installation, or a direct stdio entry in Codex CLI.
 - [Email Providers](https://mcp-email-server.wh1isper.top/providers/): IMAP and SMTP setup, app passwords, bridges, and OAuth2 limitations.
+- [Gmail IMAP and SMTP guide](https://mcp-email-server.wh1isper.top/providers/gmail-imap/): App Passwords, Workspace policies, Google's OAuth alternative, and duplicate Sent copies.
+- [Proton Mail Bridge guide](https://mcp-email-server.wh1isper.top/providers/proton-mail-bridge/): Mailbox details, loopback network scope, TLS mode, and authentication troubleshooting.
+- [QQ Mail and NetEase guide](https://mcp-email-server.wh1isper.top/providers/qq-netease-mail/): Personal and enterprise endpoints, client authorization codes, and Chinese-language IMAP search.
 - [MCP Tools](https://mcp-email-server.wh1isper.top/tools/): Available tools, inputs, permissions, results, and limits.
 - [Security](https://mcp-email-server.wh1isper.top/security/): Credential storage, local UI security, allowlists, and attachment safeguards.
 - [Configuration](https://mcp-email-server.wh1isper.top/configuration/): Managed UI/CLI, per-account policy, and legacy configuration and import.

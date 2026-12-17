@@ -95,9 +95,11 @@ Add this server definition to the MCP client:
 
 Restart the client after changing its configuration.
 
-The explicit JSON configuration above works with Claude Desktop and other
-clients that use the same `mcpServers` format. Account and credential management
-is intentionally absent from MCP; use the local UI or your own terminal.
+The JSON configuration above works with [Claude Desktop](clients/claude-desktop.md) and other clients that use `mcpServers`. For plugin or direct stdio setup in a coding client, see [Claude Code](clients/claude-code.md) or [Codex](clients/codex.md). Use the local UI or your own terminal to manage accounts and credentials.
+
+### Cursor
+
+For local Cursor sessions, put the JSON entry above in `~/.cursor/mcp.json` for all projects or `.cursor/mcp.json` at the project root for that project only. Merge it into `mcpServers` if the file already exists. Reload Cursor and check that `mcp-email-server` appears among the MCP servers. See [Cursor's MCP setup guide](https://cursor.com/guides/coding-agent-mcp) for configuration scope.
 
 ## Verify the connection
 
