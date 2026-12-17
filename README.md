@@ -7,6 +7,7 @@
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://mcp-email-server.wh1isper.top/)
 [![Python](https://img.shields.io/pypi/pyversions/mcp-email-server)](https://pypi.org/project/mcp-email-server/)
 [![License](https://img.shields.io/github/license/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE)
+[![Glama](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server/badges/score.svg)](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server)
 
 **Read, search, organize, and send email from your MCP client.**
 

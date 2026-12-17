@@ -30,3 +30,10 @@ def test_registry_manifest_matches_pypi_release_and_stdio_entry_point() -> None:
         }
     ]
     assert "remotes" not in manifest
+
+
+def test_glama_manifest_declares_project_maintainer() -> None:
+    manifest = json.loads((REPOSITORY / "glama.json").read_text(encoding="utf-8"))
+
+    assert manifest["$schema"] == "https://glama.ai/mcp/schemas/server.json"
+    assert manifest["maintainers"] == ["Wh1isper"]
