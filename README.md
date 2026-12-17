@@ -19,8 +19,9 @@
 
 _Fictional demo data. See also [Add account](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-add-account.png) and [Settings](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-settings.png)._
 
----
-
+<details open>
+<summary><strong>Sponsor</strong></summary>
+<br/>
 <a href="https://www.unipile.com/communication-api/email-api/?utm_source=partner&amp;utm_medium=referral&amp;utm_campaign=mcp-email-server">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Wh1isper/mcp-email-server/docs/sponsor-unipile/.github/assets/unipile-banner-email-dark.png">
@@ -28,7 +29,9 @@ _Fictional demo data. See also [Add account](https://raw.githubusercontent.com/W
   </picture>
 </a>
 
-> **Sponsor:** [**Unipile**](https://www.unipile.com/communication-api/email-api/?utm_source=partner&utm_medium=referral&utm_campaign=mcp-email-server): fully hosted email API and MCP for Gmail, Microsoft and IMAP. GDPR, SOC 2 Type II, no CASA Tier 2 audit needed to get started. WhatsApp and LinkedIn also available.
+> [**Unipile**](https://www.unipile.com/communication-api/email-api/?utm_source=partner&utm_medium=referral&utm_campaign=mcp-email-server): fully hosted email API and MCP for Gmail, Microsoft and IMAP. GDPR, SOC 2 Type II, no CASA Tier 2 audit needed to get started. WhatsApp and LinkedIn also available.
+
+</details>
 
 ## Quickstart
 
