@@ -13,7 +13,15 @@ copyright: Maintained by <a href="https://github.com/wh1isper">wh1isper</a>.
 nav:
   - Home: index.md
   - Getting Started: getting-started.md
-  - Email Providers: providers.md
+  - MCP Clients:
+      - Claude Desktop: clients/claude-desktop.md
+      - Claude Code: clients/claude-code.md
+      - Codex: clients/codex.md
+  - Email Providers:
+      - All Providers: providers.md
+      - Gmail: providers/gmail-imap.md
+      - Proton Mail Bridge: providers/proton-mail-bridge.md
+      - QQ Mail & NetEase: providers/qq-netease-mail.md
   - MCP Tools: tools.md
   - Security: security.md
   - Configuration: configuration.md

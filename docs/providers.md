@@ -21,7 +21,9 @@ that check authenticates without sending a message. Then list recent messages in
 your MCP client. See [connection troubleshooting](troubleshooting.md#managed-mode-does-not-start)
 if authentication or TLS fails. Enter credentials in the local UI or CLI prompt.
 
-## Gmail
+## Gmail { #gmail }
+
+See the [Gmail IMAP and SMTP guide](providers/gmail-imap.md) for setup, OAuth alternatives, and duplicate Sent copies.
 
 **Requirements.** A Google account with 2-Step Verification and access to App
 Passwords. For Google Workspace, check the organization's IMAP and authentication
@@ -80,7 +82,9 @@ password in Yahoo Account Security if you need to revoke it. See [Yahoo's server
 settings](https://help.yahoo.com/kb/SLN4075.html) and run
 `mcp-email-server account test <account> incoming`.
 
-## Fastmail
+## Fastmail { #fastmail }
+
+Use `mcp-email-server` when you want Fastmail and other IMAP accounts in one local catalog, with the same mailbox permissions and recipient policy. If you only need Fastmail, use a dedicated Fastmail MCP instead, or keep one for Fastmail-specific workflows and choose the server explicitly when both are installed.
 
 **Requirements.** A Fastmail plan with IMAP and SMTP access. Basic plans do not
 include these protocols.
@@ -117,6 +121,8 @@ See [Zoho's IMAP and SMTP settings](https://www.zoho.com/mail/help/imap-access.h
 and run `mcp-email-server account test <account> incoming`.
 
 ## Proton Mail Bridge { #proton-mail-bridge }
+
+See the [Bridge setup and troubleshooting guide](providers/proton-mail-bridge.md) to map **Mailbox details**, match TLS settings, and test both connections.
 
 **Requirements.** A [Proton Mail plan with Bridge](https://proton.me/mail/bridge).
 Run Bridge and the MCP process in the same environment: the host's `127.0.0.1`
@@ -162,6 +168,8 @@ password-capable endpoint.
 
 ## QQ Mail { #qq-mail }
 
+See the [QQ Mail and NetEase guide](providers/qq-netease-mail.md) for authorization codes and Chinese-language search behavior.
+
 **Requirements.** A QQ Mail account with third-party IMAP/SMTP access enabled.
 
 **Get credentials.** In QQ webmail, open **Settings → Accounts**, locate
@@ -179,6 +187,8 @@ use quoted UTF-8. See [IMAP search troubleshooting](troubleshooting.md#metadata-
 if searches fail. Run `mcp-email-server account test <account> incoming`.
 
 ## NetEase 163, 126, and Yeah Mail { #netease }
+
+See the [QQ Mail and NetEase guide](providers/qq-netease-mail.md#netease-imap-identification-and-local-header-search) for IMAP identification and local header search.
 
 **Requirements.** A NetEase webmail account with IMAP/SMTP enabled. Enterprise
 mail has its own settings.

@@ -23,6 +23,25 @@ def test_llms_index_links_to_each_published_documentation_page() -> None:
     assert urljoin(config.site_url, "validation/") in expected
 
 
+def test_published_provider_anchors_match_readme_and_frontend_links() -> None:
+    config = load_config(config_file=str(REPOSITORY / "mkdocs.yml"))
+    files = get_files(config)
+    providers = next(page for page in get_navigation(files, config).pages if page.file.src_uri == "providers.md")
+    providers.read_source(config)
+    providers.render(config, files)
+    headings = {item.id for item in providers.toc.items[0].children}
+
+    providers_url = urljoin(config.site_url, providers.url)
+    readme = (REPOSITORY / "README.md").read_text(encoding="utf-8")
+    presets = (REPOSITORY / "frontend/src/providerPresets.ts").read_text(encoding="utf-8")
+    readme_anchors = set(re.findall(rf"{re.escape(providers_url)}#([a-z0-9-]+)", readme))
+    preset_anchors = set(re.findall(r"\bguide: '([a-z0-9-]+)'", presets))
+
+    assert f"const providersPage = '{providers_url}'" in presets
+    assert readme_anchors and preset_anchors
+    assert (readme_anchors | preset_anchors) <= headings
+
+
 def test_robots_points_to_the_published_sitemap() -> None:
     config = load_config(config_file=str(REPOSITORY / "mkdocs.yml"))
     lines = (Path(config.docs_dir) / "robots.txt").read_text(encoding="utf-8").splitlines()

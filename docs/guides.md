@@ -347,6 +347,8 @@ left untouched in every case.
 
 ## Optional Codex and Claude Code plugin
 
+For installation, updates, removal, and direct stdio alternatives, follow the [Claude Code guide](clients/claude-code.md) or [Codex guide](clients/codex.md).
+
 The repository publishes one optional plugin through the Codex and Claude Code
 marketplace manifests. Both manifests reference the same root `.mcp.json`, which
 starts `uvx --from mcp-email-server@latest mcp-email-server-plugin` as a local

@@ -78,6 +78,8 @@ For a machine without a browser, follow [Managed CLI setup](configuration.md#man
     Open the Plugins Directory in the ChatGPT desktop app, select the
     `mcp-email-server` marketplace, and install `mcp-email-server`.
 
+See the setup guides for [Claude Desktop](clients/claude-desktop.md), [Claude Code](clients/claude-code.md), [Codex](clients/codex.md), or [Cursor](getting-started.md#cursor) for configuration paths and troubleshooting.
+
 The [project plugin](guides.md#optional-codex-and-claude-code-plugin) bundles a
 local stdio server and a skill that hands account and credential changes back to
 you. Use your own UI or terminal for those changes; never paste credentials or
@@ -112,6 +114,8 @@ Use the provider guides for [Gmail](providers.md#gmail), [iCloud](providers.md#i
 [Tencent Exmail](providers.md#tencent-exmail), or [custom IMAP/SMTP](providers.md#custom-imap-smtp).
 [Outlook.com and Microsoft 365](providers.md#outlook-microsoft-365) require OAuth2
 for IMAP and cannot connect directly using the server's password-based login.
+
+For full setup and troubleshooting, see [Gmail over IMAP and SMTP](providers/gmail-imap.md), [Proton Mail Bridge](providers/proton-mail-bridge.md), or [QQ Mail and NetEase](providers/qq-netease-mail.md).
 
 ## Documentation guide
 
