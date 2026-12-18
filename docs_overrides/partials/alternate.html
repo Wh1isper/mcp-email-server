@@ -1,0 +1,21 @@
+{# Material language selector markup; use canonical absolute URLs for both builds. #}
+{% set page_url = page.url if page else "" %}
+{% set paired = page and page_url in config.extra.i18n_paired_urls %}
+<div class="md-header__option">
+  <div class="md-select">
+    {% set icon = config.theme.icon.alternate or "material/translate" %}
+    <button class="md-header__button md-icon" aria-label="{{ lang.t('select.language') }}">
+      {% include ".icons/" ~ icon ~ ".svg" %}
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        {% for alt in config.extra.alternate %}
+          {% set target = alt.link ~ page_url if paired or (alt.lang == "en" and config.extra.i18n_current_lang == "en") else alt.link %}
+          <li class="md-select__item">
+            <a href="{{ target }}" hreflang="{{ alt.lang }}" lang="{{ alt.lang }}" class="md-select__link"{% if alt.lang == config.extra.i18n_current_lang %} aria-current="page"{% endif %}>{{ alt.name }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>

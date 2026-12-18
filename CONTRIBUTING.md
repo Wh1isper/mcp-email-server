@@ -99,6 +99,8 @@ make test-browser
 make container-check
 ```
 
+`make docs-test` builds English into `site/` and Simplified Chinese into `site/zh/`, in that order. The English build cleans `site/`. When adding a translation, update both navigation files, the paired URL list in `mkdocs.yml`, and each affected `llms.txt`. Only translated pages participate in reciprocal `hreflang`; link to unpaired English references with their public HTTPS URLs in Chinese pages.
+
 `make test` combines coverage from the main pytest process and Python
 subprocesses, then enforces the 80% aggregate project baseline. Codecov also
 requires 80% coverage for changed lines. A focused diagnostic run may use

@@ -46,6 +46,16 @@ Fully quit Claude Desktop and reopen it. Closing only the window may leave the a
 2. Ask Claude to show recent Inbox metadata for that `account_name` using `list_emails_metadata`. This check does not mark messages read or change the mailbox.
 3. For sending, enable **Outgoing mail (SMTP)** on the account, give it the effective `send` grant, and add the intended addresses to the **Allowed recipients** list under **Settings → Access & safety**. An empty list blocks sending. Check `can_send=true` before asking Claude to send.
 
+## Can Claude read, draft, and send emails safely?
+
+Claude can use multiple personal or work inboxes in one local catalog: Gmail, iCloud, Fastmail, Yahoo Mail, Proton Mail Bridge, QQ Mail, or NetEase. Decide what Claude may do per account:
+
+- **Read only:** Start with `list_available_accounts`, `list_emails_metadata`, and `get_emails_content` with `mark_as_read=false`. Set `allowed_mutations` to `[]` for an account that must remain read-only.
+- **Draft without sending:** Grant `draft` so `save_draft` can store a draft over IMAP. SMTP is not required. A recipientless draft is allowed even with an empty recipient list.
+- **Send only to approved recipients:** `allowed_recipients` starts empty. This blocks `send_email` and `forward_email` until you add specific addresses or supported domain patterns in **Settings → Access & safety**, configure SMTP, and grant `send`.
+
+Claude may see the returned message content. See [Security](../security.md) before connecting a sensitive mailbox.
+
 ## Troubleshooting
 
 - **Claude Desktop cannot find `uvx`:** GUI apps may get a different `PATH` than your terminal. Find `uvx` with `which uvx` on macOS or `where.exe uvx` on Windows. Use the absolute executable path as `command`, escaping backslashes in JSON on Windows, then fully restart Claude Desktop.

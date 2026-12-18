@@ -1,5 +1,5 @@
 ---
-title: Gmail IMAP & SMTP MCP Server Setup (App Passwords)
+title: Gmail MCP Server: Connect One or Multiple Gmail Accounts over Local IMAP & SMTP
 ---
 
 # Connect Gmail over IMAP and SMTP
@@ -37,6 +37,12 @@ uvx mcp-email-server@latest account test work outgoing
 ```
 
 Then ask your MCP client to list recent Inbox metadata for the `work` account.
+
+## Use one or multiple Gmail accounts in Claude, Claude Code, Codex, Cursor, and OpenClaw
+
+Run `uvx mcp-email-server@latest ui` in your terminal and add each account separately. Give them distinct nicknames, such as `personal-gmail` and `work-gmail`, and enter the App Password for that account. For a custom-domain Google Workspace account, select **Gmail** explicitly to keep Gmail's server settings. The accounts share a local catalog but have separate settings and permissions.
+
+Connect [Claude Desktop](../clients/claude-desktop.md), [Claude Code](../clients/claude-code.md), [Codex](../clients/codex.md), [Cursor](../getting-started.md#cursor), or [OpenClaw](../clients/openclaw.md) to the local MCP server. Pass the exact `account_name` in mail tool calls. For example, ask Claude to list recent Inbox metadata for `work-gmail`, not to search all Gmail accounts at once.
 
 ## Sent copies and localized folders
 

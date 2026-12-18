@@ -73,6 +73,7 @@ build-and-publish: build publish ## Build and publish
 .PHONY: docs-test
 docs-test: ## Test whether documentation builds without warnings or errors
 	@uv run mkdocs build --strict
+	@uv run mkdocs build --strict -f mkdocs.zh.yml -d site/zh
 
 .PHONY: docs
 docs: ## Build and serve the documentation locally

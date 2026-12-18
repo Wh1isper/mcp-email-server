@@ -1,6 +1,6 @@
 # mcp-email-server
 
-> A local multi-account email MCP server for Windows, macOS, and Linux. Read and search IMAP inboxes, organize mail, save drafts, and send threaded SMTP replies from Claude Desktop, Claude Code, Codex, or Cursor.
+> A local multi-account email MCP server for Windows, macOS, and Linux. Read and search IMAP inboxes, organize mail, save drafts, and send threaded SMTP replies from Claude Desktop, Claude Code, Codex, Cursor, or OpenClaw.
 
 Local Email App V2 managed mode stores account and policy data in private SQLite. On macOS, managed credentials live in OS Keychain via Python keyring. On Linux, SecretStore uses the owner-checked, 0600 SQLite catalog; on Windows, it uses the local fixed NTFS catalog with handle-bound identity checks and protected DACLs. Linux and Windows catalog backups contain secrets. Legacy TOML, environment, and keyring settings remain supported for runtime compatibility and reviewed import.
 
@@ -15,6 +15,7 @@ Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own
 - [Claude Desktop guide](https://mcp-email-server.wh1isper.top/clients/claude-desktop/): Local stdio configuration for macOS and Windows, inbox checks, and GUI PATH troubleshooting.
 - [Claude Code guide](https://mcp-email-server.wh1isper.top/clients/claude-code/): Plugin installation, updates, removal, safe setup, and direct stdio registration.
 - [Codex guide](https://mcp-email-server.wh1isper.top/clients/codex/): Local marketplace and ChatGPT desktop installation, or a direct stdio entry in Codex CLI.
+- [OpenClaw guide](https://mcp-email-server.wh1isper.top/clients/openclaw/): Connect a local stdio server to the Gateway and verify mail access.
 - [Email Providers](https://mcp-email-server.wh1isper.top/providers/): IMAP and SMTP setup, app passwords, bridges, and OAuth2 limitations.
 - [Gmail IMAP and SMTP guide](https://mcp-email-server.wh1isper.top/providers/gmail-imap/): App Passwords, Workspace policies, Google's OAuth alternative, and duplicate Sent copies.
 - [Proton Mail Bridge guide](https://mcp-email-server.wh1isper.top/providers/proton-mail-bridge/): Mailbox details, loopback network scope, TLS mode, and authentication troubleshooting.

@@ -47,6 +47,8 @@ Run `mcp-email-server account test <account> incoming`.
 
 ## iCloud { #icloud }
 
+An Apple Mail MCP wrapper that drives `Mail.app` through AppleScript needs macOS and the app. To connect iCloud Mail itself from Windows, macOS, or Linux, use an Apple App-Specific Password with `imap.mail.me.com` and `smtp.mail.me.com`. This server connects directly and lets you set per-account mutation grants and a recipient allowlist.
+
 **Requirements.** iCloud Mail and two-factor authentication for your Apple Account.
 
 **Get credentials.** Sign in to your Apple Account, then open **Sign-In and
@@ -64,6 +66,8 @@ server settings](https://support.apple.com/en-us/102525), then run
 `mcp-email-server account test <account> incoming`.
 
 ## Yahoo { #yahoo }
+
+Connect Yahoo Mail alongside Gmail or iCloud in Claude Desktop, Claude Code, Codex, Cursor, or OpenClaw. Add it as a separate account and identify the mailbox by nickname in tool calls.
 
 **Requirements.** A Yahoo Mail account eligible to create app passwords.
 
@@ -84,7 +88,7 @@ settings](https://help.yahoo.com/kb/SLN4075.html) and run
 
 ## Fastmail { #fastmail }
 
-Use `mcp-email-server` when you want Fastmail and other IMAP accounts in one local catalog, with the same mailbox permissions and recipient policy. If you only need Fastmail, use a dedicated Fastmail MCP instead, or keep one for Fastmail-specific workflows and choose the server explicitly when both are installed.
+Use `mcp-email-server` when you want Fastmail and other IMAP accounts in one local catalog, with the same mailbox permissions and recipient policy. If you only need Fastmail, use a dedicated Fastmail MCP server instead, or keep one for Fastmail-specific workflows and choose the server explicitly when both are installed.
 
 **Requirements.** A Fastmail plan with IMAP and SMTP access. Basic plans do not
 include these protocols.
@@ -246,6 +250,8 @@ the personal **QQ Mail** preset is separate. See [Tencent's enterprise mail clie
 and run `mcp-email-server account test <account> incoming`.
 
 ## Custom IMAP and SMTP { #custom-imap-smtp }
+
+You can enter standard IMAP and SMTP settings for [Namecheap Private Email](https://www.namecheap.com/support/knowledgebase/article.aspx/1179/2175/general-private-email-configuration-for-mail-clients-and-mobile-devices/) (`mail.privateemail.com`), [Purelymail](https://purelymail.com/docs/setup/technical), [Migadu](https://www.migadu.com/guides/), [Hostinger or Titan Email](https://www.hostinger.com/support/1583644-does-hostinger-support-pop3-imap-and-smtp/), or a self-hosted server such as Stalwart or Dovecot paired with SMTP submission. Use the provider or administrator's published hosts, ports, TLS modes, and mailbox or app credentials. The provider or administrator must allow password-based IMAP access and SMTP submission if you need to send.
 
 **Requirements.** A password-capable IMAP endpoint and, for sending, an SMTP
 submission endpoint reachable from the MCP process.

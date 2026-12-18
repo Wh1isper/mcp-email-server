@@ -1,10 +1,10 @@
 [project]
 name = "mcp-email-server"
 version = "0.0.1"
-description = "Full-featured, multi-account MCP email server for Windows, macOS, and Linux—read, search, organize, and send email via IMAP and SMTP."
+description = "Local multi-account email MCP server (IMAP/SMTP) for Claude, Codex, Cursor, and OpenClaw on Windows, macOS, and Linux."
 authors = [{ name = "wh1isper", email = "jizhongsheng957@gmail.com" }]
 readme = "README.md"
-keywords = ["MCP", "MCP server", "Model Context Protocol", "email", "email server", "IMAP", "SMTP", "multi-account"]
+keywords = ["MCP", "MCP server", "Model Context Protocol", "email", "IMAP", "SMTP", "multi-account", "Gmail", "iCloud", "Fastmail", "ProtonMail", "QQ Mail", "Claude", "Claude Code", "Codex", "Cursor", "OpenClaw"]
 requires-python = ">=3.11,<4.0"
 classifiers = [
     "Intended Audience :: Developers",
@@ -98,12 +98,16 @@ include = [
     "/dev",
     "/tests",
     "/docs",
+    "/docs_zh",
+    "/docs_overrides",
     "/spec",
     "/README.md",
+    "/README.zh-CN.md",
     "/CONTRIBUTING.md",
     "/LICENSE",
     "/Makefile",
     "/mkdocs.yml",
+    "/mkdocs.zh.yml",
     "/pyproject.toml",
     "/pytest.ini",
     "/glama.json",

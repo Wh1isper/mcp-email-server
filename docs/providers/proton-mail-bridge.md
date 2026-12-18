@@ -4,7 +4,7 @@ title: Proton Mail Bridge MCP Server Setup & Troubleshooting
 
 # Connect Proton Mail Bridge
 
-[Proton Mail Bridge](https://proton.me/mail/bridge) makes your Proton Mail account available to local mail clients through IMAP and SMTP at `127.0.0.1`. Run Bridge and `mcp-email-server` in the same network namespace. A container's `127.0.0.1` is not the host's loopback address; the simplest setup runs both processes directly on the same host.
+[Proton Mail (ProtonMail) Bridge](https://proton.me/mail/bridge) makes your Proton Mail account available to local mail clients through IMAP and SMTP at `127.0.0.1`. Run Bridge and `mcp-email-server` in the same network namespace. A container's `127.0.0.1` is not the host's loopback address; the simplest setup runs both processes directly on the same host.
 
 ## 1. Copy the address's Mailbox details into the local UI
 
