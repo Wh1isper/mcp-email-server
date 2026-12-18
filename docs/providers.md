@@ -70,6 +70,8 @@ change the IMAP login if your account needs the shorter form. See [Apple's mail
 server settings](https://support.apple.com/en-us/102525), then run
 `mcp-email-server account test <account> incoming`.
 
+For split IMAP and SMTP usernames and CLI setup, see [Connect iCloud Mail](providers/icloud-mail.md).
+
 ## Yahoo { #yahoo }
 
 Connect Yahoo Mail alongside Gmail or iCloud in Claude Desktop, Claude Code, Codex, Cursor, or OpenClaw. Add it as a separate account and identify the mailbox by nickname in tool calls.
@@ -109,6 +111,8 @@ app password with **Mail** access. Use that password for both services.
 **Notes & verification.** Sign in with the actual Fastmail login address, not a
 sending alias. See [Fastmail's server names and ports](https://www.fastmail.help/hc/en-us/articles/1500000278342-Server-names-and-ports).
 Run `mcp-email-server account test <account> incoming`.
+
+For plan eligibility and sending aliases, see [Connect Fastmail](providers/fastmail.md).
 
 ## Zoho { #zoho }
 
@@ -235,6 +239,8 @@ password, generate one there and use it in place of your webmail password.
 **Notes & verification.** Select **Alibaba Mail** for your company domain.
 Use [Alibaba's regional host table](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)
 for mailboxes hosted elsewhere. Run `mcp-email-server account test <account> incoming`.
+
+[Alibaba Mail's own cloud MCP service](https://help.aliyun.com/en/document_detail/2925708.html) authorizes an agent against Alibaba's mailbox tools. This local integration instead uses IMAP/SMTP and lets Alibaba Mail share a catalog with Gmail, QQ Mail, and NetEase 163.
 
 ## Tencent Exmail { #tencent-exmail }
 

@@ -5,12 +5,18 @@ description: "Connect one or more personal Gmail or Google Workspace accounts wi
 
 # Connect Gmail over IMAP and SMTP
 
-`mcp-email-server` connects to Gmail with a Google App Password. It can put Gmail, iCloud, Fastmail, Proton Mail through Bridge, and other IMAP accounts in one local catalog. If your Google Workspace administrator requires OAuth or turns off IMAP, use an administrator-approved Gmail API integration instead.
+`mcp-email-server` connects Gmail to the same local catalog as iCloud, Fastmail, and other IMAP accounts. It authenticates with a Google App Password, where permitted.
 
-| Choose                                                                                                     | When it fits                                                                                                 | What you configure                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Local IMAP/SMTP with `mcp-email-server`                                                                    | You want Gmail alongside other IMAP accounts, with local per-account write grants and a recipient allowlist. | An App Password and a local account. No Google Cloud OAuth project is needed.                                         |
-| [Google's Gmail MCP server](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server) | You want Gmail API tools, or your organization requires OAuth or does not allow IMAP.                        | A remote Gmail MCP connection with authorized OAuth scopes. Check Google's setup options and your Workspace policies. |
+## Is it safe to connect Claude to Gmail?
+
+Choose based on what Claude should be allowed to read or change, and on your organization's policy:
+
+| Connection                              | Where credentials live                                                                                                                                                                                                                                                                                                                                                                                             | Who controls access                                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remote Gmail OAuth                      | You authorize Google scopes in the browser. [Claude's Google Workspace connector](https://support.claude.com/en/articles/10166901-use-google-workspace-connectors) uses a delegated OAuth token; you don't enter your Google password in chat. [Google's remote Gmail MCP server](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server) is a separate OAuth option for supported clients. | Google and your Workspace admin control which applications and scopes are allowed. Review the consent screen and the connector's action controls.                          |
+| Local IMAP/SMTP with `mcp-email-server` | In managed mode, your App Password stays in macOS Keychain or the private `SecretStore` on Linux and Windows, outside chat and MCP parameters.                                                                                                                                                                                                                                                                     | You choose per-account write grants and an explicit recipient allowlist. Local stdio on your machine is separate from Claude's remote connectors used in Claude or Cowork. |
+
+If your Workspace organization requires OAuth or disables IMAP, use a remote Gmail OAuth connector your administrator approves. The local server has no OAuth fallback. Local credential storage does not keep emails returned by tools out of the connected model's context. Start with SMTP off and `allowed_mutations = []`; see the [three permission recipes](../guides.md#imap-only-accounts).
 
 ## 1. Create an App Password
 
@@ -44,6 +50,12 @@ Then ask your MCP client to list recent Inbox metadata for the `work` account.
 Run `uvx mcp-email-server@latest ui` in your terminal and add each account separately. Give them distinct nicknames, such as `personal-gmail` and `work-gmail`, and enter the App Password for that account. For a custom-domain Google Workspace account, select **Gmail** explicitly to keep Gmail's server settings. The accounts share a local catalog but have separate settings and permissions.
 
 Connect [Claude Desktop](../clients/claude-desktop.md), [Claude Code](../clients/claude-code.md), [Codex](../clients/codex.md), [Cursor](../getting-started.md#cursor), or [OpenClaw](../clients/openclaw.md) to the local MCP server. Pass the exact `account_name` in mail tool calls. For example, ask Claude to list recent Inbox metadata for `work-gmail`, not to search all Gmail accounts at once.
+
+For example, configure a synthetic two-account setup:
+
+1. **`personal-gmail`: strict read-only.** On an eligible personal Google account, enable 2-Step Verification and create an App Password. In the local account settings, leave SMTP off and set `allowed_mutations = []`.
+2. **`work-gmail`: draft-only.** If the Workspace admin permits both IMAP and App Passwords, create a separate App Password and explicitly choose the Gmail preset. Leave SMTP off and grant only `draft`; use the provider's `\Drafts` mailbox or configure `drafts_mailbox`.
+3. Call `list_available_accounts`, then `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)`. Repeat with `account_name="work-gmail"` to target the other inbox. A recipientless `save_draft(account_name="work-gmail", recipients=[], subject="Draft check", body="Synthetic example.")` writes to the work drafts folder without sending; `personal-gmail` has no draft grant. Open Drafts in your regular mail client to review it.
 
 ## Sent copies and localized folders
 

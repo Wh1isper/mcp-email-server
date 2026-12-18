@@ -18,9 +18,12 @@ nav:
       - Claude Code: clients/claude-code.md
       - Codex: clients/codex.md
       - OpenClaw: clients/openclaw.md
+      - Hermes Agent: clients/hermes-agent.md
   - Email Providers:
       - All Providers: providers.md
       - Gmail: providers/gmail-imap.md
+      - iCloud Mail: providers/icloud-mail.md
+      - Fastmail: providers/fastmail.md
       - Proton Mail Bridge: providers/proton-mail-bridge.md
       - QQ Mail & NetEase: providers/qq-netease-mail.md
   - MCP Tools: tools.md
@@ -77,8 +80,11 @@ extra:
     - clients/claude-code/
     - clients/codex/
     - clients/openclaw/
+    - clients/hermes-agent/
     - providers/
     - providers/gmail-imap/
+    - providers/icloud-mail/
+    - providers/fastmail/
     - providers/proton-mail-bridge/
     - providers/qq-netease-mail/
     - security/

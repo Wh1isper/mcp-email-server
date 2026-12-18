@@ -14,8 +14,11 @@
 - [Claude Code](https://mcp-email-server.wh1isper.top/zh/clients/claude-code/)：插件生命周期和手动 stdio 注册。
 - [Codex](https://mcp-email-server.wh1isper.top/zh/clients/codex/)：项目 marketplace 和 Codex CLI 配置。
 - [OpenClaw](https://mcp-email-server.wh1isper.top/zh/clients/openclaw/)：Gateway 注册、探测与账户验证。
+- [Hermes Agent](https://mcp-email-server.wh1isper.top/zh/clients/hermes-agent/)：本地 stdio 注册、多个账户与分段读取。
 - [邮箱服务商](https://mcp-email-server.wh1isper.top/zh/providers/)：服务器、端口、认证方式和 OAuth2 限制。
 - [Gmail](https://mcp-email-server.wh1isper.top/zh/providers/gmail-imap/)：应用专用密码、多个 Gmail 账户与 Sent 去重。
+- [iCloud 邮件](https://mcp-email-server.wh1isper.top/zh/providers/icloud-mail/)：Apple App 专用密码、分开的收发用户名与连接测试。
+- [Fastmail](https://mcp-email-server.wh1isper.top/zh/providers/fastmail/)：套餐与邮件应用密码要求，以及发件别名设置。
 - [Proton Mail Bridge](https://mcp-email-server.wh1isper.top/zh/providers/proton-mail-bridge/)：本地回环、邮箱参数和 TLS。
 - [QQ 邮箱和网易邮箱](https://mcp-email-server.wh1isper.top/zh/providers/qq-netease-mail/)：授权码、IMAP ID 和中文搜索。
 - [安全](https://mcp-email-server.wh1isper.top/zh/security/)：系统存储、只读权限、允许列表、附件与日志保护。

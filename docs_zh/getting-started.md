@@ -44,16 +44,7 @@ uvx mcp-email-server@latest ui
 
 ### Hermes Agent { #hermes-agent }
 
-将以下条目合并到 `~/.hermes/config.yaml`；设置了 `HERMES_HOME` 时，使用该目录下的 `config.yaml`：
-
-```yaml
-mcp_servers:
-  mcp-email-server:
-    command: uvx
-    args: ["mcp-email-server@latest", "stdio"]
-```
-
-启动新会话或执行 `/reload mcp`。先用 `list_emails_metadata` 筛选邮件，再按需用 `get_emails_content` 读取正文。这样可以减小工具结果，降低触发 Hermes Agent MCP 结果大小上限的概率。
+详见 [Hermes Agent 邮箱接入指南](clients/hermes-agent.md)，包括本地 YAML 配置、`/reload mcp` 和多个账户的分段读取。
 
 ## 验证连接 { #verify-the-connection }
 
