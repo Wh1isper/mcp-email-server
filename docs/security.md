@@ -9,6 +9,10 @@ An email MCP server can read private messages, modify mailboxes, send messages,
 and access local files. Review the controls on this page before exposing it to
 an MCP client or network.
 
+The [V2 engineering article](blog/local-email-mcp-architecture-and-imap-quirks.md)
+explains why account management is separate from MCP stdio and how that boundary
+shapes sending, drafting, and mailbox mutations.
+
 ## Security controls at a glance
 
 | Control                         | Default or enforcement                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

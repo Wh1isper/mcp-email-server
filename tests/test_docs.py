@@ -15,6 +15,8 @@ from mkdocs.structure.nav import get_navigation
 REPOSITORY = Path(__file__).resolve().parents[1]
 EN_ROOT = "https://mcp-email-server.wh1isper.top/"
 ZH_ROOT = f"{EN_ROOT}zh/"
+BLOG_URL = "blog/local-email-mcp-architecture-and-imap-quirks/"
+ARTICLE_DATE = "2026-12-18"
 SOCIAL_IMAGE = "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png"
 PROVIDER_ANCHORS = {
     "gmail",
@@ -40,7 +42,7 @@ def _nav_urls(config_name: str) -> list[str]:
 
 @pytest.mark.parametrize(
     ("config_name", "root", "page_count"),
-    [("mkdocs.yml", EN_ROOT, 17), ("mkdocs.zh.yml", ZH_ROOT, 11)],
+    [("mkdocs.yml", EN_ROOT, 18), ("mkdocs.zh.yml", ZH_ROOT, 12)],
 )
 def test_llms_index_links_to_each_published_documentation_page(config_name: str, root: str, page_count: int) -> None:
     config = load_config(config_file=str(REPOSITORY / config_name))
@@ -117,16 +119,22 @@ def _assert_localized_page(path: Path, canonical: str, switcher: dict[str, str],
     assert {lang: url for url, lang in switcher_links} == switcher
 
 
-def _assert_seo_metadata(path: Path, title: str, description: str, canonical: str, lang: str, homepage: bool) -> None:
+def _assert_seo_metadata(path: Path, headline: str, description: str, canonical: str, lang: str, page_url: str) -> None:
     html = path.read_text(encoding="utf-8")
     head, body = html.split("</head>", 1)
+    title = f"{headline} - mcp-email-server"
+    article = page_url == BLOG_URL
     assert [unescape(text) for text in re.findall(r"<title>([^<]*)</title>", head)] == [title], path
-    assert not re.search(r"<h[1-6]\b[^>]*>\s*(?:title|description):", body, re.IGNORECASE), path
-    assert not re.search(r"(?:---|<hr\s*/?>)\s*(?:<p>)?\s*(?:title|description):", body, re.IGNORECASE), path
+    assert not re.search(r"<h[1-6]\b[^>]*>\s*(?:title|description|date_published):", body, re.IGNORECASE), path
+    assert not re.search(
+        r"(?:---|<hr\s*/?>)\s*(?:<p>)?\s*(?:title|description|date_published):", body, re.IGNORECASE
+    ), path
+    if page_url in {BLOG_URL, "validation/"}:
+        assert '<pre class="mermaid">' in body, path
 
     expected = {
         "description": description,
-        "og:type": "website",
+        "og:type": "article" if article else "website",
         "og:site_name": "mcp-email-server",
         "og:locale": "zh_CN" if lang == "zh-Hans" else "en_US",
         "og:title": title,
@@ -144,7 +152,22 @@ def _assert_seo_metadata(path: Path, title: str, description: str, canonical: st
         assert [unescape(text) for text in re.findall(pattern, head)] == [value], (path, name)
 
     scripts = re.findall(r'<script type="application/ld\+json">(.*?)</script>', head, re.DOTALL)
-    if not homepage:
+    if article:
+        assert [json.loads(script) for script in scripts] == [
+            {
+                "@context": "https://schema.org",
+                "@type": "TechArticle",
+                "headline": headline,
+                "description": description,
+                "url": canonical,
+                "mainEntityOfPage": canonical,
+                "inLanguage": lang,
+                "datePublished": ARTICLE_DATE,
+                "author": {"@type": "Person", "name": "wh1isper", "url": "https://github.com/wh1isper"},
+            }
+        ], path
+        return
+    if page_url:
         assert not scripts, path
         return
     assert len(scripts) == 1, path
@@ -167,6 +190,7 @@ def test_strict_dual_build_emits_reciprocal_language_links_and_sitemaps(tmp_path
     site = tmp_path / "site"
     en_pages = _nav_urls("mkdocs.yml")
     zh_pages = set(_nav_urls("mkdocs.zh.yml"))
+    descriptions: set[str] = set()
     for config_name, output, root, pages in (
         ("mkdocs.yml", site, EN_ROOT, en_pages),
         ("mkdocs.zh.yml", site / "zh", ZH_ROOT, zh_pages),
@@ -182,7 +206,6 @@ def test_strict_dual_build_emits_reciprocal_language_links_and_sitemaps(tmp_path
         assert {entry.text for entry in locations} == {root + page_url for page_url in pages}
 
         config = load_config(config_file=str(REPOSITORY / config_name))
-        descriptions: set[str] = set()
         lang = "zh-Hans" if root == ZH_ROOT else "en"
         for page in get_navigation(get_files(config), config).pages:
             page.read_source(config)
@@ -193,13 +216,18 @@ def test_strict_dual_build_emits_reciprocal_language_links_and_sitemaps(tmp_path
             assert description not in descriptions, page.file.src_uri
             descriptions.add(description)
             assert page.markdown is not None and page.markdown.startswith("# "), page.file.src_uri
+            frontmatter = (Path(config.docs_dir) / page.file.src_uri).read_text(encoding="utf-8").split("---\n", 2)[1]
+            for key in ("title", "description"):
+                assert re.search(rf'^{key}: ".*"$', frontmatter, re.MULTILINE), page.file.src_uri
+            if page.url == BLOG_URL:
+                assert f'date_published: "{ARTICLE_DATE}"' in frontmatter.splitlines(), page.file.src_uri
             _assert_seo_metadata(
                 output / page.url / "index.html",
-                f"{title} - {config.site_name}",
+                title,
                 description,
                 root + page.url,
                 lang,
-                homepage=page.url == "",
+                page.url,
             )
 
     for page_url in en_pages:

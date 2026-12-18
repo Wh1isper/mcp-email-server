@@ -24,6 +24,7 @@ Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own
 - [Security](https://mcp-email-server.wh1isper.top/security/): Credential storage, local UI security, allowlists, and attachment safeguards.
 - [Configuration](https://mcp-email-server.wh1isper.top/configuration/): Managed UI/CLI, per-account policy, and legacy configuration and import.
 - [Guides](https://mcp-email-server.wh1isper.top/guides/): IMAP-only, drafts, replies, attachments, and project plugin setup.
+- [V2 Architecture & IMAP Quirks](https://mcp-email-server.wh1isper.top/blog/local-email-mcp-architecture-and-imap-quirks/): Credential isolation, default-deny recipients, and the fixes for NetEase, QQ Mail, and legacy Chinese encodings.
 - [Transports](https://mcp-email-server.wh1isper.top/transports/): Local stdio, SSE, Streamable HTTP, and reverse proxies.
 - [Troubleshooting](https://mcp-email-server.wh1isper.top/troubleshooting/): Diagnose account, provider, policy, and transport errors.
 

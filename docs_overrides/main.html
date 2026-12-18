@@ -15,7 +15,7 @@
     {% set language = config.extra.i18n_current_lang %}
     {% set og_locale = "zh_CN" if language == "zh-Hans" else "en_US" %}
     {% set og_image = "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png" %}
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="{{ 'article' if page.meta.date_published else 'website' }}">
     <meta property="og:site_name" content="{{ config.site_name | e }}">
     <meta property="og:locale" content="{{ og_locale }}">
     <meta property="og:title" content="{{ meta_title | e }}">
@@ -41,6 +41,19 @@
         "inLanguage": language
       } %}
       <script type="application/ld+json">{{ app | tojson }}</script>
+    {% elif page.meta.date_published %}
+      {% set article = {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": page.meta.title,
+        "description": meta_desc,
+        "url": canonical,
+        "mainEntityOfPage": canonical,
+        "inLanguage": language,
+        "datePublished": page.meta.date_published | string,
+        "author": {"@type": "Person", "name": "wh1isper", "url": "https://github.com/wh1isper"}
+      } %}
+      <script type="application/ld+json">{{ article | tojson }}</script>
     {% endif %}
   {% endif %}
 {% endblock %}

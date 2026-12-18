@@ -19,3 +19,4 @@
 - [Proton Mail Bridge](https://mcp-email-server.wh1isper.top/zh/providers/proton-mail-bridge/)：本地回环、邮箱参数和 TLS。
 - [QQ 邮箱和网易邮箱](https://mcp-email-server.wh1isper.top/zh/providers/qq-netease-mail/)：授权码、IMAP ID 和中文搜索。
 - [安全](https://mcp-email-server.wh1isper.top/zh/security/)：系统存储、只读权限、允许列表、附件与日志保护。
+- [V2 架构与国内邮箱 IMAP 踩坑实录](https://mcp-email-server.wh1isper.top/zh/blog/local-email-mcp-architecture-and-imap-quirks/)：凭据隔离、默认拒发，以及网易、QQ 邮箱和历史中文编码的兼容修复。

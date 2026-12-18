@@ -27,6 +27,8 @@ nav:
   - Security: security.md
   - Configuration: configuration.md
   - Guides: guides.md
+  - Blog:
+      - V2 Architecture & IMAP Quirks: blog/local-email-mcp-architecture-and-imap-quirks.md
   - Transports: transports.md
   - Troubleshooting: troubleshooting.md
   - Development:
@@ -80,6 +82,7 @@ extra:
     - providers/proton-mail-bridge/
     - providers/qq-netease-mail/
     - security/
+    - blog/local-email-mcp-architecture-and-imap-quirks/
   alternate:
     - name: English
       link: https://mcp-email-server.wh1isper.top/
@@ -95,7 +98,11 @@ extra:
 
 markdown_extensions:
   - attr_list
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.tabbed:
       alternate_style: true
   - toc:
