@@ -1,3 +1,8 @@
+---
+title: "Configure Email MCP Accounts, TLS, and Policy Settings"
+description: "Set up managed or legacy email accounts, choose TLS modes, restrict account actions, configure allowlists, and migrate existing TOML settings."
+---
+
 # Configuration
 
 mcp-email-server supports two explicitly selectable configuration modes:

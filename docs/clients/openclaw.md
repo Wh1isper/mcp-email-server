@@ -1,5 +1,6 @@
 ---
-title: Connect Email & Gmail to OpenClaw with Local IMAP & SMTP MCP
+title: "Connect Gmail and Other IMAP Inboxes to OpenClaw via MCP"
+description: "Connect existing inboxes to OpenClaw with a local stdio server. Configure Gateway registration and probing, then verify reads before enabling SMTP."
 ---
 
 # Connect email to OpenClaw

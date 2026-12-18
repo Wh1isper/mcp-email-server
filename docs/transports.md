@@ -1,3 +1,8 @@
+---
+title: "Email MCP Transports: Local Stdio, SSE, and Streamable HTTP"
+description: "Choose local stdio or configure SSE and Streamable HTTP. Review host and origin checks, reverse proxies, and CLI options before network use."
+---
+
 # Transports
 
 mcp-email-server supports stdio, SSE, and Streamable HTTP transports. Use stdio

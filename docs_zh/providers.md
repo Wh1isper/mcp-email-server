@@ -1,3 +1,8 @@
+---
+title: "邮箱 MCP 服务商配置：Gmail、iCloud、QQ、163 和企业邮箱"
+description: "查找 Gmail、iCloud、Fastmail、Yahoo、Zoho、Proton Mail Bridge、QQ、网易及企业邮箱的 IMAP 和 SMTP 参数。"
+---
+
 # 邮箱服务商总览
 
 运行 `uvx mcp-email-server@latest ui`，在 **Accounts → Add account** 选择预设，或填写自定义主机。公司域名通常需要手动选中服务商以保留正确设置。凭据填在 **Password or app password**，可能是应用专用密码或客户端授权码，而不是网页登录密码。**TLS** 表示一开始就加密，**STARTTLS** 表示先建立连接再升级。公网邮件服务器应保持证书校验开启。

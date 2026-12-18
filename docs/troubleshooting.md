@@ -1,3 +1,8 @@
+---
+title: "Troubleshoot Email MCP Setup, IMAP, SMTP, and Permissions"
+description: "Diagnose missing accounts, TLS and authentication errors, blocked sends, IMAP search results, local UI access, and Keychain or storage issues."
+---
+
 # Troubleshooting
 
 Start by running the relevant command with a visible terminal so server logs and

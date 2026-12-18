@@ -1,3 +1,8 @@
+---
+title: "Proton Mail Bridge 本地邮箱 MCP 配置与 TLS 排障"
+description: "使用 Bridge 提供的邮箱专用密码连接本机 IMAP 和 SMTP，核对回环地址、端口和 TLS 模式，排查证书验证及登录错误。"
+---
+
 # 通过 Proton Mail Bridge 接入邮箱
 
 [Proton Mail（ProtonMail）Bridge](https://proton.me/mail/bridge)在本机回环地址提供 IMAP 和 SMTP。Bridge 和 `mcp-email-server` 必须能访问同一个 `127.0.0.1`，容器里的回环不是宿主机的回环。最简单的方式是两者都直接在同一主机运行。先确认你的 Proton 套餐包含 Bridge。

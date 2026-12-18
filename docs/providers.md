@@ -1,3 +1,8 @@
+---
+title: "Email MCP Provider Settings: Gmail, iCloud, QQ Mail, and More"
+description: "Find IMAP and SMTP settings for Gmail, Apple iCloud Mail, Fastmail, Yahoo, Zoho, Proton Mail Bridge, QQ Mail, NetEase 163, and custom servers."
+---
+
 # Email providers
 
 Get an IMAP credential from your provider, then open `mcp-email-server ui` and

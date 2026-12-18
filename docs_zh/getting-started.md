@@ -1,3 +1,8 @@
+---
+title: "快速开始：本地邮箱 MCP 安装、账户配置与客户端连接"
+description: "用 uvx 和本地管理界面添加邮箱，连接 Claude、Codex、Cursor、OpenClaw 或 Hermes Agent，并了解容器运行和旧配置迁移。"
+---
+
 # 快速开始
 
 本页从添加一个邮箱开始，用本地 stdio 连接 MCP 客户端。需要 [uv](https://docs.astral.sh/uv/) 和 Python 3.11 或更高版本。先在[服务商指南](providers.md)确认 IMAP 凭据；只有发信才需要 SMTP。

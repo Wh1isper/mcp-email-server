@@ -1,3 +1,8 @@
+---
+title: "Email MCP Workflow Guides: Drafts, Replies, Tags, and Attachments"
+description: "Follow examples for IMAP-only setup, draft saving, threaded replies, safe moves, attachment transfers, and importing existing email accounts."
+---
+
 # Guides
 
 These examples cover common configurations that need more control than the

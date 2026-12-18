@@ -1,3 +1,8 @@
+---
+title: "Email MCP Security: Local UI, Credential Storage, and Allowlists"
+description: "Learn how macOS Keychain, Linux 0600 SQLite, and Windows NTFS DACLs protect credentials, and how loopback UI controls and mail allowlists work."
+---
+
 # Security
 
 An email MCP server can read private messages, modify mailboxes, send messages,

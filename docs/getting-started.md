@@ -1,3 +1,8 @@
+---
+title: "Set Up a Local Email MCP Server with uvx, the UI, or Docker"
+description: "Use uvx and the local UI to set up email for Claude, Codex, Cursor, OpenClaw, or Hermes Agent. Verify the connection, migrate accounts, or run Docker."
+---
+
 # Getting Started
 
 This guide configures one email account and connects it to an MCP client over

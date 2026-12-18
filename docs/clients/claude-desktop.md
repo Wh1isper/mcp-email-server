@@ -1,5 +1,6 @@
 ---
-title: Connect Email to Claude Desktop with Local IMAP & SMTP MCP
+title: "Claude Desktop Email Setup: Read, Draft, and Send via MCP"
+description: "Connect local IMAP and SMTP to Claude Desktop on macOS or Windows. Read inboxes, save drafts without sending, and permit sending only to approved recipients."
 ---
 
 # Connect email to Claude Desktop
