@@ -10,50 +10,27 @@ basic UI provides.
 
 ## IMAP-only accounts
 
-Remove SMTP configuration when an account must not send email:
+### Three permission recipes
 
-```toml
-[[emails]]
-account_name = "archive"
-full_name = "Archive Reader"
-email_address = "archive@example.com"
+Set mutation grants per account in **Permissions & tags** in the local UI. SMTP off means the server cannot send for that account; it does **not** make the account read-only, because IMAP mutations can still be granted or inherited.
 
-[emails.incoming]
-user_name = "archive@example.com"
-password = "your-password"
-host = "imap.example.com"
-port = 993
-use_ssl = true
-start_ssl = false
-verify_ssl = true
+| Goal                       | SMTP           | Permission and policy settings                                                                                                                                                                                       |
+| -------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strict read-only           | Off or omitted | Explicitly set `allowed_mutations = []`; omitting the override inherits policy. Leave `mark_as_read=false` when reading message bodies.                                                                              |
+| Draft-only without sending | Off or omitted | Set `allowed_mutations = ["draft"]`. Set `drafts_mailbox` to the real folder name or let the server discover a uniquely marked `\Drafts` mailbox.                                                                    |
+| Allowlisted sending        | Configured     | Grant `send` and set `allowed_recipients` to the intended exact addresses or a supported pattern such as `*@example.com` in **Settings → Access & safety**. First run `mcp-email-server account test work outgoing`. |
+
+For draft-only, try this tool call on a test account:
+
+```python
+save_draft(account_name="work", recipients=[], subject="Status update", body="Draft for review.")
 ```
 
-Or configure one through environment variables without
-`MCP_EMAIL_SERVER_SMTP_HOST`:
+The server appends the draft over IMAP. Open it in your regular mail client, review it, add recipients, and send it yourself. Any To, CC, or BCC address supplied to `save_draft` must match `allowed_recipients`; a draft without any recipients works even if the list is empty.
 
-```json
-{
-  "mcpServers": {
-    "mcp-email-server": {
-      "command": "uvx",
-      "args": ["mcp-email-server@latest", "stdio"],
-      "env": {
-        "MCP_EMAIL_SERVER_ACCOUNT_NAME": "archive",
-        "MCP_EMAIL_SERVER_EMAIL_ADDRESS": "archive@example.com",
-        "MCP_EMAIL_SERVER_PASSWORD": "your-password",
-        "MCP_EMAIL_SERVER_IMAP_HOST": "imap.example.com"
-      }
-    }
-  }
-}
-```
+`send_email` and `forward_email` still appear in the tool catalog. With SMTP off, both fail their SMTP capability check before the server touches any mail provider; even the source message for a forward is not read. With SMTP on, `account test work outgoing` checks authentication and `MAIL FROM` without issuing `RCPT TO` or `DATA`: it doesn't send a message or prove delivery.
 
-`send_email` and `forward_email` remain in the static MCP tool list, but
-calling either for this account fails its SMTP capability check before provider
-access — for a forward, before the source message is read. IMAP mutation
-tools remain available, so this is not a strict read-only mode. To limit
-mutations, set `allowed_mutations = []` globally or on the account. Omitted
-settings retain read/write access; an account null/omitted override inherits.
+Mailbox passwords stay in local storage in managed mode, but the connected model can receive mail content returned by MCP tools. Choose the accounts and messages you want it to see.
 
 ## Safe delete and move behavior
 

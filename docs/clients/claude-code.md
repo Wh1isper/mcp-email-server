@@ -51,6 +51,8 @@ The plugin launches `uvx --from mcp-email-server@latest mcp-email-server-plugin`
 
 The skill never launches the management UI for you or asks for or accepts a password, token, or `#bootstrap=` URL in chat. It hands account and credential setup back to your terminal or browser. Beyond checking the package version, its shell diagnostics are limited to validated `config status --json` and `config doctor --json` output. MCP exposes mail operations, not account management.
 
+Use the [three permission recipes](../guides.md#imap-only-accounts) to choose strict read-only, IMAP drafts without sending, or SMTP sending to allowed recipients.
+
 ## Verify the inbox before enabling writes
 
 1. Run `/mcp` in Claude Code and check that the server connected.

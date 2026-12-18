@@ -12,7 +12,7 @@ description: "把多个现有邮箱接入 Claude、Codex、Cursor 或 OpenClaw�
 ## 快速开始
 
 1. 安装 [uv](https://docs.astral.sh/uv/)，在自己的终端运行 `uvx mcp-email-server@latest ui`。在自动打开的本机浏览器中选择 **Accounts → Add account**。从[邮箱服务商总览](providers.md)查找主机、端口和凭据类型。
-2. 按客户端指南注册本地 stdio 服务器：[Claude Desktop](clients/claude-desktop.md)、[Claude Code](clients/claude-code.md)、[Codex](clients/codex.md)、[Cursor](getting-started.md#cursor)、[OpenClaw](clients/openclaw.md)或 [Hermes Agent](getting-started.md#hermes-agent)。服务器进程应与账户设置使用同一个系统用户。
+2. 按客户端指南注册本地 stdio 服务器：[Claude Desktop](clients/claude-desktop.md)、[Claude Code](clients/claude-code.md)、[Codex](clients/codex.md)、[Cursor](getting-started.md#cursor)、[OpenClaw](clients/openclaw.md)或 [Hermes Agent](clients/hermes-agent.md)。服务器进程应与账户设置使用同一个系统用户。
 3. 让客户端列出可用账户，然后读取一个账户的近期邮件摘要。需要发信时，再启用 SMTP、授予 `send`，并将目标地址加入收件人允许列表。
 
 查看[完整配置步骤](getting-started.md)，包括无浏览器环境、容器运行和从 0.x 迁移。
@@ -22,7 +22,9 @@ description: "把多个现有邮箱接入 Claude、Codex、Cursor 或 OpenClaw�
 - [Gmail](providers/gmail-imap.md)：用 Google 应用专用密码连接个人或工作账户。受组织策略限制时，使用管理员认可的 OAuth 方案。
 - [Proton Mail Bridge](providers/proton-mail-bridge.md)：连接本机 Bridge 提供的 IMAP 和 SMTP，使用 Bridge 生成的密码。
 - [QQ 邮箱与网易邮箱](providers/qq-netease-mail.md)：使用客户端授权码，按需处理中文搜索和 NetEase IMAP 客户端识别。
-- [其他邮箱](providers.md)：包括 iCloud、Fastmail、Yahoo、Zoho、阿里邮箱、腾讯企业邮箱及自定义 IMAP/SMTP。要求 OAuth2 的 Outlook / Microsoft 365 IMAP 无法直接接入。
+- [iCloud 邮件](providers/icloud-mail.md)：用 Apple App 专用密码接入，分别填写收信和发信用户名。
+- [Fastmail](providers/fastmail.md)：核对套餐与应用密码，按需启用已验证的发件别名。
+- [其他邮箱](providers.md)：包括 Yahoo、Zoho、阿里邮箱、腾讯企业邮箱及自定义 IMAP/SMTP。要求 OAuth2 的 Outlook / Microsoft 365 IMAP 无法直接接入。
 
 ## 邮件和凭据由谁访问？
 

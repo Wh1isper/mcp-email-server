@@ -15,6 +15,8 @@ description: "查找 Gmail、iCloud、Fastmail、Yahoo、Zoho、Proton Mail Brid
 
 使用 [Apple App 专用密码](https://support.apple.com/zh-cn/102654)。IMAP 用 `imap.mail.me.com:993`（TLS），登录名通常是 `@` 前的部分，不行时再试完整地址；SMTP 用 `smtp.mail.me.com:587`（STARTTLS），登录名为完整地址。通过 IMAP/SMTP 直接连接 iCloud 邮件，不依赖 macOS 上的 `Mail.app` 或 AppleScript，在 Windows 和 Linux 上也可用。可对每个账户限制写操作并配置收件人允许列表。
 
+收发用户名与命令行设置详见 [iCloud 邮件接入指南](providers/icloud-mail.md)。
+
 ## Yahoo { #yahoo }
 
 在 Yahoo 账户安全页面生成应用密码。使用完整 Yahoo 地址，IMAP 为 `imap.mail.yahoo.com:993`（TLS），SMTP 为 `smtp.mail.yahoo.com:465`（TLS）。可与 Gmail 或 iCloud 一起添加到同一个本地目录，调用工具时按昵称选择账户。
@@ -22,6 +24,8 @@ description: "查找 Gmail、iCloud、Fastmail、Yahoo、Zoho、Proton Mail Brid
 ## Fastmail { #fastmail }
 
 在 Fastmail 中生成具备邮件权限的应用密码，使用真实的 Fastmail 登录地址而非发件别名。IMAP 为 `imap.fastmail.com:993`（TLS），SMTP 为 `smtp.fastmail.com:465`（TLS）或 `587`（STARTTLS）。单一服务商的 Fastmail MCP server 适合专用流程；需要与其他邮箱共用本地配置和收件人策略时，可用本项目统一接入。
+
+套餐、应用密码及发件别名设置详见 [Fastmail 接入指南](providers/fastmail.md)。
 
 ## Zoho { #zoho }
 
@@ -46,6 +50,8 @@ Bridge 需要支持该功能的 Proton 套餐。在同一网络环境运行 Brid
 ## 阿里邮箱 { #aliyun-mail }
 
 中国大陆的常用服务器为 `imap.qiye.aliyun.com:993` 和 `smtp.qiye.aliyun.com:465`（均为 TLS）。用完整企业地址，并按管理员要求开启客户端访问和设置客户端凭据。其他区域或企业配置以管理员给出的主机为准。
+
+[阿里邮箱原生 MCP 服务](https://help.aliyun.com/zh/document_detail/2925708.html)由阿里云提供，用来授权智能体调用阿里邮箱的工具。本项目则在本机通过 IMAP/SMTP 接入，可把阿里邮箱与 Gmail、QQ、网易 163 放在同一个账户目录里。
 
 ## 腾讯企业邮箱 { #tencent-exmail }
 

@@ -42,7 +42,7 @@ def _nav_urls(config_name: str) -> list[str]:
 
 @pytest.mark.parametrize(
     ("config_name", "root", "page_count"),
-    [("mkdocs.yml", EN_ROOT, 18), ("mkdocs.zh.yml", ZH_ROOT, 12)],
+    [("mkdocs.yml", EN_ROOT, 21), ("mkdocs.zh.yml", ZH_ROOT, 15)],
 )
 def test_llms_index_links_to_each_published_documentation_page(config_name: str, root: str, page_count: int) -> None:
     config = load_config(config_file=str(REPOSITORY / config_name))
@@ -207,7 +207,21 @@ def test_strict_dual_build_emits_reciprocal_language_links_and_sitemaps(tmp_path
 
         config = load_config(config_file=str(REPOSITORY / config_name))
         lang = "zh-Hans" if root == ZH_ROOT else "en"
-        for page in get_navigation(get_files(config), config).pages:
+        nav_pages = get_navigation(get_files(config), config).pages
+        docs_dir = Path(config.docs_dir)
+        assert {page.file.src_uri for page in nav_pages} == {
+            path.relative_to(docs_dir).as_posix() for path in docs_dir.rglob("*.md")
+        }
+        stable_anchors = {"getting-started/": {"cursor", "hermes-agent"}, "providers/": PROVIDER_ANCHORS}
+        if root == EN_ROOT:
+            stable_anchors["guides/"] = {"imap-only-accounts", "read-a-long-message-in-chunks"}
+        else:
+            stable_anchors["security/"] = {"permission-recipes"}
+        for page_url, anchors in stable_anchors.items():
+            html = (output / page_url / "index.html").read_text(encoding="utf-8")
+            assert anchors <= set(re.findall(r'<h[23] id="([^"]+)"', html)), page_url
+
+        for page in nav_pages:
             page.read_source(config)
             title = page.meta.get("title")
             description = page.meta.get("description")
@@ -216,7 +230,7 @@ def test_strict_dual_build_emits_reciprocal_language_links_and_sitemaps(tmp_path
             assert description not in descriptions, page.file.src_uri
             descriptions.add(description)
             assert page.markdown is not None and page.markdown.startswith("# "), page.file.src_uri
-            frontmatter = (Path(config.docs_dir) / page.file.src_uri).read_text(encoding="utf-8").split("---\n", 2)[1]
+            frontmatter = (docs_dir / page.file.src_uri).read_text(encoding="utf-8").split("---\n", 2)[1]
             for key in ("title", "description"):
                 assert re.search(rf'^{key}: ".*"$', frontmatter, re.MULTILINE), page.file.src_uri
             if page.url == BLOG_URL:

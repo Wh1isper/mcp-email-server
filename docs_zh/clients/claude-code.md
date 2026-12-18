@@ -29,6 +29,8 @@ claude mcp add --transport stdio mcp-email-server -- uvx mcp-email-server@latest
 
 `--` 之后是服务命令及其参数。手动注册不会安装安全技能。有关配置作用域，参见 [Claude Code MCP 文档（英文）](https://code.claude.com/docs/en/mcp)。
 
+参照[三种权限组合](../security.md#permission-recipes)，选择严格只读、只存 IMAP 草稿或只向允许的收件人发信。
+
 ## 本地设置与验证
 
 在自己的终端运行 `uvx mcp-email-server@latest ui`，按[服务商指南](../providers.md)添加邮箱。插件把凭据录入交还给用户操作，不会替你启动管理界面或索要密码、令牌和一次性链接。插件入口为 `uvx --from mcp-email-server@latest mcp-email-server-plugin`，旧版缺少入口时会启动失败，不会退回旧的账户管理工具；插件版本与 Python 包版本独立。

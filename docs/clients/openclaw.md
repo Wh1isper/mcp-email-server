@@ -5,7 +5,7 @@ description: "Connect existing inboxes to OpenClaw with a local stdio server. Co
 
 # Connect email to OpenClaw
 
-Connect an existing Gmail, iCloud, Fastmail, Proton Mail Bridge, QQ Mail, NetEase 163, or custom IMAP inbox to OpenClaw. The local stdio server connects directly to your provider or Bridge. You do not need to provision a separate hosted agent inbox. OpenClaw can see mail content returned by the tools, so only connect accounts you trust it to access.
+Connect an existing Gmail or IMAP mailbox to OpenClaw over local `stdio`. When you ask, the server can query, organize, draft, or send to allowed recipients according to the account's grants. It does not provision a hosted agent inbox like [AgentMail](https://docs.agentmail.to/messages), or provide a watch trigger or inbound webhook that starts a run when mail arrives. OpenClaw can see mail content returned by the tools, so only connect accounts you trust it to access.
 
 ## 1. Configure your mailbox locally
 

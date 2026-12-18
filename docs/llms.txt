@@ -16,8 +16,11 @@ Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own
 - [Claude Code guide](https://mcp-email-server.wh1isper.top/clients/claude-code/): Plugin installation, updates, removal, safe setup, and direct stdio registration.
 - [Codex guide](https://mcp-email-server.wh1isper.top/clients/codex/): Local marketplace and ChatGPT desktop installation, or a direct stdio entry in Codex CLI.
 - [OpenClaw guide](https://mcp-email-server.wh1isper.top/clients/openclaw/): Connect a local stdio server to the Gateway and verify mail access.
+- [Hermes Agent guide](https://mcp-email-server.wh1isper.top/clients/hermes-agent/): Register local stdio and read selected mail in small chunks.
 - [Email Providers](https://mcp-email-server.wh1isper.top/providers/): IMAP and SMTP setup, app passwords, bridges, and OAuth2 limitations.
 - [Gmail IMAP and SMTP guide](https://mcp-email-server.wh1isper.top/providers/gmail-imap/): App Passwords, Workspace policies, Google's OAuth alternative, and duplicate Sent copies.
+- [iCloud Mail guide](https://mcp-email-server.wh1isper.top/providers/icloud-mail/): Set separate IMAP and SMTP usernames and check Apple App-Specific Password access.
+- [Fastmail guide](https://mcp-email-server.wh1isper.top/providers/fastmail/): Check plan eligibility, Mail app passwords, and sending aliases.
 - [Proton Mail Bridge guide](https://mcp-email-server.wh1isper.top/providers/proton-mail-bridge/): Mailbox details, loopback network scope, TLS mode, and authentication troubleshooting.
 - [QQ Mail and NetEase guide](https://mcp-email-server.wh1isper.top/providers/qq-netease-mail/): Personal and enterprise endpoints, client authorization codes, and Chinese-language IMAP search.
 - [MCP Tools](https://mcp-email-server.wh1isper.top/tools/): Available tools, inputs, permissions, results, and limits.

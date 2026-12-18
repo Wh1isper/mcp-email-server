@@ -28,6 +28,8 @@ description: "在 macOS 或 Windows 上让 Claude Desktop 连接本地 IMAP 和 
 
 彻底退出并重新启动 Claude Desktop。若找不到 `uvx`，在 macOS 用 `which uvx`，在 Windows 用 `where.exe uvx` 查找路径，填入 `command`；Windows 路径的反斜杠要按 JSON 规则转义。Claude Desktop 的本地配置不同于远程 Claude 连接器，也不同于 [Claude Code 插件](claude-code.md)。
 
+参照[三种权限组合](../security.md#permission-recipes)，选择严格只读、只存 IMAP 草稿或只向允许的收件人发信。
+
 ## 选择读取、草稿或发信权限
 
 - **只读：** 用 `list_available_accounts` 找到 `can_receive=true` 的昵称，再用 `list_emails_metadata` 检查收件箱。需要查看正文时，用 `get_emails_content` 并指定 `mark_as_read=false`。把账户的 `allowed_mutations` 设为 `[]` 可禁止写操作。

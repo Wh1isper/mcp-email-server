@@ -17,6 +17,8 @@ uvx mcp-email-server@latest ui
 
 Choose **Accounts → Add account** and follow your [provider's setup instructions](../providers.md). Enter the provider credential in the local browser, not in Claude. Configure IMAP first and use **Permissions & tags** to restrict mailbox writes. For a machine without a browser, use the [managed CLI setup](../configuration.md#managed-cli-setup) in your own terminal.
 
+Use the [three permission recipes](../guides.md#imap-only-accounts) to choose strict read-only, IMAP drafts without sending, or SMTP sending to allowed recipients.
+
 ## 2. Register the stdio server
 
 In Claude Desktop, open **Settings → Developer → Edit Config**, or open `claude_desktop_config.json` directly:

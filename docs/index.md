@@ -87,7 +87,7 @@ For a machine without a browser, follow [Managed CLI setup](configuration.md#man
 
     If the Gateway is running, add `--no-probe` and verify from an agent session.
 
-See the setup guides for [Claude Desktop](clients/claude-desktop.md), [Claude Code](clients/claude-code.md), [Codex](clients/codex.md), [Cursor](getting-started.md#cursor), [OpenClaw](clients/openclaw.md), or [Hermes Agent](getting-started.md#hermes-agent) for configuration paths and troubleshooting.
+See the setup guides for [Claude Desktop](clients/claude-desktop.md), [Claude Code](clients/claude-code.md), [Codex](clients/codex.md), [Cursor](getting-started.md#cursor), [OpenClaw](clients/openclaw.md), or [Hermes Agent](clients/hermes-agent.md) for configuration paths and troubleshooting.
 
 The [project plugin](guides.md#optional-codex-and-claude-code-plugin) bundles a
 local stdio server and a skill that hands account and credential changes back to
@@ -116,8 +116,8 @@ for provider checks and next steps.
 
 ## Supported email providers
 
-Use the provider guides for [Gmail](providers.md#gmail), [iCloud](providers.md#icloud),
-[Yahoo](providers.md#yahoo), [Fastmail](providers.md#fastmail), [Zoho](providers.md#zoho),
+Use the provider guides for [Gmail](providers.md#gmail), [iCloud Mail](providers/icloud-mail.md),
+[Yahoo](providers.md#yahoo), [Fastmail](providers/fastmail.md), [Zoho](providers.md#zoho),
 [Proton Mail Bridge](providers.md#proton-mail-bridge), [QQ Mail](providers.md#qq-mail),
 [NetEase](providers.md#netease), [Alibaba Mail](providers.md#aliyun-mail),
 [Tencent Exmail](providers.md#tencent-exmail), or [custom IMAP/SMTP](providers.md#custom-imap-smtp).

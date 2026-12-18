@@ -108,16 +108,7 @@ For local Cursor sessions, put the JSON entry above in `~/.cursor/mcp.json` for 
 
 ### Hermes Agent
 
-For a local Hermes Agent session, merge this entry into `~/.hermes/config.yaml` (or `$HERMES_HOME/config.yaml` if set):
-
-```yaml
-mcp_servers:
-  mcp-email-server:
-    command: uvx
-    args: ["mcp-email-server@latest", "stdio"]
-```
-
-Start a new session or run `/reload mcp`. Ask for `list_emails_metadata` first, then call `get_emails_content` for only the messages you need. Small results are less likely to cross Hermes Agent's MCP result size limit. See the [Hermes Agent MCP guide](https://hermesagent.com/docs/user-guide/features/mcp).
+See [Connect email to Hermes Agent](clients/hermes-agent.md) for the local YAML configuration, `/reload mcp`, and small results for multi-account mail workflows.
 
 ## Verify the connection
 

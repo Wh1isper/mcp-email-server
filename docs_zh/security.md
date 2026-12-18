@@ -46,6 +46,16 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 `allowed_mutations` 控制 `draft`、`append`、`organize`、`delete` 和 `send`。为账户显式设为 `[]` 即只读；省略账户级设置则继承策略。读取正文时保留 `mark_as_read=false`，避免尝试标已读。允许 `draft` 时，即使收件人允许列表为空，也可用 `save_draft` 保存不带收件人的草稿；保存草稿不通过 SMTP，也不发送。
 
+### 三种权限组合：只读、仅草稿与白名单发信 { #permission-recipes }
+
+| 目标       | SMTP | 账户权限与收件人                                                                                                                                                                                                                    |
+| ---------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 严格只读   | 关闭 | 显式设置 `allowed_mutations = []`。只关闭 SMTP 仍可能允许 IMAP 写入；省略此设置则会继承策略。                                                                                                                                       |
+| 仅草稿     | 关闭 | 设置 `allowed_mutations = ["draft"]`。设置 `drafts_mailbox`，或使用带唯一 `\Drafts` 标记的邮箱文件夹。`save_draft` 可传 `recipients=[]` 且不传 CC、BCC，由用户在邮件客户端补填并发送。传入的任何 To、CC、BCC 地址均须匹配允许列表。 |
+| 白名单发信 | 配置 | 授予 `send`，在 **Settings → Access & safety** 添加允许的地址或域名模式，例如 `*@example.com`。先运行 `uvx mcp-email-server@latest account test work outgoing`，仅验证 SMTP，不发送。                                               |
+
+不配置 SMTP 时，`send_email` 和 `forward_email` 会在访问邮件服务商前因缺少 SMTP 能力而失败。凭据保存在本地，工具返回的邮件内容仍可能进入连接模型的上下文。
+
 ## 发件人允许列表 { #sender-allowlist }
 
 `allowed_senders` 是来信过滤，不是 SMTP 发件身份授权。设置后，相关邮件读取和操作按解析后的发件地址匹配，不能把它当成邮件真实性验证。使用精确邮件工具撰写、转发或发送时，发件别名另受 `allowed_from_addresses` 约束，修改邮件头不能绕过此限制。详见[配置参考（英文）](https://mcp-email-server.wh1isper.top/configuration/)。
