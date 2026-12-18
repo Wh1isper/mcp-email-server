@@ -1,5 +1,6 @@
 ---
-title: Proton Mail Bridge MCP Server Setup & Troubleshooting
+title: "Set Up Proton Mail Bridge for Local Email MCP"
+description: "Connect Proton Mail Bridge to local IMAP and SMTP using its mailbox password. Match the loopback host, ports, and TLS settings and troubleshoot errors."
 ---
 
 # Connect Proton Mail Bridge

@@ -1,3 +1,8 @@
+---
+title: "OpenClaw 接入 Gmail、QQ、163 等本地 IMAP 和 SMTP 邮箱"
+description: "将现有邮箱接入 OpenClaw，配置本地 Gateway 注册和连接探测，先验证读取，再按需开启 SMTP 并限制收件人。"
+---
+
 # 将邮箱和 Gmail 接入 OpenClaw
 
 通过本地 stdio 接入已经在使用的 Gmail、iCloud、Fastmail、Proton Mail Bridge、QQ 邮箱、网易 163 或其他 IMAP 邮箱，不需要另开一个托管的智能体邮箱。OpenClaw 能看到工具返回的邮件内容，请只接入你信任它读取的账户。

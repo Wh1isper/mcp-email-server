@@ -1,5 +1,6 @@
 ---
-title: 本地邮箱 MCP 服务器：连接 Claude、Codex、Cursor 和 OpenClaw
+title: "本地邮箱 MCP 服务器：连接 Claude、Codex、Cursor 和 OpenClaw"
+description: "把多个现有邮箱接入 Claude、Codex、Cursor 或 OpenClaw，在本机通过 IMAP 搜索和整理邮件、保存草稿，并用 SMTP 向允许的收件人发信。"
 ---
 
 # 本地邮箱 MCP 服务器

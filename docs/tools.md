@@ -1,3 +1,8 @@
+---
+title: "Email MCP Tool Reference: Search, Read, Draft, Send, and Organize"
+description: "Explore 21 bounded IMAP and SMTP MCP tools for mail workflows. Check inputs, results, account permissions, allowlists, and attachment limits."
+---
+
 # MCP Tools
 
 mcp-email-server exposes bounded account discovery, message, mailbox, and

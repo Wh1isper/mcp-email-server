@@ -1,5 +1,6 @@
 ---
-title: Codex Email MCP Plugin & CLI Setup Guide
+title: "Set Up the Codex Email MCP Plugin or Connect via CLI"
+description: "Install the local email plugin from the Codex marketplace or configure stdio in Codex CLI. Verify account access and control where the client can send."
 ---
 
 # Connect email to Codex

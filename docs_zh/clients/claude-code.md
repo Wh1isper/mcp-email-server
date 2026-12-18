@@ -1,3 +1,8 @@
+---
+title: "Claude Code 邮箱 MCP 插件安装与安全配置指南"
+description: "在 Claude Code 中安装、更新或卸载邮箱插件，或手动注册本地 stdio 服务。通过自己的浏览器或终端录入邮箱凭据。"
+---
+
 # 将邮箱接入 Claude Code
 
 项目插件包含本地 stdio 服务器和 `safe-email-operations` 技能。若只需要工具，也可以手动注册，不必装插件。两个方式二选一，避免同一个服务被加载两次。

@@ -1,5 +1,6 @@
 ---
-title: Gmail MCP Server: Connect One or Multiple Gmail Accounts over Local IMAP & SMTP
+title: "Gmail MCP Server: Connect One or Multiple Accounts over IMAP and SMTP"
+description: "Connect one or more personal Gmail or Google Workspace accounts with App Passwords. Test IMAP and SMTP and avoid duplicate Sent copies."
 ---
 
 # Connect Gmail over IMAP and SMTP

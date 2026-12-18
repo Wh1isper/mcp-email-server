@@ -1,5 +1,6 @@
 ---
-title: Claude Code Email MCP Plugin & Safe Local Setup
+title: "Claude Code Email MCP Plugin Installation and Local Setup"
+description: "Install, update, or remove the Claude Code email plugin, or register stdio directly. Keep account credentials in your local browser or terminal."
 ---
 
 # Connect email to Claude Code

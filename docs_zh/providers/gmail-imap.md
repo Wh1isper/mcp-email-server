@@ -1,3 +1,8 @@
+---
+title: "Gmail MCP 服务器配置：应用专用密码与多个 Gmail 账户"
+description: "使用应用专用密码连接多个个人 Gmail 或 Workspace 账户。按账户昵称选择收件箱，验证 IMAP 和 SMTP，并避免重复保存已发送邮件。"
+---
+
 # 用本地 IMAP 和 SMTP 接入一个或多个 Gmail 账户
 
 `mcp-email-server` 用 Google 应用专用密码登录 Gmail，可在同一个本地目录里管理 Gmail、iCloud、Fastmail 和其他标准 IMAP 邮箱。若 Google Workspace 禁止 IMAP 或要求 OAuth，改用[谷歌的 Gmail MCP 服务](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)或组织认可的 Gmail API 工具；它与本项目的本地 IMAP 方式不同，需要授予相应 OAuth 权限。

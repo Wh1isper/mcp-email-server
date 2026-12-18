@@ -1,3 +1,8 @@
+---
+title: "How to Validate and Test the Email MCP Server"
+description: "Run GreenMail integration tests and verify code coverage, the local web UI, isolated package installs, and the documented platform security boundaries."
+---
+
 # Validation
 
 The repository includes a Docker-backed black-box baseline for the current

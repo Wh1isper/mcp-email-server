@@ -1,5 +1,6 @@
 ---
-title: Local IMAP & SMTP Email MCP Server for Claude, Cursor & Codex
+title: "Local IMAP and SMTP Email MCP Server for Claude, Codex, and More"
+description: "Connect multiple email accounts to Claude, Codex, Cursor, or OpenClaw through a local IMAP and SMTP server. Read, draft, and send with per-account controls."
 ---
 
 # Local email MCP server

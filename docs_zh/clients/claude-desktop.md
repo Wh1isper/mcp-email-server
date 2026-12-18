@@ -1,3 +1,8 @@
+---
+title: "Claude Desktop 接入本地邮箱 MCP：读取、草稿与发信"
+description: "在 macOS 或 Windows 上让 Claude Desktop 连接本地 IMAP 和 SMTP。验证只读访问、保存不发送的草稿，并限制允许的收件人。"
+---
+
 # 将邮箱接入 Claude Desktop
 
 在 macOS 或 Windows 上，Claude Desktop 可以启动本地 `mcp-email-server`。个人和工作邮箱可以一起接入：例如 Gmail、iCloud、Fastmail、Yahoo、Proton Mail Bridge、QQ 邮箱及网易邮箱。服务器直连邮件服务商或 Bridge，不另设邮件中转；Claude 仍能看到工具返回的内容。

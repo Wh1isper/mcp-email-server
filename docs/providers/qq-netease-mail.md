@@ -1,5 +1,6 @@
 ---
-title: QQ Mail & NetEase (163, 126, Yeah) MCP Server Setup
+title: "Set Up QQ Mail and NetEase 163, 126, or Yeah Mail via MCP"
+description: "Use client authorization codes to connect QQ and NetEase mailboxes. Diagnose Chinese search issues, IMAP client identification, and local header search."
 ---
 
 # Connect QQ Mail and NetEase Mail
