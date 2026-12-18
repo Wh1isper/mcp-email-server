@@ -78,7 +78,15 @@ For a machine without a browser, follow [Managed CLI setup](configuration.md#man
     Open the Plugins Directory in the ChatGPT desktop app, select the
     `mcp-email-server` marketplace, and install `mcp-email-server`.
 
-See the setup guides for [Claude Desktop](clients/claude-desktop.md), [Claude Code](clients/claude-code.md), [Codex](clients/codex.md), or [Cursor](getting-started.md#cursor) for configuration paths and troubleshooting.
+=== "OpenClaw"
+
+    ```bash
+    openclaw mcp add mcp-email-server --command uvx --arg mcp-email-server@latest --arg stdio
+    ```
+
+    If the Gateway is running, add `--no-probe` and verify from an agent session.
+
+See the setup guides for [Claude Desktop](clients/claude-desktop.md), [Claude Code](clients/claude-code.md), [Codex](clients/codex.md), [Cursor](getting-started.md#cursor), [OpenClaw](clients/openclaw.md), or [Hermes Agent](getting-started.md#hermes-agent) for configuration paths and troubleshooting.
 
 The [project plugin](guides.md#optional-codex-and-claude-code-plugin) bundles a
 local stdio server and a skill that hands account and credential changes back to

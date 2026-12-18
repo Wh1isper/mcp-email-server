@@ -17,6 +17,7 @@ nav:
       - Claude Desktop: clients/claude-desktop.md
       - Claude Code: clients/claude-code.md
       - Codex: clients/codex.md
+      - OpenClaw: clients/openclaw.md
   - Email Providers:
       - All Providers: providers.md
       - Gmail: providers/gmail-imap.md
@@ -41,6 +42,7 @@ plugins:
 
 theme:
   name: material
+  custom_dir: docs_overrides
   features:
     - navigation.tabs
     - navigation.sections
@@ -63,6 +65,28 @@ theme:
     repo: fontawesome/brands/github
 
 extra:
+  i18n_current_lang: en
+  i18n_en_root: https://mcp-email-server.wh1isper.top/
+  i18n_zh_root: https://mcp-email-server.wh1isper.top/zh/
+  i18n_paired_urls:
+    - ""
+    - getting-started/
+    - clients/claude-desktop/
+    - clients/claude-code/
+    - clients/codex/
+    - clients/openclaw/
+    - providers/
+    - providers/gmail-imap/
+    - providers/proton-mail-bridge/
+    - providers/qq-netease-mail/
+    - security/
+  alternate:
+    - name: English
+      link: https://mcp-email-server.wh1isper.top/
+      lang: en
+    - name: 简体中文
+      link: https://mcp-email-server.wh1isper.top/zh/
+      lang: zh-Hans
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/Wh1isper/mcp-email-server

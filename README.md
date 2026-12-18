@@ -2,6 +2,8 @@
 
 <!-- mcp-name: io.github.Wh1isper/mcp-email-server -->
 
+English | [简体中文](https://github.com/Wh1isper/mcp-email-server/blob/main/README.zh-CN.md) · [Documentation](https://mcp-email-server.wh1isper.top/) · [中文文档](https://mcp-email-server.wh1isper.top/zh/)
+
 [![Release](https://img.shields.io/github/v/release/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Wh1isper/mcp-email-server/main.yml?branch=main)](https://github.com/Wh1isper/mcp-email-server/actions/workflows/main.yml)
 [![Docs](https://img.shields.io/badge/docs-online-blue)](https://mcp-email-server.wh1isper.top/)
@@ -78,6 +80,14 @@ Then install `mcp-email-server` from that marketplace in the ChatGPT desktop
 Plugins Directory. The [plugin](https://mcp-email-server.wh1isper.top/guides/#optional-codex-and-claude-code-plugin)
 hands account and credential setup back to your local UI or terminal. Keep
 credentials and the one-time UI link out of chat.
+
+For **OpenClaw**, register the local stdio server from a terminal:
+
+```bash
+openclaw mcp add mcp-email-server --command uvx --arg mcp-email-server@latest --arg stdio
+```
+
+If the Gateway is running, add `--no-probe`. See the [OpenClaw guide](https://mcp-email-server.wh1isper.top/clients/openclaw/) for setup and verification.
 
 ### 3. Check your inbox
 

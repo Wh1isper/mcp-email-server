@@ -95,11 +95,24 @@ Add this server definition to the MCP client:
 
 Restart the client after changing its configuration.
 
-The JSON configuration above works with [Claude Desktop](clients/claude-desktop.md) and other clients that use `mcpServers`. For plugin or direct stdio setup in a coding client, see [Claude Code](clients/claude-code.md) or [Codex](clients/codex.md). Use the local UI or your own terminal to manage accounts and credentials.
+The JSON configuration above works with [Claude Desktop](clients/claude-desktop.md) and other clients that use `mcpServers`. For plugin or direct stdio setup in a coding client, see [Claude Code](clients/claude-code.md) or [Codex](clients/codex.md). For other local hosts, see [Cursor](#cursor), [Hermes Agent](#hermes-agent), or [OpenClaw](clients/openclaw.md). Use the local UI or your own terminal to manage accounts and credentials.
 
 ### Cursor
 
 For local Cursor sessions, put the JSON entry above in `~/.cursor/mcp.json` for all projects or `.cursor/mcp.json` at the project root for that project only. Merge it into `mcpServers` if the file already exists. Reload Cursor and check that `mcp-email-server` appears among the MCP servers. See [Cursor's MCP setup guide](https://cursor.com/guides/coding-agent-mcp) for configuration scope.
+
+### Hermes Agent
+
+For a local Hermes Agent session, merge this entry into `~/.hermes/config.yaml` (or `$HERMES_HOME/config.yaml` if set):
+
+```yaml
+mcp_servers:
+  mcp-email-server:
+    command: uvx
+    args: ["mcp-email-server@latest", "stdio"]
+```
+
+Start a new session or run `/reload mcp`. Ask for `list_emails_metadata` first, then call `get_emails_content` for only the messages you need. Small results are less likely to cross Hermes Agent's MCP result size limit. See the [Hermes Agent MCP guide](https://hermesagent.com/docs/user-guide/features/mcp).
 
 ## Verify the connection
 

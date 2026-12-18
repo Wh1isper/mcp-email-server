@@ -1,0 +1,21 @@
+# mcp-email-server
+
+> Windows、macOS 和 Linux 上的本地多账户邮箱 MCP 服务。通过 IMAP 读取、搜索与整理邮件，通过 SMTP 发送，支持 Claude Desktop、Claude Code、Codex、Cursor 和 OpenClaw。
+
+在自己的终端运行 `uvx mcp-email-server@latest ui`，仅在本地界面或交互式终端输入密码、应用专用密码和授权码。不要在聊天或 MCP 中请求、分享或保存凭据，也不要转发一次性界面链接。V2 已移除 `add_email_account`，MCP 不提供账户管理或凭据读取。连接的客户端可以看到返回的邮件内容。
+
+用 `uvx mcp-email-server@latest stdio` 启动本地 MCP。先用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。发信需要 SMTP、`send` 权限和收件人允许列表。空列表阻止发送、转发和 `save_to_mailbox`；有 `draft` 权限时仍可保存不含收件人的草稿。
+
+## 中文文档
+
+- [首页](https://mcp-email-server.wh1isper.top/zh/)：支持的客户端、服务商和本地安全边界。
+- [快速开始](https://mcp-email-server.wh1isper.top/zh/getting-started/)：设置账户、Cursor、Hermes Agent、存量迁移及 CLI。
+- [Claude Desktop](https://mcp-email-server.wh1isper.top/zh/clients/claude-desktop/)：macOS 和 Windows 配置、只读与发信权限。
+- [Claude Code](https://mcp-email-server.wh1isper.top/zh/clients/claude-code/)：插件生命周期和手动 stdio 注册。
+- [Codex](https://mcp-email-server.wh1isper.top/zh/clients/codex/)：项目 marketplace 和 Codex CLI 配置。
+- [OpenClaw](https://mcp-email-server.wh1isper.top/zh/clients/openclaw/)：Gateway 注册、探测与账户验证。
+- [邮箱服务商](https://mcp-email-server.wh1isper.top/zh/providers/)：服务器、端口、认证方式和 OAuth2 限制。
+- [Gmail](https://mcp-email-server.wh1isper.top/zh/providers/gmail-imap/)：应用专用密码、多个 Gmail 账户与 Sent 去重。
+- [Proton Mail Bridge](https://mcp-email-server.wh1isper.top/zh/providers/proton-mail-bridge/)：本地回环、邮箱参数和 TLS。
+- [QQ 邮箱和网易邮箱](https://mcp-email-server.wh1isper.top/zh/providers/qq-netease-mail/)：授权码、IMAP ID 和中文搜索。
+- [安全](https://mcp-email-server.wh1isper.top/zh/security/)：系统存储、只读权限、允许列表、附件与日志保护。
