@@ -30,6 +30,8 @@ uvx mcp-email-server@latest account test inbox incoming
 uvx mcp-email-server@latest account test inbox outgoing
 ```
 
+For the wire formats behind these workarounds and the related MIME decoding fixes, see the [V2 engineering article](../blog/local-email-mcp-architecture-and-imap-quirks.md).
+
 ## QQ Mail: searching Chinese subjects
 
 In the default `auto` encoding mode, searches against `imap.qq.com` send non-ASCII values as quoted UTF-8, for example `UID SEARCH CHARSET UTF-8 SUBJECT "会议"`. Other hosts use synchronizing UTF-8 literals by default. QQ Mail can misparse the literal form and return incorrect matches. This encoding choice is separate from the local header search mode below.

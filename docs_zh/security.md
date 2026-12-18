@@ -7,6 +7,8 @@ description: "了解 macOS Keychain、Linux 0600 SQLite 和 Windows NTFS 受保�
 
 此服务能读取私密邮件，也能在获得授权后写入邮箱、发送邮件或访问本地附件。先决定客户端可以接触哪些账户和操作，再逐项开放权限。只连接你信任的 MCP 客户端：即使服务在本地运行，客户端仍可收到邮件内容。
 
+[V2 架构实录](blog/local-email-mcp-architecture-and-imap-quirks.md)解释了为什么账户管理与 MCP stdio 分开，以及这条边界如何约束发信、草稿和邮箱写操作。
+
 ## 安全控制一览
 
 | 控制       | 默认行为与保护措施                                                                                                                    |

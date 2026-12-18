@@ -23,6 +23,8 @@ description: "用客户端授权码连接 QQ 邮箱或网易邮箱，核对收�
 
 运行 `uvx mcp-email-server@latest ui`，选预设并核对上表，把授权码或授权密码填到本地密码框，不要使用网页登录密码。保存后用 `uvx mcp-email-server@latest account test inbox incoming` 检查收信；若配置了 SMTP，再测试 `outgoing`，两处 `inbox` 均换成自己的昵称。
 
+关于搜索和客户端识别的指令格式，以及旧邮件的编码修复，见 [V2 架构与国内邮箱 IMAP 踩坑实录](../blog/local-email-mcp-architecture-and-imap-quirks.md)。
+
 ## QQ 邮箱：中文主题搜索
 
 默认的非 ASCII 搜索编码为 `auto`。对 `imap.qq.com`，服务器将中文关键词作为带引号的 UTF-8 发送，例如 `UID SEARCH CHARSET UTF-8 SUBJECT "会议"`。其他主机默认使用同步 UTF-8 字面量。QQ 邮箱可能误解字面量并返回错误结果；这与下面的本地邮件头搜索是两项不同的设置。

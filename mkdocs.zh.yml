@@ -24,4 +24,6 @@ nav:
       - Proton Mail Bridge: providers/proton-mail-bridge.md
       - QQ 邮箱与网易邮箱: providers/qq-netease-mail.md
   - 安全: security.md
+  - 技术博客:
+      - V2 架构与国内邮箱 IMAP 踩坑实录: blog/local-email-mcp-architecture-and-imap-quirks.md
   - 参与贡献（英文）: https://github.com/Wh1isper/mcp-email-server/blob/main/CONTRIBUTING.md
