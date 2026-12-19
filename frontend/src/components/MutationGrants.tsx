@@ -1,12 +1,20 @@
+import { useMessages, type Messages, type TextKey } from '../i18n/messages'
 import type { MutationClass } from '../types'
 
 export const ALL_MUTATIONS: MutationClass[] = ['draft', 'organize', 'delete', 'send', 'append']
-const labels: Record<MutationClass, string> = {
-  draft: 'Draft — save drafts',
-  organize: 'Organize — flags, tags, move and archive',
-  delete: 'Delete — trash or delete messages',
-  send: 'Send — send, reply and forward',
-  append: 'Append — import messages',
+const labels: Record<MutationClass, TextKey> = {
+  draft: 'grantsDraft',
+  organize: 'grantsOrganize',
+  delete: 'grantsDelete',
+  send: 'grantsSend',
+  append: 'grantsAppend',
+}
+const shortLabels: Record<MutationClass, TextKey> = {
+  draft: 'grantDraft',
+  organize: 'grantOrganize',
+  delete: 'grantDelete',
+  send: 'grantSend',
+  append: 'grantAppend',
 }
 const presets: Record<string, MutationClass[]> = {
   'read-write': ALL_MUTATIONS,
@@ -18,8 +26,8 @@ const presetFor = (value: MutationClass[]) => Object.entries(presets).find(([, g
   grants.length === value.length && grants.every((grant) => value.includes(grant)),
 )?.[0] ?? 'custom'
 
-export function grantSummary(grants: MutationClass[]): string {
-  return grants.length ? `Read + ${ALL_MUTATIONS.filter((grant) => grants.includes(grant)).join(', ')}` : 'Read only'
+export function grantSummary(grants: MutationClass[], m: Messages): string {
+  return grants.length ? m.readPlusGrants(ALL_MUTATIONS.filter((grant) => grants.includes(grant)).map((grant) => m[shortLabels[grant]])) : m.readOnly
 }
 
 export function MutationGrants({ id, value, onChange, disabled = false }: {
@@ -28,22 +36,23 @@ export function MutationGrants({ id, value, onChange, disabled = false }: {
   onChange: (value: MutationClass[]) => void
   disabled?: boolean
 }) {
+  const m = useMessages()
   return (
     <fieldset className="item-editor" disabled={disabled}>
-      <legend className="sr-only">Email permissions</legend>
-      <label htmlFor={`${id}-preset`}>Permission preset</label>
+      <legend className="sr-only">{m.emailPermissions}</legend>
+      <label htmlFor={`${id}-preset`}>{m.permissionPreset}</label>
       <select id={`${id}-preset`} value={presetFor(value)} onChange={(event) => {
         const preset = presets[event.target.value]
         if (preset) onChange([...preset])
       }}>
-        <option value="read-write">Read/write</option>
-        <option value="readonly">Read only</option>
-        <option value="draft-assistant">Draft assistant</option>
-        <option value="organizer">Organizer</option>
-        <option value="custom">Custom</option>
+        <option value="read-write">{m.readWrite}</option>
+        <option value="readonly">{m.readOnly}</option>
+        <option value="draft-assistant">{m.draftAssistant}</option>
+        <option value="organizer">{m.organizer}</option>
+        <option value="custom">{m.custom}</option>
       </select>
       <div className="checkbox-column">
-        {ALL_MUTATIONS.map((grant) => <label key={grant}><input type="checkbox" checked={value.includes(grant)} onChange={(event) => onChange(ALL_MUTATIONS.filter((item) => item === grant ? event.target.checked : value.includes(item)))} />{labels[grant]}</label>)}
+        {ALL_MUTATIONS.map((grant) => <label key={grant}><input type="checkbox" checked={value.includes(grant)} onChange={(event) => onChange(ALL_MUTATIONS.filter((item) => item === grant ? event.target.checked : value.includes(item)))} />{m[labels[grant]]}</label>)}
       </div>
     </fieldset>
   )

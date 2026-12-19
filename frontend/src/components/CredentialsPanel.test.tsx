@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { ApiError } from '../api'
+import { LocaleContext } from '../i18n/messages'
 import { createMockApi } from '../test/fakes'
 import { CredentialsPanel } from './CredentialsPanel'
 
@@ -16,10 +18,24 @@ const account = {
   outgoing_binding: 'ACTIVE' as const,
 }
 
+test('localizes the password guide while keeping its fixed secure destination', () => {
+  const panel = <CredentialsPanel api={createMockApi()} target={target}
+    account={{ ...account, email_address: 'synthetic_ui_fixture@gmail.com' }} onChanged={vi.fn()} onReload={async () => {}} />
+  const { rerender } = render(<LocaleContext.Provider value="en">{panel}</LocaleContext.Provider>)
+  expect(screen.getByRole('link', { name: 'Get Gmail password' }))
+    .toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#gmail')
+
+  rerender(<LocaleContext.Provider value="zh-Hans">{panel}</LocaleContext.Provider>)
+  const link = screen.getByRole('link', { name: '获取 Gmail 密码' })
+  expect(link).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/zh/providers/#gmail')
+  expect(link).toHaveAttribute('target', '_blank')
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+})
+
 test('clears a password after a failed submission and never writes browser storage', async () => {
   const user = userEvent.setup()
   const api = createMockApi()
-  vi.mocked(api.setCredential).mockRejectedValue(new Error('Credential backend unavailable.'))
+  vi.mocked(api.setCredential).mockRejectedValue(new ApiError(400, 'credential_store_unavailable', 'Bounded backend message'))
   const localSpy = vi.spyOn(Storage.prototype, 'setItem')
   render(<CredentialsPanel api={api} target={target} account={account} onReload={async () => {}} onChanged={vi.fn()} />)
 
@@ -27,7 +43,7 @@ test('clears a password after a failed submission and never writes browser stora
   await user.type(secret, 'sentinel-super-secret')
   await user.click(screen.getByRole('button', { name: 'Save password' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('Password storage unavailable.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Local password storage is unavailable.')
   expect(secret).toHaveValue('')
   expect(api.setCredential).toHaveBeenCalledWith('work', 'incoming', 'sentinel-super-secret', 4, target)
   expect(localSpy).not.toHaveBeenCalled()

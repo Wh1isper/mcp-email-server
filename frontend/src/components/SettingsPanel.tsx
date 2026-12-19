@@ -1,6 +1,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { CircleHelp, Import, ShieldCheck } from 'lucide-react'
 
+import { useMessages } from '../i18n/messages'
+
 import type { ManagementApi } from '../api'
 import type { CatalogTarget, ManagementStatus } from '../types'
 import { HealthPanel } from './HealthPanel'
@@ -44,6 +46,7 @@ export function SettingsPanel({
   reloadStatus: () => Promise<ManagementStatus | null>
   setupDetails: ReactNode
 }) {
+  const m = useMessages()
   const reloadTarget = useCallback(async () => {
     const status = await reloadStatus()
     return Boolean(status?.report && status.selected_catalog === target.expected_catalog && status.bootstrap_revision === target.expected_bootstrap_revision)
@@ -51,15 +54,15 @@ export function SettingsPanel({
 
   return (
     <section aria-labelledby="settings-heading">
-      <div className="page-heading"><h1 id="settings-heading">Settings</h1></div>
+      <div className="page-heading"><h1 id="settings-heading">{m.settings}</h1></div>
       <div className="settings-list">
-        <SettingsDisclosure icon={<ShieldCheck size={19} />} title="Access & safety">
+        <SettingsDisclosure icon={<ShieldCheck size={19} />} title={m.accessAndSafety}>
           <PolicyPanel api={api} target={target} onRevision={onPolicyRevision} onReloadTarget={reloadTarget} />
         </SettingsDisclosure>
-        <SettingsDisclosure icon={<Import size={19} />} title="Import legacy settings" defaultOpen={hasLegacySource}>
+        <SettingsDisclosure icon={<Import size={19} />} title={m.importLegacySettings} defaultOpen={hasLegacySource}>
           <ImportPanel api={api} hasLegacySource={hasLegacySource} onChanged={onChanged} onReloadTarget={reloadTarget} />
         </SettingsDisclosure>
-        <SettingsDisclosure icon={<CircleHelp size={19} />} title="Diagnostics & setup">
+        <SettingsDisclosure icon={<CircleHelp size={19} />} title={m.diagnosticsAndSetup}>
           <HealthPanel api={api} />
           {setupDetails}
         </SettingsDisclosure>

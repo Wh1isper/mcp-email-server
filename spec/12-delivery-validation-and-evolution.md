@@ -301,7 +301,11 @@ GreenMail fixture does not advertise every extension. The E2E
 path also includes an authenticated outgoing
 `MAIL FROM`/`RSET` check that submits no message, rotation, disablement, and explicit
 import. Browser E2E starts the installed UI process and exercises bootstrap,
-management workflows, refresh/logout/stale tabs, conflict, and shutdown.
+management workflows, refresh/logout/stale tabs, conflict, and shutdown. The
+UI language suite verifies document metadata and workflows in both languages,
+desktop and narrow layouts, unsaved state and uninterrupted sessions when
+switching, browser matching and fallback, same-origin persistence, and the
+browser storage boundary from spec 09.
 
 E2E must not use a developer keyring or real user config. Test fixtures have
 bounded cleanup and never print sentinel secrets. A dedicated native Windows

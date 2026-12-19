@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AtSign, LogOut, Mail, Settings2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { AtSign, Globe, LogOut, Mail, Settings2 } from 'lucide-react'
 
 import type { ManagementApi } from './api'
 import type { CatalogTarget, ManagementStatus } from './types'
@@ -7,6 +7,8 @@ import { AccountsPanel } from './components/AccountsPanel'
 import { errorMessage, StatusMessage } from './components/Feedback'
 import { SettingsPanel } from './components/SettingsPanel'
 import { StatusPanel } from './components/StatusPanel'
+import { isExplicitLocale, useLanguagePreference } from './i18n/language'
+import { LocaleContext, messages } from './i18n/messages'
 
 type View = 'accounts' | 'settings'
 
@@ -20,14 +22,21 @@ const legacyHasContent = (status: ManagementStatus | null): boolean => Boolean(
 )
 
 export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToken: string | null }) {
+  const { preference, locale, selectLanguage } = useLanguagePreference()
+  const m = messages[locale]
   const [auth, setAuth] = useState<'loading' | 'ready' | 'failed' | 'logged-out'>('loading')
-  const [authError, setAuthError] = useState('')
+  const [authError, setAuthError] = useState<unknown>(null)
   const [view, setView] = useState<View>('accounts')
   const [loggingOut, setLoggingOut] = useState(false)
-  const [logoutError, setLogoutError] = useState('')
+  const [logoutFailed, setLogoutFailed] = useState(false)
   const [managementStatus, setManagementStatus] = useState<ManagementStatus | null>(null)
   const [statusRefreshKey, setStatusRefreshKey] = useState(0)
   const [catalogRevisionHint, setCatalogRevisionHint] = useState<{ workspace: string; revision: number } | null>(null)
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale
+    document.title = m.appTitle
+  }, [locale, m.appTitle])
 
   useEffect(() => {
     let active = true
@@ -38,7 +47,7 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
         if (active) setAuth('ready')
       } catch (error) {
         if (active) {
-          setAuthError(errorMessage(error))
+          setAuthError(error)
           setAuth('failed')
         }
       }
@@ -60,50 +69,73 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
   const activeRevisionHint = catalogRevisionHint?.workspace === workspaceKey
     ? catalogRevisionHint.revision
     : null
-
-  if (auth === 'loading') return <main className="centered"><div className="spinner" aria-hidden="true" /><p role="status">Opening settings…</p></main>
-  if (auth === 'failed') return <main className="centered"><section className="auth-card" role="alert"><h1>Open a new settings link</h1><p>{authError}</p></section></main>
-  if (auth === 'logged-out') return <main className="centered"><section className="auth-card"><h1>Signed out</h1></section></main>
-
   const catalogReady = Boolean(catalogTarget && managementStatus?.report)
   const notifyConfigurationChanged = () => setStatusRefreshKey((current) => current + 1)
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand"><span className="brand-mark" aria-hidden="true"><AtSign size={19} strokeWidth={2.3} /></span><strong>mcp-email-server</strong></div>
-          <nav className="primary-nav" aria-label="Settings sections">
-            <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />Accounts</button>
-            <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />Settings</button>
-          </nav>
-          <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
-            setLogoutError('')
-            setLoggingOut(true)
-            void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutError('Could not sign out. Try again.')).finally(() => setLoggingOut(false))
-          }}><LogOut size={16} aria-hidden="true" />{loggingOut ? 'Signing out…' : 'Sign out'}</button>
-        </div>
-      </header>
-      <main id="main-content" className="content">
-        <StatusMessage message={logoutError} error />
-        <StatusPanel api={api} refreshKey={statusRefreshKey} catalogRevisionHint={activeRevisionHint} onStatusChange={setManagementStatus} onNavigate={setView}>
-          {(setupDetails, reloadStatus) => catalogReady && catalogTarget ? (
-            view === 'accounts'
-              ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} onChanged={notifyConfigurationChanged} />
-              : <SettingsPanel
-                  key={workspaceKey}
-                  api={api}
-                  target={catalogTarget}
-                  hasLegacySource={legacyHasContent(managementStatus)}
-                  onChanged={notifyConfigurationChanged}
-                  onPolicyRevision={(revision) => setCatalogRevisionHint({ workspace: workspaceKey, revision })}
-                  reloadStatus={reloadStatus}
-                  setupDetails={setupDetails}
-                />
-          ) : null}
-        </StatusPanel>
-      </main>
-    </div>
+    <LocaleContext.Provider value={locale}>
+      <div className="app-shell">
+        {auth === 'ready' ? <a className="skip-link" href="#main-content">{m.skipToMain}</a> : null}
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="header-identity">
+              <div className="brand"><span className="brand-mark" aria-hidden="true"><AtSign size={19} strokeWidth={2.3} /></span><strong>mcp-email-server</strong></div>
+              <label className="language-picker" title={m.language}>
+                <Globe size={16} aria-hidden="true" />
+                <span className="sr-only">{m.language}</span>
+                <select value={preference} onChange={(event) => {
+                  const next = event.target.value
+                  if (next === 'auto' || isExplicitLocale(next)) selectLanguage(next)
+                }}>
+                  <option value="auto" aria-label={m.autoLanguage}>{m.autoLanguageShort}</option>
+                  <option value="en" lang="en">English</option>
+                  <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+                </select>
+              </label>
+            </div>
+            {auth === 'ready' ? (
+              <div className="header-actions">
+                <nav className="primary-nav" aria-label={m.settingsSections}>
+                  <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />{m.accounts}</button>
+                  <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />{m.settings}</button>
+                </nav>
+                <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
+                  setLogoutFailed(false)
+                  setLoggingOut(true)
+                  void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutFailed(true)).finally(() => setLoggingOut(false))
+                }}><LogOut size={16} aria-hidden="true" />{loggingOut ? m.signingOut : m.signOut}</button>
+              </div>
+            ) : null}
+          </div>
+        </header>
+        {auth === 'ready' ? (
+          <main id="main-content" className="content">
+            <StatusMessage message={logoutFailed ? m.signOutFailed : ''} error />
+            <StatusPanel api={api} refreshKey={statusRefreshKey} catalogRevisionHint={activeRevisionHint} onStatusChange={setManagementStatus} onNavigate={setView}>
+              {(setupDetails, reloadStatus) => catalogReady && catalogTarget ? (
+                view === 'accounts'
+                  ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} onChanged={notifyConfigurationChanged} />
+                  : <SettingsPanel
+                      key={workspaceKey}
+                      api={api}
+                      target={catalogTarget}
+                      hasLegacySource={legacyHasContent(managementStatus)}
+                      onChanged={notifyConfigurationChanged}
+                      onPolicyRevision={(revision) => setCatalogRevisionHint({ workspace: workspaceKey, revision })}
+                      reloadStatus={reloadStatus}
+                      setupDetails={setupDetails}
+                    />
+              ) : null}
+            </StatusPanel>
+          </main>
+        ) : (
+          <main className="centered">
+            {auth === 'loading' ? <><div className="spinner" aria-hidden="true" /><p role="status">{m.openingSettings}</p></> : null}
+            {auth === 'failed' ? <section className="auth-card" role="alert"><h1>{m.openFreshLink}</h1><p>{errorMessage(authError, m)}</p></section> : null}
+            {auth === 'logged-out' ? <section className="auth-card"><h1>{m.signedOut}</h1></section> : null}
+          </main>
+        )}
+      </div>
+    </LocaleContext.Provider>
   )
 }
