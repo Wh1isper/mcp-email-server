@@ -26,6 +26,8 @@ description: "了解 macOS Keychain、Linux 0600 SQLite 和 Windows NTFS 受保�
 
 成功兑换后建立仅当前进程有效的随机会话，使用限制在该进程路径的 `HttpOnly`、`SameSite=Strict` cookie。写操作同时要求与启动地址完全一致的 Host 和 Origin、合法的同源 Fetch Metadata（若存在）、JSON 请求、会话 cookie 和独立 CSRF 请求头。前端只在内存中保留 CSRF 值。退出、停止或重启进程会使原会话失效。界面不提供读邮件或任意文件的 HTTP 路由；连接诊断用 `account test`。
 
+界面只会在当前源（含端口）的 `localStorage` 中保存手动选择的语言代码（`en` 或 `zh-Hans`）。切回「自动（浏览器）」会清除此项。账号配置、凭据、引导值、会话和 CSRF 值都不会写入 `localStorage` 或 `sessionStorage`。
+
 ## 托管模式的凭据存储 { #managed-credential-storage }
 
 - **macOS：** 通过 Python `keyring` 使用系统 Keychain。SQLite 目录存放账户与策略配置，托管邮箱密码不写入该目录。
@@ -40,7 +42,7 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 ## 收件人允许列表 { #recipient-allowlist }
 
-在 **Settings → Access & safety** 添加明确的邮箱地址，或在确有需要时用 `*@example.com` 限制为一个域。每个 To、Cc、Bcc 地址都要匹配。`allowed_recipients` 为空时，`send_email`、`forward_email` 和 `save_to_mailbox` 被阻止；不要将空列表理解为不限收件人。配置 `*` 则是明确开放所有合法收件人，尽量使用更窄的规则。发送同时需要 SMTP 和账户的 `send` 权限。
+在 **设置 → 访问与安全** 添加明确的邮箱地址，或在确有需要时用 `*@example.com` 限制为一个域。每个 To、Cc、Bcc 地址都要匹配。`allowed_recipients` 为空时，`send_email`、`forward_email` 和 `save_to_mailbox` 被阻止；不要将空列表理解为不限收件人。配置 `*` 则是明确开放所有合法收件人，尽量使用更窄的规则。发送同时需要 SMTP 和账户的 `send` 权限。
 
 ### 写操作权限与只读账户 { #mutation-grants-and-read-only-accounts }
 
@@ -52,7 +54,7 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 | ---------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 严格只读   | 关闭 | 显式设置 `allowed_mutations = []`。只关闭 SMTP 仍可能允许 IMAP 写入；省略此设置则会继承策略。                                                                                                                                       |
 | 仅草稿     | 关闭 | 设置 `allowed_mutations = ["draft"]`。设置 `drafts_mailbox`，或使用带唯一 `\Drafts` 标记的邮箱文件夹。`save_draft` 可传 `recipients=[]` 且不传 CC、BCC，由用户在邮件客户端补填并发送。传入的任何 To、CC、BCC 地址均须匹配允许列表。 |
-| 白名单发信 | 配置 | 授予 `send`，在 **Settings → Access & safety** 添加允许的地址或域名模式，例如 `*@example.com`。先运行 `uvx mcp-email-server@latest account test work outgoing`，仅验证 SMTP，不发送。                                               |
+| 白名单发信 | 配置 | 授予 `send`，在 **设置 → 访问与安全** 添加允许的地址或域名模式，例如 `*@example.com`。先运行 `uvx mcp-email-server@latest account test work outgoing`，仅验证 SMTP，不发送。                                                        |
 
 不配置 SMTP 时，`send_email` 和 `forward_email` 会在访问邮件服务商前因缺少 SMTP 能力而失败。凭据保存在本地，工具返回的邮件内容仍可能进入连接模型的上下文。
 
@@ -74,6 +76,6 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 ## TLS 证书验证 { #tls-certificate-verification }
 
-公网 IMAP/SMTP 应开启 **Verify the server certificate**（`verify_ssl = true`），并使用隐式 TLS 或 STARTTLS。只有在确认自己控制的回环 Bridge 无法正常验证自签名证书时，才可针对该端点关闭证书验证，仍保持加密。参见 [Proton Mail Bridge](providers/proton-mail-bridge.md)。不要把这一例外用于公开网络。
+公网 IMAP/SMTP 应开启 **验证服务器证书**（`verify_ssl = true`），并使用隐式 TLS 或 STARTTLS。只有在确认自己控制的回环 Bridge 无法正常验证自签名证书时，才可针对该端点关闭证书验证，仍保持加密。参见 [Proton Mail Bridge](providers/proton-mail-bridge.md)。不要把这一例外用于公开网络。
 
 如果另行使用 HTTP MCP，而不是本地 stdio，先阅读[传输安全（英文）](https://mcp-email-server.wh1isper.top/transports/)。默认 Host 和 Origin 校验不替代网络访问控制和认证。

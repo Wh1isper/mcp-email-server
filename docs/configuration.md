@@ -64,6 +64,14 @@ default opens the one-time URL directly in the browser; `--no-open` requires an
 attached terminal and prints the URL only there. A noninteractive invocation
 fails before serving rather than exposing its bootstrap token in logs.
 
+The top-bar language selector defaults to **Auto (Browser)**, which follows the
+browser's language preferences for English and Simplified Chinese and falls back
+to English. An explicit choice is stored in that browser profile's local storage
+for the exact UI origin, including the port. Returning to Auto clears it. Use the
+same browser profile and fixed `--port PORT` to retain an explicit choice across
+launches. If browser storage is blocked, the choice works for the current page.
+It is independent of the configuration directory and session lifetime.
+
 After authentication and status inspection, a truly empty installation issues
 one CSRF-protected POST that prepares `managed.sqlite3` in the same private
 directory as the active source and bootstrap sidecar. The POST rechecks the

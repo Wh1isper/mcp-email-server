@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { en } from '../i18n/en'
 import { ALL_MUTATIONS, grantSummary, MutationGrants } from './MutationGrants'
 
 function Editor() {
   const [grants, setGrants] = useState([...ALL_MUTATIONS])
-  return <><MutationGrants id="test" value={grants} onChange={setGrants} /><output>{grantSummary(grants)}</output></>
+  return <><MutationGrants id="test" value={grants} onChange={setGrants} /><output>{grantSummary(grants, en)}</output></>
 }
 
 test('presets edit only the fixed grants and checkboxes derive the preset', async () => {

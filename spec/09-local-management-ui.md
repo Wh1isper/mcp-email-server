@@ -190,8 +190,8 @@ text.
 The account detail editor supports adding and removing sender address/display name pairs. Blank names in new rows inherit the account name. An empty list keeps primary-only sending.
 
 The frontend is React + TypeScript built with Vite. One top bar contains the
-product name, **Accounts**, **Settings**, and **Sign out**. There are exactly
-two primary destinations:
+product name, language selector, **Accounts**, **Settings**, and **Sign out**.
+There are exactly two primary destinations:
 
 - **Accounts** owns account creation, editing, pause/enable, removal, and each
   account's **Password** workflow. Rows show the complete address and one
@@ -200,6 +200,21 @@ two primary destinations:
   **Diagnostics & setup**. Closed sections neither fetch nor mutate data.
   **Setup details** lives in **Diagnostics & setup** and appears inline only
   for a setup problem that needs recovery.
+
+The top-bar language selector is available at desktop and mobile widths,
+including on the launch and sign-out screens. **Auto** follows the first supported
+browser preference (English or Simplified Chinese) and falls back to English.
+**English** and **简体中文** override it immediately. Switching translates the
+page title and language, controls, validation, and existing feedback without
+remounting the active workspace, discarding edits, or making API requests.
+User data, brand names without a localized form, and wire values stay unchanged.
+
+The only persisted UI preference is an explicit locale (`en` or `zh-Hans`) in
+the `mcp-email-server:ui-language` `localStorage` entry. Auto removes this entry.
+Unknown stored values are ignored. If storage is denied, switching still works
+for the current page. The preference belongs to a browser profile and exact
+loopback origin (including port); `--port 0` remains the default. Storage holds
+no account configuration, credentials, bootstrap values, or session/CSRF tokens.
 
 Setup remains persistent context rather than a peer destination. There is no
 permanent footer or healthy-state banner. Empty and settled states with no next
@@ -230,17 +245,20 @@ Outlook / M365 guidance is also available as a standalone documentation link.
 The local preset table supplies credential hints and placeholders. Edit mode
 omits the picker and links to a guide inferred from the incoming endpoint or
 address. The **Password** workflow links to the matching provider guide when the
-address is recognized. Provider links use fixed HTTPS documentation anchors
-with `target="_blank" rel="noopener noreferrer"`; they contain no user input,
-account information, or session values. There is no network discovery, external
-asset load, or read-only connection preview.
+address is recognized. Provider links use identical fixed anchors on the English
+or Simplified Chinese provider guide page, with
+`target="_blank" rel="noopener noreferrer"`; they contain no user input, account
+information, or session values. There is no network discovery, external asset
+load, or read-only connection preview.
 
 Suggestions change only while their fields remain untouched. Editing existing
 identity MUST NOT silently rename its nickname or sender name. Incoming, optional
 outgoing, account details, and permissions/tags are separate, flat form
 disclosures. Selecting a transport changes the standard port only if the port
-is untouched. Invalid fields open their containing disclosure and receive focus.
-After creation, credential rotation and removal stay in that account's
+is untouched. The first invalid field opens its containing disclosure and
+receives focus, an invalid indicator, and an associated inline message in the
+selected language. The message remains after focus moves and clears when the
+field is corrected. After creation, credential rotation and removal stay in that account's
 **Password** context rather than a separate global credential workspace. Because
 bounded cleanup is catalog-wide and cleanup rows can outlive a removed account,
 **Accounts** shows its cleanup action only when the doctor summary reports
@@ -333,8 +351,11 @@ MCP-App, or unintended source-map files enter artifacts.
    individual policy-item editing with both empty
    semantics, hidden settled-ready status, checkbox-confirmed import
    preview/apply, explicit conflict reload without replay, secret clearing, logout,
-   and process shutdown. Backend tests prove that policy-only legacy TOML and
-   environment configuration always requires reviewed import.
+   and process shutdown. Localization E2E covers browser matching and fallback,
+   live switching without extra requests or discarded edits, same-origin reload,
+   localized validation and workflows, mobile width, and unavailable storage.
+   Backend tests prove that policy-only legacy TOML and environment configuration
+   always requires reviewed import.
 6. Route inventory proves no mail workflow, generic RPC, debug/OpenAPI, remote
    binding, MCP App, or filesystem-browser surface.
 7. Frontend lint/typecheck/unit/build pass from the lockfile and generated assets

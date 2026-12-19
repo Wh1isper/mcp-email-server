@@ -664,3 +664,216 @@ test('reviews and imports a policy-only legacy configuration', async ({ page }) 
     await ui.stop()
   }
 })
+
+const languageStorageKey = 'mcp-email-server:ui-language'
+
+async function captureLocalizedEditor(page: Page, locale: string) {
+  const captureDir = process.env.MCP_EMAIL_UI_LANGUAGE_SCREENSHOTS
+  if (captureDir) mkdirSync(captureDir, { recursive: true })
+  for (const [layout, width, height] of [['desktop', 1120, 870], ['mobile', 390, 800]] as const) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (captureDir) {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await page.mouse.move(0, 0)
+      await page.screenshot({ path: join(captureDir, `ui-${locale}-${layout}.png`), fullPage: true, animations: 'disabled' })
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 720 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.setViewportSize({ width: 1120, height: 870 })
+}
+
+test('Auto matches Simplified Chinese and switching preserves the editor and cookie session', async ({ browser }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi()
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1120, height: 870 }, deviceScaleFactor: 2, colorScheme: 'light' })
+  const page = await context.newPage()
+  const html = page.locator('html')
+  const language = page.locator('.language-picker select')
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(request.url()))
+
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await expect(page.getByRole('heading', { name: '暂无账号' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: '界面语言' })).toHaveValue('auto')
+    await expect(html).toHaveAttribute('lang', 'zh-Hans')
+    await expect(page).toHaveTitle('本地邮件管理')
+    expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([])
+
+    await page.getByRole('button', { name: '添加账号' }).click()
+    await page.getByLabel('邮箱地址').fill('locale-demo@example.test')
+    const provider = page.getByRole('button', { name: 'QQ 邮箱' })
+    await provider.click()
+    await expect(provider).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByLabel('密码或应用专用密码')).toHaveAttribute('placeholder', '授权码')
+    const guide = page.locator('.provider-context').getByRole('link')
+    const outlook = page.getByRole('link', { name: 'Outlook / M365 (OAuth2)' })
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/zh/providers/#qq-mail')
+    await expect(outlook).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/zh/providers/#outlook-microsoft-365')
+    await expect(guide).toHaveAttribute('target', '_blank')
+    await expect(guide).toHaveAttribute('rel', 'noopener noreferrer')
+    await captureLocalizedEditor(page, 'zh-Hans')
+    await language.selectOption('en')
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en')
+    await expect(page.getByRole('button', { name: 'QQ Mail' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#qq-mail')
+    await expect(outlook).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365')
+    await captureLocalizedEditor(page, 'en')
+    await language.selectOption('auto')
+
+    const before = requests.length
+    const secret = page.locator('#incoming-secret')
+    const login = page.locator('#incoming-username')
+    const submit = page.locator('form.account-editor .form-actions button').first()
+    await page.setViewportSize({ width: 390, height: 800 })
+    await submit.click()
+    await expect(secret).toBeFocused()
+    await expect(secret).toHaveAttribute('aria-invalid', 'true')
+    await expect(secret).toHaveAttribute('aria-describedby', 'provider-credential-hint incoming-secret-error')
+    await expect(secret.locator('..').getByRole('alert')).toHaveText('此项为必填项。')
+    await secret.fill(incomingSecret)
+    await expect(secret).not.toHaveAttribute('aria-invalid')
+    await expect(secret).toHaveAttribute('aria-describedby', 'provider-credential-hint')
+    const incoming = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^收信服务器$/ }) })
+    if (!(await incoming.evaluate((details) => (details as HTMLDetailsElement).open))) await incoming.locator('summary').click()
+    await expect(page.getByLabel('收信服务器', { exact: true })).toHaveValue('imap.qq.com')
+    await login.fill('')
+    await incoming.locator('summary').click()
+    await submit.click()
+    await expect(login).toBeFocused()
+    await expect(login).toHaveAttribute('aria-invalid', 'true')
+    await expect(login.locator('..').getByRole('alert')).toHaveText('此项为必填项。')
+
+    const url = page.url()
+    await language.focus()
+    await language.selectOption('en')
+    await expect(html).toHaveAttribute('lang', 'en')
+    await expect(page).toHaveTitle('Local Email Management')
+    await expect(login).not.toBeFocused()
+    await expect(login).toHaveAttribute('aria-invalid', 'true')
+    await expect(login).toHaveAccessibleDescription('This field is required.')
+    await expect(login.locator('..').getByRole('alert')).toHaveText('This field is required.')
+    await expect(page.getByLabel('Email address')).toHaveValue('locale-demo@example.test')
+    await expect(page.getByLabel('Login name')).toBeVisible()
+    await expect(secret).toHaveValue(incomingSecret)
+    expect(requests.slice(before)).toEqual([])
+    expect(page.url()).toBe(url)
+    expect(await page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) })))
+      .toEqual({ local: [[languageStorageKey, 'en']], session: [] })
+
+    await language.selectOption('auto')
+    await expect(html).toHaveAttribute('lang', 'zh-Hans')
+    expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([])
+    await login.fill('locale-demo@example.test')
+    await expect(login).not.toHaveAttribute('aria-invalid')
+    await expect(login.locator('..').getByRole('alert')).toHaveCount(0)
+    await submit.click()
+    await expect(page.getByRole('heading', { name: 'locale-demo@example.test' })).toBeVisible()
+    await expect(page.getByText('邮箱账号已添加。')).toBeVisible()
+    await language.selectOption('en')
+    await expect(page.getByText('Email account added.')).toBeVisible()
+
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'locale-demo@example.test' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en')
+    await expect(html).toHaveAttribute('lang', 'en')
+    await language.selectOption('zh-Hans')
+    await page.getByRole('button', { name: '密码', exact: true }).click()
+    await expect(page.getByText('已保存密码', { exact: true })).toBeVisible()
+    await page.getByLabel('新密码或应用专用密码').fill(rotatedSecret)
+    await page.getByRole('button', { name: '保存密码' }).click()
+    await expect(page.getByText('已保存 IMAP 密码。')).toBeVisible()
+    await expect(page.getByLabel('新密码或应用专用密码')).toBeEmpty()
+    await page.getByRole('button', { name: '退出登录' }).click()
+    await expect(page.getByRole('heading', { name: '已退出登录' })).toBeVisible()
+    expect(await page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) })))
+      .toEqual({ local: [[languageStorageKey, 'zh-Hans']], session: [] })
+  } finally {
+    await context.close()
+    await ui.stop()
+  }
+})
+
+test('language switches keep the import review and unsaved policy without reloading either', async ({ browser }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi(legacyConfig)
+  const context = await browser.newContext({ locale: 'zh-SG' })
+  const page = await context.newPage()
+  const language = page.locator('.language-picker select')
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(request.url()))
+
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await page.getByRole('button', { name: '导入旧版设置' }).click()
+    await expect(page.getByText('1 个账号可导入')).toBeVisible()
+    await page.getByText('来源详情', { exact: true }).click()
+    await expect(page.getByText(/密码来源：旧版设置文件/)).toBeVisible()
+    await page.getByRole('checkbox', { name: '我已核对这些更改。' }).check()
+    const before = requests.length
+    await language.selectOption('en')
+    await expect(page.getByRole('checkbox', { name: 'I reviewed these changes.' })).toBeChecked()
+    await language.selectOption('zh-Hans')
+    await expect(page.getByRole('heading', { name: '导入预览' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: '我已核对这些更改。' })).toBeChecked()
+    expect(requests.slice(before)).toEqual([])
+    await page.getByRole('button', { name: '导入设置' }).click()
+    await expect(page.getByText('重启 MCP 客户端以使用这些设置。')).toBeVisible()
+
+    await page.getByText('访问与安全', { exact: true }).click()
+    await page.getByLabel('权限预设').selectOption('readonly')
+    await page.getByRole('button', { name: '添加收件人' }).click()
+    const recipient = page.getByLabel('收件人 1', { exact: true })
+    await page.getByRole('button', { name: '保存安全设置' }).click()
+    await expect(recipient).toBeFocused()
+    await expect(recipient).toHaveAccessibleDescription('此项为必填项。')
+    await recipient.fill('allowed@example.test')
+    await expect(recipient).not.toHaveAttribute('aria-invalid')
+    const beforePolicySwitch = requests.length
+    await language.selectOption('en')
+    await expect(page.getByLabel('Permission preset')).toHaveValue('readonly')
+    await expect(page.getByLabel('Recipient 1', { exact: true })).toHaveValue('allowed@example.test')
+    await language.selectOption('auto')
+    await expect(page.getByLabel('收件人 1', { exact: true })).toHaveValue('allowed@example.test')
+    expect(requests.slice(beforePolicySwitch)).toEqual([])
+    await page.getByRole('button', { name: '保存安全设置' }).click()
+    await expect(page.getByText('安全设置已保存。')).toBeVisible()
+    expect(await page.evaluate(() => Object.entries(localStorage))).toEqual([])
+  } finally {
+    await context.close()
+    await ui.stop()
+  }
+})
+
+test('an unsupported browser locale falls back to English even if storage is blocked', async ({ browser }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi()
+  const context = await browser.newContext({ locale: 'fr-FR' })
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => { throw new DOMException('Storage is disabled for this test', 'SecurityError') },
+    })
+  })
+
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
+    const language = page.getByRole('combobox', { name: 'Language' })
+    await expect(language).toHaveValue('auto')
+    await language.selectOption('zh-Hans')
+    await expect(page.getByRole('heading', { name: '账号', exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: '界面语言' })).toHaveValue('zh-Hans')
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible()
+    await expect(language).toHaveValue('auto')
+    expect(errors).toEqual([])
+  } finally {
+    await context.close()
+    await ui.stop()
+  }
+})

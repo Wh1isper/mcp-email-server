@@ -1,16 +1,17 @@
 import type { Endpoint } from './types'
+import type { Locale, Messages, TextKey } from './i18n/messages'
 
-const providersPage = 'https://mcp-email-server.wh1isper.top/providers/'
+const documentationOrigin = 'https://mcp-email-server.wh1isper.top'
 
 type ConnectionPreset = { host: string; port: number; startTls?: true }
 export type ProviderId = 'gmail' | 'icloud' | 'fastmail' | 'yahoo' | 'zoho' | 'proton' | 'qq' | 'netease' | 'aliyun' | 'tencent' | 'custom'
 export type ProviderPreset = {
   id: ProviderId
-  name: string
+  name: string | { key: TextKey }
   guide: string
   domains: readonly string[]
-  credHint: string
-  placeholder: string
+  credHint: TextKey
+  placeholder: TextKey
   incoming?: ConnectionPreset
   outgoing?: ConnectionPreset
   autoExpandIncoming?: true
@@ -20,65 +21,68 @@ export const providerPresets: readonly ProviderPreset[] = [
   {
     id: 'gmail', name: 'Gmail', guide: 'gmail', domains: ['gmail.com', 'googlemail.com'],
     incoming: { host: 'imap.gmail.com', port: 993 }, outgoing: { host: 'smtp.gmail.com', port: 465 },
-    credHint: 'Use a Google App Password (requires 2-Step Verification).', placeholder: 'App password',
+    credHint: 'gmailHint', placeholder: 'appPassword',
   },
   {
     id: 'icloud', name: 'iCloud', guide: 'icloud', domains: ['icloud.com', 'me.com', 'mac.com'],
     incoming: { host: 'imap.mail.me.com', port: 993 }, outgoing: { host: 'smtp.mail.me.com', port: 587, startTls: true },
-    credHint: 'Use an Apple App-Specific Password. IMAP login may be the part before @.', placeholder: 'App-specific password',
+    credHint: 'icloudHint', placeholder: 'appSpecificPassword',
   },
   {
     id: 'fastmail', name: 'Fastmail', guide: 'fastmail', domains: ['fastmail.com'],
     incoming: { host: 'imap.fastmail.com', port: 993 }, outgoing: { host: 'smtp.fastmail.com', port: 465 },
-    credHint: 'Create a Mail app password in Fastmail Privacy & Security settings.', placeholder: 'App password',
+    credHint: 'fastmailHint', placeholder: 'appPassword',
   },
   {
     id: 'yahoo', name: 'Yahoo', guide: 'yahoo', domains: ['yahoo.com'],
     incoming: { host: 'imap.mail.yahoo.com', port: 993 }, outgoing: { host: 'smtp.mail.yahoo.com', port: 465 },
-    credHint: 'Generate an app password in Yahoo Account Security.', placeholder: 'App password',
+    credHint: 'yahooHint', placeholder: 'appPassword',
   },
   {
     id: 'zoho', name: 'Zoho', guide: 'zoho', domains: ['zoho.com'],
     incoming: { host: 'imap.zoho.com', port: 993 }, outgoing: { host: 'smtp.zoho.com', port: 465 },
-    credHint: 'Enable IMAP in Zoho Mail. Paid custom domains use imappro.zoho.com.', placeholder: 'App password',
+    credHint: 'zohoHint', placeholder: 'appPassword',
   },
   {
     id: 'proton', name: 'Proton Bridge', guide: 'proton-mail-bridge', domains: ['proton.me', 'protonmail.com', 'pm.me'],
     incoming: { host: '127.0.0.1', port: 1143, startTls: true }, outgoing: { host: '127.0.0.1', port: 1025, startTls: true },
-    credHint: 'Run Proton Bridge locally and enter the Bridge username and password.', placeholder: 'Bridge password', autoExpandIncoming: true,
+    credHint: 'protonHint', placeholder: 'bridgePassword', autoExpandIncoming: true,
   },
   {
-    id: 'qq', name: 'QQ Mail', guide: 'qq-mail', domains: ['qq.com'],
+    id: 'qq', name: { key: 'qqMail' }, guide: 'qq-mail', domains: ['qq.com'],
     incoming: { host: 'imap.qq.com', port: 993 }, outgoing: { host: 'smtp.qq.com', port: 465 },
-    credHint: 'Enable IMAP/SMTP in QQ Webmail and use the authorization code (授权码).', placeholder: 'Authorization code',
+    credHint: 'qqHint', placeholder: 'authorizationCode',
   },
   {
-    id: 'netease', name: 'NetEase', guide: 'netease', domains: ['163.com', '126.com', 'yeah.net'],
+    id: 'netease', name: { key: 'neteaseMail' }, guide: 'netease', domains: ['163.com', '126.com', 'yeah.net'],
     incoming: { host: 'imap.163.com', port: 993 }, outgoing: { host: 'smtp.163.com', port: 465 },
-    credHint: 'Enable IMAP/SMTP in NetEase Webmail and use the authorization code (授权密码).', placeholder: 'Authorization code',
+    credHint: 'neteaseHint', placeholder: 'authorizationCode',
   },
   {
-    id: 'aliyun', name: 'Alibaba Mail', guide: 'aliyun-mail', domains: [],
+    id: 'aliyun', name: { key: 'alibabaMail' }, guide: 'aliyun-mail', domains: [],
     incoming: { host: 'imap.qiye.aliyun.com', port: 993 }, outgoing: { host: 'smtp.qiye.aliyun.com', port: 465 },
-    credHint: 'Enable third-party access in Alibaba Mail and use a client password.', placeholder: 'Client password',
+    credHint: 'aliyunHint', placeholder: 'clientPassword',
   },
   {
-    id: 'tencent', name: 'Tencent Exmail', guide: 'tencent-exmail', domains: [],
+    id: 'tencent', name: { key: 'tencentExmail' }, guide: 'tencent-exmail', domains: [],
     incoming: { host: 'imap.exmail.qq.com', port: 993 }, outgoing: { host: 'smtp.exmail.qq.com', port: 465 },
-    credHint: 'Enable third-party IMAP/SMTP and generate a client password (客户端专用密码).', placeholder: 'Client password',
+    credHint: 'tencentHint', placeholder: 'clientPassword',
   },
 ]
 
 export const customProvider: ProviderPreset = {
-  id: 'custom', name: 'Custom IMAP/SMTP', guide: 'custom-imap-smtp', domains: [],
-  credHint: "Enter your provider's IMAP and SMTP server details below.", placeholder: 'Password or app password', autoExpandIncoming: true,
+  id: 'custom', name: { key: 'customImapSmtp' }, guide: 'custom-imap-smtp', domains: [],
+  credHint: 'customHint', placeholder: 'passwordOrAppPassword', autoExpandIncoming: true,
 }
 
-const outlookProvider = { guide: 'outlook-microsoft-365' }
+export const providerName = (provider: ProviderPreset, m: Messages): string =>
+  typeof provider.name === 'string' ? provider.name : m[provider.name.key]
+
+export const outlookProvider = { guide: 'outlook-microsoft-365' }
 const outlookDomains = ['outlook.com', 'hotmail.com', 'live.com']
 
-export const providerGuideUrl = (provider: { guide: string }): string => `${providersPage}#${provider.guide}`
-export const outlookGuideUrl = providerGuideUrl(outlookProvider)
+export const providerGuideUrl = (provider: { guide: string }, locale: Locale): string =>
+  `${documentationOrigin}${locale === 'zh-Hans' ? '/zh' : ''}/providers/#${provider.guide}`
 
 function emailDomain(email: string): string {
   return /^[^@\s]+@([^@\s]+)$/.exec(email.trim().toLowerCase())?.[1] ?? ''

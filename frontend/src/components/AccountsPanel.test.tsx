@@ -432,7 +432,7 @@ test('hides stale account actions when a post-write refresh fails', async () => 
   await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
   expect(await screen.findByText(/change was saved, but the latest account state could not be refreshed/i)).toBeVisible()
-  expect(screen.getByText('Account refresh failed.')).toBeVisible()
+  expect(screen.getByText('Something went wrong. Try again.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Refresh accounts' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Password' })).not.toBeInTheDocument()
 })

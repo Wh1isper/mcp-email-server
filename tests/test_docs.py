@@ -75,7 +75,10 @@ def test_published_provider_anchors_match_readme_and_frontend_links(config_name:
     readme_anchors = set(re.findall(rf"{re.escape(providers_url)}#([a-z0-9-]+)", readme))
     preset_anchors = set(re.findall(r"\bguide: '([a-z0-9-]+)'", presets))
 
-    assert f"const providersPage = '{EN_ROOT}providers/'" in presets
+    # Frontend tests exercise the locale-specific URL builder; here verify that
+    # its fixed documentation origin and anchors match both published pages.
+    assert f"const documentationOrigin = '{EN_ROOT.rstrip('/')}'" in presets
+    assert providers_url in {f"{EN_ROOT}providers/", f"{ZH_ROOT}providers/"}
     assert readme_anchors == PROVIDER_ANCHORS
     assert preset_anchors == PROVIDER_ANCHORS
     assert headings >= PROVIDER_ANCHORS

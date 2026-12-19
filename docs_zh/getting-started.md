@@ -13,9 +13,11 @@ description: "用 uvx 和本地管理界面添加邮箱，连接 Claude、Codex�
 uvx mcp-email-server@latest ui
 ```
 
-保持终端打开，在自动打开的本机浏览器中选择 **Accounts → Add account**。如果要手动打开浏览器，在交互式终端给上面的命令加 `--no-open`，然后在本机浏览器打开终端打印的一次性链接。
+保持终端打开，在自动打开的本机浏览器中选择 **账号 → 添加账号**。如果要手动打开浏览器，在交互式终端给上面的命令加 `--no-open`，然后在本机浏览器打开终端打印的一次性链接。
 
-选用服务商预设或填写自定义配置。给账户设一个容易区分的昵称，如 `work`。在 **Incoming server** 中核对主机、端口、TLS 方式和用户名，并在本地填入凭据。需要发送时才启用 **Outgoing mail (SMTP)**。在 **Permissions & tags** 下限制写操作，保存后关闭不再使用的管理界面。
+顶部的界面语言可以选 **自动（浏览器）**、**English** 或 **简体中文**，切换时保留未保存的内容。自动模式按浏览器的偏好匹配受支持的语言，没有匹配时用英语。手动选择只在同一浏览器配置和同源地址（含端口）保留。默认端口是临时分配的；如需下次继续使用同一语言，启动时可用 `--port PORT` 指定同一固定端口。
+
+选用服务商预设或填写自定义配置。给账户设一个容易区分的昵称，如 `work`。在 **收信服务器** 中核对主机、端口、TLS 方式和用户名，并在本地填入凭据。需要发送时才启用 **发信（SMTP）**。在 **权限与标签** 下限制写操作，保存后关闭不再使用的管理界面。
 
 ### 从源码检出运行 { #version-availability }
 
@@ -50,13 +52,13 @@ uvx mcp-email-server@latest ui
 
 1. 让客户端调用 `list_available_accounts`，选一个 `can_receive=true` 的账户。
 2. 用昵称作为 `account_name`，调用 `list_emails_metadata` 查看 `INBOX` 的近期邮件摘要。此操作不会标记已读。
-3. 如果配了 SMTP，先用 `uvx mcp-email-server@latest account test work outgoing` 检查连接，将 `work` 换成自己的昵称。该命令验证登录和 `MAIL FROM`，不提交 `RCPT TO` 或 `DATA`，因此不会发出邮件，也不能证明最终可投递。真正发信前须允许 `send`，并在 **Settings → Access & safety** 中加入目标收件人。
+3. 如果配了 SMTP，先用 `uvx mcp-email-server@latest account test work outgoing` 检查连接，将 `work` 换成自己的昵称。该命令验证登录和 `MAIL FROM`，不提交 `RCPT TO` 或 `DATA`，因此不会发出邮件，也不能证明最终可投递。真正发信前须允许 `send`，并在 **设置 → 访问与安全** 中加入目标收件人。
 
 如果列表为空，检查设置与客户端是否以同一个系统用户运行。如果能看到账号但操作报错，核对 IMAP/SMTP 主机、用户名和 TLS 模式，或查看[故障排查（英文）](https://mcp-email-server.wh1isper.top/troubleshooting/)。
 
 ## 升级到 Local Email App V2 { #upgrading-to-local-email-app-v2 }
 
-V2 已移除 `add_email_account`，没有替代的 MCP 账户管理工具。删除调用它的提示词和自动化，升级后重启客户端以刷新工具列表。旧 TOML 环境仍可按 legacy 模式使用；若要转入托管模式，在界面选择 **Import legacy settings**，先看预览再确认导入。导入不修改原 TOML 或旧 Keyring 条目。已有托管目录升级时，先停止旧进程并保留一致的私密备份，再同时升级 UI、CLI、MCP；不要把只降级 Python 包当成目录回滚。
+V2 已移除 `add_email_account`，没有替代的 MCP 账户管理工具。删除调用它的提示词和自动化，升级后重启客户端以刷新工具列表。旧 TOML 环境仍可按 legacy 模式使用；若要转入托管模式，在界面选择 **导入旧版设置**，先看预览再确认导入。导入不修改原 TOML 或旧 Keyring 条目。已有托管目录升级时，先停止旧进程并保留一致的私密备份，再同时升级 UI、CLI、MCP；不要把只降级 Python 包当成目录回滚。
 
 ## 运行官方容器镜像 { #run-the-official-container-image }
 

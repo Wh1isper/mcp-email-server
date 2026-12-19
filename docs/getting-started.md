@@ -31,6 +31,13 @@ Keep the terminal open while you use the local browser tab. The command listens
 on `127.0.0.1` and opens a one-time link. Use `--no-open` to print the link to an
 attached terminal or `--port PORT` to choose the loopback port.
 
+Use the language selector in the top bar to switch between **Auto (Browser)**,
+**English**, and **简体中文** without losing unsaved work. Auto follows your
+browser's preferred supported language and falls back to English. To keep a
+manual choice between launches, open the UI in the same browser profile and
+reuse the same loopback port with `--port PORT`; the default chooses a temporary
+port each time.
+
 1. Under **Accounts**, choose **Add account**. Pick your provider or enter an
    email address to match a known domain. For a custom company address, select
    your provider to apply its server settings. Follow **Setup guide** for the

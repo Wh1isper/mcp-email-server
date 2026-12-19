@@ -374,6 +374,16 @@ stalled logout does not delay the result. A refresh that fails before any row is
 `Metadata projection refresh failed` with the exception class and value-free
 traceback locations, without exception text, source lines, or frame locals.
 
+## The UI language resets after relaunch
+
+A manual language choice follows the browser profile and UI origin, including
+its port. With the default `--port 0`, a new launch can receive a different port.
+Reuse a free fixed port with `mcp-email-server ui --port PORT` and open the fresh
+launch link in the same browser profile. Private browsing, clearing site data,
+or disabling browser storage can also reset the choice. **Auto (Browser)**
+always follows your browser's preferred supported language and falls back to
+English.
+
 ## The UI cannot load or authenticate
 
 On Windows, the UI claims its listening port exclusively. When using an explicit

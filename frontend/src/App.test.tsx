@@ -1,9 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { RevisionConflictError } from './api'
+import { ApiError, RevisionConflictError } from './api'
 import { App } from './App'
+import { LANGUAGE_STORAGE_KEY } from './i18n/language'
 import { createMockApi } from './test/fakes'
+
+afterEach(() => { localStorage.removeItem(LANGUAGE_STORAGE_KEY) })
 
 test('exchanges bootstrap and presents account-first navigation', async () => {
   const api = createMockApi()
@@ -48,13 +51,22 @@ test('logout invalidates the UI session and removes settings controls', async ()
   expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
 })
 
-test('shows bounded recovery guidance when bootstrap is stale', async () => {
+test('retranslates recovery guidance without retrying an expired bootstrap', async () => {
+  const user = userEvent.setup()
   const api = createMockApi()
-  vi.mocked(api.exchangeBootstrap).mockRejectedValue(new Error('The launch link is invalid or expired.'))
+  vi.mocked(api.exchangeBootstrap).mockRejectedValue(new ApiError(401, 'bootstrap_rejected', 'The launch link is invalid or expired.'))
   render(<App api={api} bootstrapToken="stale" />)
 
   expect(await screen.findByRole('heading', { name: 'Open a new settings link' })).toBeInTheDocument()
-  expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
+  expect(document.documentElement.lang).toBe('en')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'zh-Hans')
+  expect(screen.getByRole('heading', { name: '请打开新的设置链接' })).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('请运行 mcp-email-server ui 打开新的设置链接。')
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  expect(document.documentElement.lang).toBe('zh-Hans')
+  expect(document.title).toBe('本地邮件管理')
+  expect(api.exchangeBootstrap).toHaveBeenCalledOnce()
+  expect(api.session).not.toHaveBeenCalled()
 })
 
 test('keeps settings available after an unsuccessful sign-out', async () => {

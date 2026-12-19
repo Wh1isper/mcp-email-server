@@ -1,4 +1,5 @@
-import { customProvider, mailSuggestion, outlookGuideUrl, providerGuideUrl, providerPresets, resolveProvider } from './providerPresets'
+import { en } from './i18n/en'
+import { customProvider, mailSuggestion, outlookProvider, providerGuideUrl, providerName, providerPresets, resolveProvider } from './providerPresets'
 
 const providerFixtures = [
   ['gmail', 'Gmail', 'gmail', 'imap.gmail.com', 993, false, 'smtp.gmail.com', 465, false, ['gmail.com', 'googlemail.com'], 'App password'],
@@ -29,10 +30,13 @@ test.each(providerFixtures.map((fixture) => ({ id: fixture[0], fixture })))('$id
   const email = 'fiction@company.example.test'
   const suggestion = mailSuggestion(email, provider)
   const login = id === 'proton' ? '' : email
-  expect(suggestion.provider).toMatchObject({ id, name, placeholder })
+  expect(suggestion.provider).toBe(provider)
+  expect(providerName(provider, en)).toBe(name)
+  expect(en[provider.placeholder]).toBe(placeholder)
   expect(suggestion.incoming).toEqual(endpoint(imapHost, imapPort, imapStart, login))
   expect(suggestion.outgoing).toEqual(endpoint(smtpHost, smtpPort, smtpStart, login))
-  expect(providerGuideUrl(provider)).toBe(`${guideBase}${slug}`)
+  expect(providerGuideUrl(provider, 'en')).toBe(`${guideBase}${slug}`)
+  expect(providerGuideUrl(provider, 'zh-Hans')).toBe(`https://mcp-email-server.wh1isper.top/zh/providers/#${slug}`)
   for (const domain of domains) expect(resolveProvider(`Fiction@${domain.toUpperCase()}`)).toBe(provider)
 })
 
@@ -52,7 +56,7 @@ test.each(['outlook.com', 'hotmail.com', 'live.com'])('leaves servers blank for 
   expect(suggestion.provider).toBeUndefined()
   expect(suggestion.incoming.host).toBe('')
   expect(suggestion.outgoing.host).toBe('')
-  expect(outlookGuideUrl).toBe(`${guideBase}outlook-microsoft-365`)
+  expect(providerGuideUrl(outlookProvider, 'en')).toBe(`${guideBase}outlook-microsoft-365`)
   expect(mailSuggestion(address, customProvider)).toMatchObject({ provider: customProvider, requiresOAuth: false })
 })
 
@@ -65,8 +69,11 @@ test('guesses unknown hosts but keeps explicit Custom settings manual', () => {
   const custom = mailSuggestion(email, customProvider)
   expect(custom.incoming).toEqual(endpoint('', 993, false, email))
   expect(custom.outgoing).toEqual(endpoint('', 465, false, email))
-  expect(custom.provider).toMatchObject({ name: 'Custom IMAP/SMTP', placeholder: 'Password or app password', autoExpandIncoming: true })
-  expect(providerGuideUrl(customProvider)).toBe(`${guideBase}custom-imap-smtp`)
+  expect(custom.provider).toBe(customProvider)
+  expect(providerName(customProvider, en)).toBe('Custom IMAP/SMTP')
+  expect(en[customProvider.placeholder]).toBe('Password or app password')
+  expect(customProvider.autoExpandIncoming).toBe(true)
+  expect(providerGuideUrl(customProvider, 'en')).toBe(`${guideBase}custom-imap-smtp`)
 })
 
 test.each([

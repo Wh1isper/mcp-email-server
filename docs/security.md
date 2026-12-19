@@ -108,6 +108,10 @@ Password fields live only in the active account editor or that account's
 an optional SMTP section is disabled, when the selected account or credential
 role changes, and when the component unmounts. Secrets
 never enter URLs, browser storage, responses, logs, or conflict summaries.
+The UI's only `localStorage` entry is an explicit language code (`en` or
+`zh-Hans`), scoped to the browser origin including its port. Auto removes it.
+Account configuration, credentials, and bootstrap, session, and CSRF values
+are never written to `localStorage` or `sessionStorage`.
 
 Web/application errors expose only bounded categories and fixed safe messages,
 never exception text. Management access logs contain only a fixed operation id,
