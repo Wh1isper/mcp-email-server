@@ -297,7 +297,8 @@ async def test_content_adapter_propagates_cancellation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_attachment_adapter_forwards_sender_policy_and_maps_response() -> None:
+@pytest.mark.parametrize("attachment_id", [None, "outer:2"])
+async def test_attachment_adapter_forwards_sender_policy_and_maps_response(attachment_id: str | None) -> None:
     handler = Mock()
     handler.incoming_client.fetch_attachment = AsyncMock(
         return_value={
@@ -307,7 +308,9 @@ async def test_attachment_adapter_forwards_sender_policy_and_maps_response() -> 
             "content": b"document",
         }
     )
-    command = DownloadAttachmentCommand("work", "1", "document.pdf", "downloads/document.pdf", "Archive")
+    command = DownloadAttachmentCommand(
+        "work", "1", "document.pdf", "downloads/document.pdf", "Archive", attachment_id=attachment_id
+    )
 
     response = await ClassicReadProvider(handler).fetch_attachment(command, _account())
 
@@ -317,6 +320,7 @@ async def test_attachment_adapter_forwards_sender_policy_and_maps_response() -> 
         "document.pdf",
         "Archive",
         allowed_senders=["allowed@example.test"],
+        attachment_id=attachment_id,
         enable_pgp_decryption=False,
     )
 

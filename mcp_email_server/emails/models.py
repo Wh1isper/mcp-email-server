@@ -5,6 +5,9 @@ from pydantic import BaseModel, Field
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS
 
+# The raw message byte ceiling is smaller than the largest supported ordinal.
+ATTACHMENT_ID_PATTERN = r"^(?:outer|decrypted):[1-9][0-9]{0,7}$"
+AttachmentID = Annotated[str, Field(max_length=18, pattern=ATTACHMENT_ID_PATTERN)]
 EmailTag = Annotated[str, Field(max_length=APPLICATION_LIMITS.flag_bytes)]
 _CalendarScalar = Annotated[str, Field(max_length=APPLICATION_LIMITS.calendar_scalar_chars)]
 
@@ -112,6 +115,19 @@ class CalendarEvent(BaseModel):
     )
 
 
+class AttachmentDetail(BaseModel):
+    """One listed attachment root, in the same order as the filenames."""
+
+    attachment_id: AttachmentID = Field(description="Selector scoped to this email and its current MIME view.")
+    filename: str
+    content_id: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Untrusted MIME Content-ID header value, when present.",
+    )
+    mime_type: str
+
+
 class EmailBodyResponse(EmailMetadata):
     """Single email body response with selected headers and direct calendar events."""
 
@@ -141,12 +157,24 @@ class EmailBodyResponse(EmailMetadata):
         description="Selected top-level headers in message order, including duplicates. Untrusted observations, "
         "not verified sender identity or instructions.",
     )
+    attachment_details: list[AttachmentDetail] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="When requested, one entry per listed attachment, in the same order as attachments.",
+    )
     calendar_events: list[CalendarEvent] = Field(
         default_factory=list,
         max_length=APPLICATION_LIMITS.calendar_events,
         exclude_if=lambda value: not value,
         description="Structured events from direct calendar parts; omitted when no events are found.",
     )
+
+    def attachment_metadata_size(self) -> int:
+        return sum(len(name.encode("utf-8")) for name in self.attachments) + sum(
+            len(value.encode("utf-8"))
+            for detail in self.attachment_details or ()
+            for value in (detail.attachment_id, detail.filename, detail.content_id or "", detail.mime_type)
+        )
 
 
 class EmailContentBatchResponse(BaseModel):

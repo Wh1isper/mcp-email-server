@@ -82,6 +82,7 @@ from mcp_email_server.emails.calendar import CalendarEventKey, parse_calendar_ev
 from mcp_email_server.emails.content_view import read_content_view
 from mcp_email_server.emails.headers import ContentHeaderLimitError, select_content_headers
 from mcp_email_server.emails.models import (
+    AttachmentDetail,
     AttachmentDownloadResponse,
     CalendarEvent,
     EmailBodyResponse,
@@ -1856,21 +1857,39 @@ class EmailClient:
             return
         yield part, False
 
+    @staticmethod
+    def _listed_attachment_name(part: Message, is_attachment: bool) -> str | None:
+        filename = part.get_filename() if is_attachment else None
+        return filename if isinstance(filename, str) and filename else None
+
+    @staticmethod
+    def _attachment_id(ordinal: int, *, decrypted: bool) -> str:
+        view = "decrypted" if decrypted else "outer"
+        return f"{view}:{ordinal}"
+
     def _find_attachment_part(
-        self, message: Message, name: str, *, signed_content_only: bool = False
+        self,
+        message: Message,
+        name: str,
+        *,
+        signed_content_only: bool = False,
+        attachment_id: str | None = None,
     ) -> Message | None:
-        """Match listed attachment roots, preferring exact names over NFC aliases."""
+        """Match a listed root by explicit ID or, when omitted, by exact/NFC name."""
         normalized_name = self._normalize_attachment_name(name)
         fallback = None
+        ordinal = 0
         for part, is_attachment in self._iter_content_parts(message, signed_content_only=signed_content_only):
-            if not is_attachment:
+            filename = self._listed_attachment_name(part, is_attachment)
+            if filename is None:
                 continue
-            filename = part.get_filename()
-            if not isinstance(filename, str) or not filename:
-                continue
-            if filename == name:
+            ordinal += 1
+            if attachment_id is not None:
+                if attachment_id == self._attachment_id(ordinal, decrypted=signed_content_only):
+                    return part if filename == name else None
+            elif filename == name:
                 return part
-            if fallback is None and self._normalize_attachment_name(filename) == normalized_name:
+            elif fallback is None and self._normalize_attachment_name(filename) == normalized_name:
                 fallback = part
         return fallback
 
@@ -1962,6 +1981,7 @@ class EmailClient:
         decrypted_content: Message | None = None,
         include_calendar: bool = False,
         include_html: bool = False,
+        include_attachment_details: bool = False,
     ) -> dict[str, Any]:
         """Parse raw email data into a structured dictionary.
 
@@ -1993,16 +2013,26 @@ class EmailClient:
         # Get body content
         body = ""
         html_body = ""  # Fallback if no text/plain
-        attachments = []
+        attachments: list[str] = []
+        attachment_details: list[AttachmentDetail] = []
 
         decrypted = decrypted_content is not None
         content = email_message if decrypted_content is None else decrypted_content
         for part, is_attachment in self._iter_content_parts(content, signed_content_only=decrypted):
             content_type = part.get_content_type()
             if is_attachment:
-                filename = part.get_filename()
-                if isinstance(filename, str) and filename:
+                filename = self._listed_attachment_name(part, is_attachment)
+                if filename is not None:
                     attachments.append(filename)
+                    if include_attachment_details:
+                        attachment_details.append(
+                            AttachmentDetail(
+                                attachment_id=self._attachment_id(len(attachments), decrypted=decrypted),
+                                filename=filename,
+                                content_id=str(part.get("Content-ID", "")) or None,
+                                mime_type=content_type,
+                            )
+                        )
             elif content_type == "text/plain":
                 body += self._decode_text_part(part)
             elif content_type == "text/html" and not body:
@@ -2058,6 +2088,8 @@ class EmailClient:
                 else []
             ),
         }
+        if include_attachment_details:
+            email_data["attachment_details"] = attachment_details
         if include_html and not decrypted:
             selected_html = self._extract_html_body(content)
             if selected_html is not None:
@@ -3189,6 +3221,7 @@ class EmailClient:
         *,
         enable_pgp_decryption: bool = False,
         include_html: bool = False,
+        include_attachment_details: bool = False,
     ) -> dict[str, Any] | None:
         del mark_as_read  # Compatibility argument; the application owns the mutation.
         validate_imap_uid(email_id)
@@ -3237,6 +3270,7 @@ class EmailClient:
                     decrypted_content=view.content if view.pgp_status == "decrypted" else None,
                     include_calendar=True,
                     include_html=include_html and view.pgp_status is None,
+                    include_attachment_details=include_attachment_details,
                 )
                 if view.pgp_status is not None:
                     email_data["pgp_status"] = view.pgp_status
@@ -3266,6 +3300,7 @@ class EmailClient:
         allowed_senders: list[str] | None = None,
         *,
         enable_pgp_decryption: bool = False,
+        attachment_id: str | None = None,
     ) -> dict[str, Any]:
         """Fetch a specific attachment without performing a filesystem write.
 
@@ -3275,6 +3310,7 @@ class EmailClient:
             mailbox: The mailbox to search in (default: "INBOX").
             allowed_senders: Optional sender allowlist; when set, a non-allowed sender's
                 message is treated as not found and its body is never fetched.
+            attachment_id: Optional exact selector from the current MIME view.
 
         Returns:
             A dictionary with download result information.
@@ -3314,9 +3350,13 @@ class EmailClient:
 
             # Use the same roots as the list, including single-part messages,
             # without allowing a nested attachment to shadow a listed filename.
-            part = self._find_attachment_part(view.content, attachment_name, signed_content_only=decrypted)
+            part = self._find_attachment_part(
+                view.content, attachment_name, signed_content_only=decrypted, attachment_id=attachment_id
+            )
             attachment_data = self._attachment_content(part) if part is not None else None
             if attachment_data is None:
+                if attachment_id is not None:
+                    raise ValueError("Attachment not available for this attachment_id and attachment_name")
                 if decrypted:
                     raise ValueError("Attachment not found in decrypted email")
                 msg = f"Attachment '{attachment_name}' not found in email {email_id}"

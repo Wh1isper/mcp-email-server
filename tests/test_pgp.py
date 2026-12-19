@@ -175,13 +175,23 @@ async def test_gpg_decrypts_real_unnamed_binary_or_armored_ciphertext(
     view = await content_view.read_content_view(parsed, enable_pgp_decryption=True)
     assert view.pgp_status == "decrypted"
     client = ClassicEmailHandler(email_settings).incoming_client
-    result = client._parse_email_data(raw, parsed=parsed, decrypted_content=view.content, include_calendar=True)
+    result = client._parse_email_data(
+        raw, parsed=parsed, decrypted_content=view.content, include_calendar=True, include_attachment_details=True
+    )
     assert result["body"].split() == ["decrypted", "body", "label"] and result["attachments"] == ["encrypted.asc"]
     [event] = result["calendar_events"]
     assert event.summary == "Private invite" and event.meeting_urls == []
-    attachment = client._find_attachment_part(view.content, "encrypted.asc", signed_content_only=True)
+    [detail] = result["attachment_details"]
+    assert detail.attachment_id == "decrypted:1" and detail.filename == "encrypted.asc"
+    attachment = client._find_attachment_part(
+        view.content, "encrypted.asc", signed_content_only=True, attachment_id=detail.attachment_id
+    )
     assert attachment is not None and client._attachment_content(attachment) == b"private bytes"
     assert client._find_attachment_part(view.content, "signature.asc", signed_content_only=True) is None
+    assert (
+        client._find_attachment_part(view.content, "encrypted.asc", signed_content_only=True, attachment_id="outer:1")
+        is None
+    )
 
 
 @pytest.mark.parametrize("msys", [False, True], ids=["native-windows", "msys2"])

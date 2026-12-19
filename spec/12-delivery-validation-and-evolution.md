@@ -69,7 +69,10 @@ Spec 06 attachment-root selection and export semantics are implemented in
 structured `.eml`/multipart exports, subtree shadowing, exact Unicode filename
 precedence and normalized fallback. `tests/e2e/test_stdio_greenmail.py` verifies
 listing, both MCP transfer modes, decoded bytes/MIME-tree preservation and unread
-state through real SMTP/IMAP. Published behavior is documented in `docs/tools.md`.
+state through real SMTP/IMAP. For explicit selectors, verify opt-in details, MIME
+order independent of HTML references, duplicate-name selection through both
+transfer modes, and failure without fallback. Lock the additive MCP schemas in
+the catalog fixture. Published behavior is documented in `docs/tools.md`.
 Existing application, artifact, MCP and native Windows suites remain the policy,
 size-limit, serialized-result and filesystem-security gates.
 

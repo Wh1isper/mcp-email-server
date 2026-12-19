@@ -25,6 +25,7 @@ from mcp_email_server.application.reads import (
     ReadProviderError,
 )
 from mcp_email_server.emails.models import (
+    AttachmentDetail,
     CalendarEvent,
     EmailBodyResponse,
     EmailContentBatchResponse,
@@ -172,6 +173,42 @@ async def test_content_service_maps_snapshot_provider_keywords_to_semantic_tags(
 
     assert result.emails[0].provider_keywords == ["$label4", "provider-keyword"]
     assert result.emails[0].semantic_tags == ["todo"]
+
+
+@pytest.mark.asyncio
+async def test_attachment_details_count_toward_content_header_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(reads_module, "APPLICATION_LIMITS", replace(APPLICATION_LIMITS, aggregate_header_bytes=256))
+    authority, factory, provider = _ports()
+    email = _body("1")
+    email.attachments = ["image.png"]
+    response = EmailContentBatchResponse(emails=[email], requested_count=1, retrieved_count=1, failed_ids=[])
+    provider.get_content = AsyncMock(return_value=response)
+    service = EmailContentService(authority, factory, Mock())
+    assert (await service.execute(GetEmailContentQuery("work", ("1",)))).retrieved_count == 1
+
+    email.attachment_details = [
+        AttachmentDetail(attachment_id="outer:1", filename="image.png", mime_type="image/png", content_id="é" * 128)
+    ]
+    with pytest.raises(ReadProviderError, match="email headers exceed"):
+        await service.execute(GetEmailContentQuery("work", ("1",), include_attachment_details=True))
+
+
+@pytest.mark.parametrize("attachment_id", ["", "0", "outer:0", "outer:02", "OUTER:2", "outer:2\n", "outer:123456789"])
+@pytest.mark.asyncio
+async def test_malformed_attachment_selector_fails_before_authority_or_filesystem(attachment_id: str) -> None:
+    authority, factory, _provider = _ports(initial=_account(downloads=True, content=True))
+    artifacts = Mock()
+    command = DownloadAttachmentCommand("work", "1", "image.png", attachment_id=attachment_id)
+
+    with pytest.raises(ValueError, match="Invalid attachment_id"):
+        await AttachmentContentService(authority, factory).execute(command)
+    with pytest.raises(ValueError, match="Invalid attachment_id"):
+        await AttachmentDownloadService(authority, factory, artifacts).execute(command)
+
+    authority.resolve.assert_not_called()
+    factory.open.assert_not_called()
+    artifacts.preflight.assert_not_called()
+    artifacts.write.assert_not_called()
 
 
 @pytest.mark.asyncio

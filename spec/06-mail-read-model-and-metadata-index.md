@@ -437,8 +437,28 @@ returns a bounded cleanup warning without deleting an unverified path.
 Attachment lookup MUST use the same attachment-root traversal as body retrieval:
 include a named top-level single-part attachment and prune attachment subtrees.
 A nested file inside an attached message or multipart entity MUST NOT shadow an
-outer listed filename. Exact filenames take precedence over NFC-normalized
-fallback matches; identical duplicate names retain first-match ordering.
+outer listed filename. Without an `attachment_id`, exact filenames take precedence
+over NFC-normalized fallback matches; identical duplicate names retain first-match
+ordering.
+
+`get_emails_content` retains its `attachments` filename list. Only when
+`include_attachment_details` is true, also return `attachment_details` with one
+entry per listed filename, in the same traversal order (including duplicates).
+Each entry has `attachment_id`, `filename`, `mime_type`, and the untrusted MIME
+`content_id` header value if present. The Content-ID is observation metadata,
+not a selector. MIME body leaves, unnamed attachment roots, and descendants of
+attachment roots do not consume attachment IDs. Details count toward the same
+aggregate header and serialized-result budgets as the rest of the content result.
+
+An ID encodes the MIME view (`outer` or `decrypted`) and the one-based listed
+attachment ordinal (for example `outer:2`). It is scoped to the same account,
+mailbox, UID and MIME view. Both attachment tools accept the optional ID with the
+required `attachment_name`, which is also used for download destination preflight.
+Omitting the ID or passing JSON `null` uses filename-only lookup. When an ID is
+supplied, the selector MUST match the current MIME view, an
+existing listed attachment, and its exact filename. A malformed or unmatched
+selector fails without falling back to filename lookup or materializing bytes.
+
 Leaf attachments return decoded payload bytes. A `message/rfc822` attachment
 exports its encapsulated message without the wrapper; a named multipart
 attachment exports its content headers and complete MIME tree without outer
@@ -455,7 +475,6 @@ blob resource with filename metadata, MIME type, exact size, an opaque response
 URI, and the original decoded bytes. The blob appears exactly once and the
 canonical complete MCP result must fit the existing global serialized-result
 ceiling; there is no second configurable or attachment-specific inline limit.
-`download_attachment` remains unchanged.
 
 ## Index Writes and Failures
 
@@ -512,7 +531,10 @@ catalog authority or secret binding state.
    pre-pagination `all` and `any` filtering for semantic-name inputs.
 10. Embedded attachment content preserves filename, MIME type, size, opaque URI,
     and bytes exactly once; its independent default-off policy and global
-    serialized-result ceiling are proven without writing a local file.
+    serialized-result ceiling are proven without writing a local file. Opt-in
+    attachment details preserve list order; explicit selectors fetch each of
+    several identically named parts via both tools and never fall back to a name
+    match when invalid or inconsistent with the current view.
 11. Non-ASCII SEARCH defaults to `auto`: synchronizing UTF-8 literals on every
     host except `imap.qq.com`, which uses quoted UTF-8 strings. Explicit
     `literal`, `quoted`, and `auto` overrides remain available. Quoted mode
