@@ -26,6 +26,7 @@ from mcp_email_server.emails.headers import (
     content_headers_size,
 )
 from mcp_email_server.emails.models import (
+    ATTACHMENT_ID_PATTERN,
     AttachmentDownloadResponse,
     EmailContentBatchResponse,
     MailboxInfo,
@@ -109,6 +110,7 @@ class GetEmailContentQuery:
     max_body_length: int = 20_000
     include_headers: tuple[str, ...] = DEFAULT_CONTENT_HEADERS
     include_html: bool = False
+    include_attachment_details: bool = False
 
     def validate(self) -> None:
         _validate_account_name(self.account_name)
@@ -127,6 +129,11 @@ class GetEmailContentQuery:
             raise ValueError("include_headers requires bounded ASCII email field names without whitespace or colons")
 
 
+def validate_attachment_id(value: object) -> None:
+    if value is not None and (not isinstance(value, str) or not re.fullmatch(ATTACHMENT_ID_PATTERN, value)):
+        raise ValueError("Invalid attachment_id; use an ID returned by get_emails_content")
+
+
 @dataclass(frozen=True)
 class DownloadAttachmentCommand:
     account_name: str
@@ -134,6 +141,7 @@ class DownloadAttachmentCommand:
     attachment_name: str
     save_path: str | None = None
     mailbox: str = "INBOX"
+    attachment_id: str | None = None
 
     def validate(self) -> None:
         _validate_account_name(self.account_name)
@@ -144,6 +152,7 @@ class DownloadAttachmentCommand:
             field_name="attachment_name",
             maximum_bytes=APPLICATION_LIMITS.attachment_path_bytes,
         )
+        validate_attachment_id(self.attachment_id)
         if self.save_path is not None:
             validate_controlled_string(
                 self.save_path,
@@ -279,7 +288,7 @@ def _validate_content_result(response: EmailContentBatchResponse) -> bytes:
         + len(email.subject.encode("utf-8"))
         + len(email.sender.encode("utf-8"))
         + sum(len(value.encode("utf-8")) for value in email.recipients)
-        + sum(len(value.encode("utf-8")) for value in email.attachments)
+        + email.attachment_metadata_size()
         + sum(len(value.encode("utf-8")) for value in email.provider_keywords)
         + sum(len(value.encode("utf-8")) for value in email.semantic_tags)
         for email in response.emails

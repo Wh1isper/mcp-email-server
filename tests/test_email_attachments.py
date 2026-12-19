@@ -590,7 +590,10 @@ async def test_single_part_attachment_can_be_listed_fetched_and_downloaded(
     raw_email = message.as_bytes()
     parsed = email_client._parse_email_data(raw_email, "1")
     assert parsed["attachments"] == ["report.zip"]
+    assert "attachment_details" not in parsed
     assert parsed["body"] == ""
+    [detail] = email_client._parse_email_data(raw_email, "1", include_attachment_details=True)["attachment_details"]
+    assert detail.model_dump() == {"attachment_id": "outer:1", "filename": "report.zip", "mime_type": "application/zip"}
 
     mock_imap = AsyncMock()
     mock_imap.login.return_value = MagicMock(result="OK", lines=[])
@@ -601,7 +604,7 @@ async def test_single_part_attachment_can_be_listed_fetched_and_downloaded(
         patch.object(email_client, "_connect_imap", AsyncMock(return_value=mock_imap)),
         patch.object(email_client, "_fetch_email_with_formats", AsyncMock(return_value=fetch_data)),
     ):
-        fetched = await email_client.fetch_attachment("1", "report.zip")
+        fetched = await email_client.fetch_attachment("1", "report.zip", attachment_id=detail.attachment_id)
         downloaded = await email_client.download_attachment("1", "report.zip", str(destination))
         with pytest.raises(ValueError, match="not found in email 1"):
             await email_client.fetch_attachment("1", "missing.zip")
@@ -621,7 +624,8 @@ async def test_single_part_attachment_can_be_listed_fetched_and_downloaded(
 @pytest.mark.asyncio
 async def test_single_part_body_is_not_an_attachment(email_client) -> None:
     raw_email = MIMEText("Ordinary message body").as_bytes()
-    assert email_client._parse_email_data(raw_email, "1")["attachments"] == []
+    parsed = email_client._parse_email_data(raw_email, "1", include_attachment_details=True)
+    assert parsed["attachments"] == parsed["attachment_details"] == []
     mock_imap = AsyncMock()
     mock_imap.login.return_value = MagicMock(result="OK", lines=[])
     mock_imap.select.return_value = ("OK", [b"1"])
@@ -688,9 +692,11 @@ async def test_attachment_lookup_does_not_enter_attached_messages(email_client, 
     outer.add_attachment(inner, filename="capsule.eml" if capsule_named else None)
     outer.add_attachment(b"OUTER", maintype="application", subtype="octet-stream", filename="report.bin")
     raw_email = outer.as_bytes()
-    assert email_client._parse_email_data(raw_email, "1")["attachments"] == (
-        ["capsule.eml", "report.bin"] if capsule_named else ["report.bin"]
-    )
+    parsed = email_client._parse_email_data(raw_email, "1", include_attachment_details=True)
+    assert parsed["attachments"] == (["capsule.eml", "report.bin"] if capsule_named else ["report.bin"])
+    report_id = "outer:2" if capsule_named else "outer:1"
+    assert [detail.filename for detail in parsed["attachment_details"]] == parsed["attachments"]
+    assert parsed["attachment_details"][-1].attachment_id == report_id
     mock_imap = AsyncMock()
     mock_imap.login.return_value = MagicMock(result="OK", lines=[])
     mock_imap.select.return_value = ("OK", [b"1"])
@@ -699,7 +705,7 @@ async def test_attachment_lookup_does_not_enter_attached_messages(email_client, 
         patch.object(email_client, "_connect_imap", AsyncMock(return_value=mock_imap)),
         patch.object(email_client, "_fetch_email_with_formats", AsyncMock(return_value=fetch_data)),
     ):
-        result = await email_client.fetch_attachment("1", "report.bin")
+        result = await email_client.fetch_attachment("1", "report.bin", attachment_id=report_id)
         assert result["content"] == b"OUTER"
         with pytest.raises(ValueError, match="not found"):
             await email_client.fetch_attachment("1", "hidden.bin")
@@ -725,6 +731,8 @@ async def test_attachment_lookup_prefers_exact_unicode_filename(email_client):
         for index, name in enumerate(names):
             result = await email_client.fetch_attachment("1", name)
             assert result["content"] == str(index).encode()
+        with pytest.raises(ValueError, match="attachment_id"):
+            await email_client.fetch_attachment("1", names[1], attachment_id="outer:1")
 
 
 @pytest.mark.asyncio

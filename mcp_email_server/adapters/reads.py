@@ -77,6 +77,7 @@ class ClassicReadProvider:
                     max_body_length=query.max_body_length,
                     include_headers=query.include_headers,
                     include_html=query.include_html,
+                    include_attachment_details=query.include_attachment_details,
                     enable_pgp_decryption=account.enable_pgp_decryption and local_stdio_read.get(),
                 )
                 if not email_data:
@@ -95,6 +96,7 @@ class ClassicReadProvider:
                     html_body=email_data.get("html_body"),
                     headers=email_data.get("headers", []),
                     attachments=email_data["attachments"],
+                    attachment_details=email_data.get("attachment_details"),
                     links=email_data.get("links", []),
                     calendar_events=email_data.get("calendar_events", []),
                     pgp_status=email_data.get("pgp_status"),
@@ -141,7 +143,7 @@ class ClassicReadProvider:
                 + len(email.subject.encode("utf-8"))
                 + len(email.sender.encode("utf-8"))
                 + sum(len(value.encode("utf-8")) for value in email.recipients)
-                + sum(len(value.encode("utf-8")) for value in email.attachments)
+                + email.attachment_metadata_size()
             )
             if aggregate_header_bytes > APPLICATION_LIMITS.aggregate_header_bytes:
                 raise ReadProviderError(
@@ -172,6 +174,7 @@ class ClassicReadProvider:
                 command.attachment_name,
                 command.mailbox,
                 allowed_senders=list(account.allowed_senders),
+                attachment_id=command.attachment_id,
                 enable_pgp_decryption=account.enable_pgp_decryption and local_stdio_read.get(),
             )
         except asyncio.CancelledError:

@@ -51,11 +51,13 @@ from mcp_email_server.application.reads import (
     DownloadAttachmentCommand,
     GetEmailContentQuery,
     ListMailboxesQuery,
+    validate_attachment_id,
 )
 from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.emails.headers import DEFAULT_CONTENT_HEADERS, HEADER_NAME_PATTERN
 from mcp_email_server.emails.models import (
     AttachmentDownloadResponse,
+    AttachmentID,
     CreateMailboxResult,
     EmailContentBatchResponse,
     EmailMetadataPageResponse,
@@ -293,7 +295,7 @@ async def _execute_protocol_request(request: ProtocolRequest) -> CallToolResult:
 
 
 class EmailMCP(FastMCP):
-    """Keep legacy coercion unchanged; raw protocol input must be lossless and strict."""
+    """Keep legacy coercion unchanged while validating exact selectors and protocol input."""
 
     async def list_tools(self):
         tools = await super().list_tools()
@@ -305,6 +307,9 @@ class EmailMCP(FastMCP):
 
     async def call_tool(self, name: str, arguments: dict[str, Any]):  # pyright: ignore[reportIncompatibleMethodOverride] - MCP supports CallToolResult, SDK annotation omits it
         if name != "email_command":
+            if name in {"get_attachment_content", "download_attachment"}:
+                # FastMCP would coerce a string such as "null" into an omitted selector.
+                validate_attachment_id(arguments.get("attachment_id"))
             return await super().call_tool(name, arguments)
         try:
             request = ProtocolRequest.model_validate(arguments)
@@ -619,6 +624,10 @@ async def get_emails_content(
             "when available. Independent of the plain-text window."
         ),
     ] = False,
+    include_attachment_details: Annotated[
+        bool,
+        Field(description="Include attachment selectors, filenames, MIME types, and any Content-ID headers."),
+    ] = False,
 ) -> EmailContentBatchResponse:
     return await get_email_content_query(
         GetEmailContentQuery(
@@ -630,6 +639,7 @@ async def get_emails_content(
             max_body_length=max_body_length,
             include_headers=DEFAULT_CONTENT_HEADERS if include_headers is None else tuple(include_headers),
             include_html=include_html,
+            include_attachment_details=include_attachment_details,
         )
     )
 
@@ -1414,6 +1424,10 @@ async def get_attachment_content(
             description="The mailbox containing the email.",
         ),
     ] = "INBOX",
+    attachment_id: Annotated[
+        AttachmentID | None,
+        Field(description="Exact selector from this email's attachment_details. Must match the supplied filename."),
+    ] = None,
 ) -> CallToolResult:
     payload = await get_attachment_content_command(
         DownloadAttachmentCommand(
@@ -1421,6 +1435,7 @@ async def get_attachment_content(
             email_id=email_id,
             attachment_name=attachment_name,
             mailbox=mailbox,
+            attachment_id=attachment_id,
         )
     )
     uri = f"email-attachment://content/{secrets.token_urlsafe(18)}"
@@ -1481,6 +1496,10 @@ async def download_attachment(
             description="The mailbox to search in (default: INBOX).",
         ),
     ] = "INBOX",
+    attachment_id: Annotated[
+        AttachmentID | None,
+        Field(description="Exact selector from this email's attachment_details. Must match the supplied filename."),
+    ] = None,
 ) -> AttachmentDownloadResponse:
     return await download_attachment_command(
         DownloadAttachmentCommand(
@@ -1489,6 +1508,7 @@ async def download_attachment(
             attachment_name=attachment_name,
             save_path=save_path,
             mailbox=mailbox,
+            attachment_id=attachment_id,
         )
     )
 

@@ -417,16 +417,17 @@ are skipped instead of cut short. Descriptions are capped at 4,000 characters,
 including `...[TRUNCATED]` when cut. Events count toward the batch result limit.
 See [calendar event security](security.md#calendar-event-observations).
 
-| Parameter         | Default  | Description                                                                                                                              |
-| ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `account_name`    | Required | Configured account identifier.                                                                                                           |
-| `email_ids`       | Required | IDs returned by `list_emails_metadata`.                                                                                                  |
-| `mailbox`         | `INBOX`  | Mailbox containing the messages.                                                                                                         |
-| `mark_as_read`    | `false`  | Mark successfully retrieved messages as read.                                                                                            |
-| `body_offset`     | `0`      | Character offset at which plain-text body output starts.                                                                                 |
-| `max_body_length` | `20000`  | Maximum plain-text body characters returned per message, from 1 to 100000.                                                               |
-| `include_headers` | `null`   | Select top-level header names; `null` or omission selects `Authentication-Results`, `Received`, and `Reply-To`, while `[]` selects none. |
-| `include_html`    | `false`  | Include the selected decoded HTML, joined in MIME order without normalization, when available.                                           |
+| Parameter                    | Default  | Description                                                                                                                              |
+| ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `account_name`               | Required | Configured account identifier.                                                                                                           |
+| `email_ids`                  | Required | IDs returned by `list_emails_metadata`.                                                                                                  |
+| `mailbox`                    | `INBOX`  | Mailbox containing the messages.                                                                                                         |
+| `mark_as_read`               | `false`  | Mark successfully retrieved messages as read.                                                                                            |
+| `body_offset`                | `0`      | Character offset at which plain-text body output starts.                                                                                 |
+| `max_body_length`            | `20000`  | Maximum plain-text body characters returned per message, from 1 to 100000.                                                               |
+| `include_headers`            | `null`   | Select top-level header names; `null` or omission selects `Authentication-Results`, `Received`, and `Reply-To`, while `[]` selects none. |
+| `include_html`               | `false`  | Include the selected decoded HTML, joined in MIME order without normalization, when available.                                           |
+| `include_attachment_details` | `false`  | Include selectors and MIME details for the listed attachments.                                                                           |
 
 If a body extends beyond the requested window, the returned body ends with
 `...[TRUNCATED]`. Fetch the next chunk by increasing `body_offset` by
@@ -942,7 +943,23 @@ A multipart envelope is not required. Named inline parts and parts with a
 roots as the list: files inside an attached message or multipart attachment
 are not selected independently and cannot shadow an outer attachment. Exact
 filenames take precedence over Unicode NFC-normalized fallback matches; for
-identical duplicate names, the first listed match is selected.
+identical duplicate names, the first listed match is selected when no
+`attachment_id` is supplied.
+
+To read a specific part when filenames repeat, call `get_emails_content` with
+`include_attachment_details=true`. The response keeps `attachments` as a list
+of filenames and adds `attachment_details` in the same MIME traversal order,
+independent of the order in which HTML references those parts. Each entry has
+`attachment_id`, `filename`, `mime_type`, and `content_id` when present. Use the
+untrusted `content_id` header value to correlate HTML `cid:` references, not as a
+selector; it may be missing or repeated.
+
+Pass the returned `attachment_id` (for example `outer:2`) and the matching
+`filename` as `attachment_name` to either attachment tool. Use the same account,
+mailbox, email ID and MIME view; an ID from the original message does not select
+an attachment inside the decrypted view. Malformed IDs, IDs outside the current
+list, and mismatched filenames fail without falling back to a filename match.
+Re-list after moving the message or changing its decryption context.
 
 Ordinary file attachments preserve their decoded bytes. An attached
 `message/rfc822` (`.eml`) exports the encapsulated message, including its headers

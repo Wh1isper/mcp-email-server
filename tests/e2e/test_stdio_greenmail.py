@@ -895,6 +895,95 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
 
 
 @pytest.mark.asyncio
+async def test_read_duplicate_attachments_by_id_over_stdio(tmp_path: Path) -> None:
+    _wait_until_ready()
+    subject = f"Duplicate attachment selectors {uuid.uuid4().hex}"
+    image_bytes = [b"first image\x00", b"second image\xff", b"third image\x00\xff"]
+    content_ids = [f"image-{index}@example.test" for index in (1, 2, 3)]
+    html = "".join(f'<img src="cid:{cid}">' for cid in reversed(content_ids))
+    message = EmailMessage()
+    message["From"] = ALICE[0]
+    message["To"] = BOB[0]
+    message["Subject"] = subject
+    message.set_content(html, subtype="html")
+    for cid, payload in zip(content_ids, image_bytes, strict=True):
+        message.add_related(payload, "image", "png", cid=f"<{cid}>", filename="image.png")
+    message.add_related(b"notes", "text", "plain", filename="notes.txt")
+    with _imap_session(BOB) as client:
+        status, _ = client.append("INBOX", None, None, message.as_bytes(policy=policy.SMTP))
+        assert status == "OK"
+    original = _wait_for_message(BOB, "INBOX", subject)
+
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
+    config_path.chmod(0o600)
+    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config_path)
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=server_env, cwd=Path.cwd()
+    )
+
+    async with stdio_client(server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
+            await session.initialize()
+            account = {"account_name": "bob"}
+            query = {**account, "email_ids": [original.uid]}
+            [default] = (await _call_tool(session, "get_emails_content", query))["emails"]
+            assert "attachment_details" not in default
+            assert default["attachments"] == ["image.png"] * 3 + ["notes.txt"]
+            [item] = (
+                await _call_tool(
+                    session, "get_emails_content", {**query, "include_attachment_details": True, "include_html": True}
+                )
+            )["emails"]
+            assert item["attachments"] == default["attachments"]
+            assert re.findall(r"cid:([^\"]+)", item["html_body"]) == list(reversed(content_ids))
+            assert item["attachment_details"] == [
+                {
+                    "attachment_id": f"outer:{index}",
+                    "filename": "image.png",
+                    "content_id": f"<{cid}>",
+                    "mime_type": "image/png",
+                }
+                for index, cid in enumerate(content_ids, 1)
+            ] + [{"attachment_id": "outer:4", "filename": "notes.txt", "mime_type": "text/plain"}]
+
+            arguments = {**account, "email_id": original.uid, "attachment_name": "image.png"}
+            destination = tmp_path / "selected.png"
+            image_details = item["attachment_details"][:3]
+            cases = [
+                (arguments, image_bytes[0]),
+                ({**arguments, "attachment_id": None}, image_bytes[0]),
+                *(
+                    ({**arguments, "attachment_id": detail["attachment_id"]}, payload)
+                    for detail, payload in zip(image_details, image_bytes, strict=True)
+                ),
+            ]
+            for selected, expected in cases:
+                result = await session.call_tool("get_attachment_content", arguments=selected)
+                assert result.isError is not True, _text_content(result)
+                [attachment] = result.content
+                assert isinstance(attachment, EmbeddedResource) and isinstance(
+                    attachment.resource, BlobResourceContents
+                )
+                assert base64.b64decode(attachment.resource.blob) == expected
+                saved = await _call_tool(session, "download_attachment", {**selected, "save_path": str(destination)})
+                assert saved["size"] == len(expected) and destination.read_bytes() == expected
+
+            for bad_id in ("null", "  null ", "outer:02", "outer:99", "decrypted:2", "outer:4"):
+                selected = {**arguments, "attachment_id": bad_id}
+                result = await session.call_tool("get_attachment_content", arguments=selected)
+                assert result.isError is True and "attachment_id" in _text_content(result)
+                result = await session.call_tool(
+                    "download_attachment", arguments={**selected, "save_path": str(destination)}
+                )
+                assert result.isError is True and "attachment_id" in _text_content(result)
+                assert destination.read_bytes() == image_bytes[2]
+
+    assert "\\Seen" not in _wait_for_message(BOB, "INBOX", subject).flags
+
+
+@pytest.mark.asyncio
 async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(BOB, ["INBOX"])

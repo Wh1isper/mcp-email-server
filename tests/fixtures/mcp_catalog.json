@@ -641,6 +641,12 @@
                         "description": "Include the selected decoded HTML representation, joined in MIME order without normalization, when available. Independent of the plain-text window.",
                         "title": "Include Html",
                         "type": "boolean"
+                    },
+                    "include_attachment_details": {
+                        "default": false,
+                        "description": "Include attachment selectors, filenames, MIME types, and any Content-ID headers.",
+                        "title": "Include Attachment Details",
+                        "type": "boolean"
                     }
                 },
                 "required": ["account_name", "email_ids"],
@@ -649,6 +655,42 @@
             },
             "outputSchema": {
                 "$defs": {
+                    "AttachmentDetail": {
+                        "description": "One listed attachment root, in the same order as the filenames.",
+                        "properties": {
+                            "attachment_id": {
+                                "description": "Selector scoped to this email and its current MIME view.",
+                                "maxLength": 18,
+                                "pattern": "^(?:outer|decrypted):[1-9][0-9]{0,7}$",
+                                "title": "Attachment Id",
+                                "type": "string"
+                            },
+                            "filename": {
+                                "title": "Filename",
+                                "type": "string"
+                            },
+                            "content_id": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "Untrusted MIME Content-ID header value, when present.",
+                                "title": "Content Id"
+                            },
+                            "mime_type": {
+                                "title": "Mime Type",
+                                "type": "string"
+                            }
+                        },
+                        "required": ["attachment_id", "filename", "mime_type"],
+                        "title": "AttachmentDetail",
+                        "type": "object"
+                    },
                     "CalendarEvent": {
                         "description": "Untrusted event data extracted from a direct iCalendar MIME part.",
                         "properties": {
@@ -1010,6 +1052,22 @@
                                 },
                                 "title": "Headers",
                                 "type": "array"
+                            },
+                            "attachment_details": {
+                                "anyOf": [
+                                    {
+                                        "items": {
+                                            "$ref": "#/$defs/AttachmentDetail"
+                                        },
+                                        "type": "array"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "description": "When requested, one entry per listed attachment, in the same order as attachments.",
+                                "title": "Attachment Details"
                             },
                             "calendar_events": {
                                 "description": "Structured events from direct calendar parts; omitted when no events are found.",
@@ -2422,6 +2480,21 @@
                         "maxLength": 1024,
                         "title": "Mailbox",
                         "type": "string"
+                    },
+                    "attachment_id": {
+                        "anyOf": [
+                            {
+                                "maxLength": 18,
+                                "pattern": "^(?:outer|decrypted):[1-9][0-9]{0,7}$",
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Exact selector from this email's attachment_details. Must match the supplied filename.",
+                        "title": "Attachment Id"
                     }
                 },
                 "required": ["account_name", "email_id", "attachment_name"],
@@ -2478,6 +2551,21 @@
                         "maxLength": 1024,
                         "title": "Mailbox",
                         "type": "string"
+                    },
+                    "attachment_id": {
+                        "anyOf": [
+                            {
+                                "maxLength": 18,
+                                "pattern": "^(?:outer|decrypted):[1-9][0-9]{0,7}$",
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Exact selector from this email's attachment_details. Must match the supplied filename.",
+                        "title": "Attachment Id"
                     }
                 },
                 "required": ["account_name", "email_id", "attachment_name"],

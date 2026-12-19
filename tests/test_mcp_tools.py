@@ -1440,6 +1440,26 @@ async def test_set_email_tags_maps_semantic_add_remove_command(operation: str) -
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tool_name", ["get_attachment_content", "download_attachment"])
+@pytest.mark.parametrize("attachment_id", ["null", "  null "])
+async def test_mcp_rejects_strings_that_would_coerce_to_an_omitted_attachment_id(
+    tool_name: str, attachment_id: str
+) -> None:
+    with patch.object(app_module, f"{tool_name}_command", AsyncMock()) as handler:
+        with pytest.raises(ValueError, match="Invalid attachment_id"):
+            await app_module.mcp.call_tool(
+                tool_name,
+                {
+                    "account_name": "work",
+                    "email_id": "7",
+                    "attachment_name": "image.png",
+                    "attachment_id": attachment_id,
+                },
+            )
+    handler.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_get_attachment_content_returns_one_content_only_opaque_blob_resource() -> None:
     payload = AttachmentPayload("7", "report.pdf", "application/pdf", b"pdf-bytes")
     command_handler = AsyncMock(return_value=payload)
