@@ -203,8 +203,14 @@ def validate_optional_controlled_string(
     )
 
 
+def validate_serialized_result_length(length: int) -> None:
+    """Reject a byte length above the shared serialized result ceiling."""
+
+    if length > APPLICATION_LIMITS.serialized_response_bytes:
+        raise ValueError(f"serialized result exceeds {APPLICATION_LIMITS.serialized_response_bytes} bytes")
+
+
 def validate_serialized_result(serialized: bytes) -> None:
     """Reject a canonically encoded application result above the shared ceiling."""
 
-    if len(serialized) > APPLICATION_LIMITS.serialized_response_bytes:
-        raise ValueError(f"serialized result exceeds {APPLICATION_LIMITS.serialized_response_bytes} bytes")
+    validate_serialized_result_length(len(serialized))

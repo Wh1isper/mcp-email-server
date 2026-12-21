@@ -12,7 +12,11 @@ from mcp.types import BlobResourceContents, CallToolResult, EmbeddedResource, Te
 from pydantic import Field, ValidationError
 
 from mcp_email_server.application.accounts import AvailableAccount, EffectiveConfiguration
-from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_serialized_result
+from mcp_email_server.application.limits import (
+    APPLICATION_LIMITS,
+    validate_serialized_result,
+    validate_serialized_result_length,
+)
 from mcp_email_server.application.metadata import ListEmailMetadataQuery
 from mcp_email_server.application.mutations import (
     MUTABLE_EMAIL_FLAGS,
@@ -1438,6 +1442,12 @@ async def get_attachment_content(
             attachment_id=attachment_id,
         )
     )
+    base64_length = 4 * ((len(payload.content) + 2) // 3)
+    try:
+        validate_serialized_result_length(base64_length)
+    except ValueError:
+        raise ValueError("serialized attachment content exceeds the global result limit") from None
+
     uri = f"email-attachment://content/{secrets.token_urlsafe(18)}"
     resource = BlobResourceContents.model_validate({
         "uri": uri,
