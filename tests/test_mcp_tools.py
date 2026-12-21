@@ -1526,6 +1526,34 @@ async def test_get_attachment_content_enforces_global_serialized_result_limit(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("ceiling", "should_encode"), [(7, False), (8, True), (9, True)])
+async def test_get_attachment_content_checks_base64_length_before_encoding(
+    monkeypatch: pytest.MonkeyPatch,
+    ceiling: int,
+    should_encode: bool,
+) -> None:
+    # Four raw bytes encode to eight Base64 bytes; the complete JSON is larger.
+    payload = AttachmentPayload("7", "report.pdf", "application/pdf", b"pdf!")
+    monkeypatch.setattr(
+        limits_module,
+        "APPLICATION_LIMITS",
+        replace(APPLICATION_LIMITS, serialized_response_bytes=ceiling),
+    )
+
+    with (
+        patch("mcp_email_server.app.get_attachment_content_command", AsyncMock(return_value=payload)),
+        patch.object(app_module, "base64", wraps=app_module.base64) as encoder,
+        pytest.raises(ValueError, match=r"^serialized attachment content exceeds the global result limit$"),
+    ):
+        await get_attachment_content("work", "7", "report.pdf")
+
+    if should_encode:
+        encoder.b64encode.assert_called_once_with(payload.content)
+    else:
+        encoder.b64encode.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_attachment_blob_survives_fastmcp_tool_adapter_without_structured_content() -> None:
     payload = AttachmentPayload("7", "photo.png", "image/png", b"png")
     with patch(
