@@ -113,6 +113,7 @@ venv.bak/
 
 # mkdocs documentation
 /site
+.wrangler/
 
 # mypy
 .mypy_cache/
