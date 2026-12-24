@@ -94,6 +94,9 @@ for (const path of paths) {
     if (path === `/zh/${articles}`) assert.match(svg.find('text').text(), /用户操作的管理面/)
   }
   assert.equal($('pre[data-language=mermaid], script[src*=mermaid]').length, 0)
+  const prose = $('main .sl-markdown-content').clone()
+  prose.find('pre, code, script, style').remove()
+  assert.doesNotMatch(prose.text(), /\*\*[^*\n]{1,80}\*\*/, `${path}: unrendered Markdown bold`)
   const anchors = new Set($('[id]').toArray().map(node => node.attribs.id))
   ids.set(path, anchors)
   for (const id of legacy[path] ?? []) assert(anchors.has(id), `${path} lost #${id}`)
