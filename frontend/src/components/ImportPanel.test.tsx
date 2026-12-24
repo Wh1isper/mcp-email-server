@@ -61,7 +61,7 @@ test('reports password attention and notifies the account workspace after import
   vi.mocked(api.previewImport).mockResolvedValue(plan)
   vi.mocked(api.applyImport).mockResolvedValue({
     created: ['work'],
-    resumed: [],
+    resumed: ['other', 'team'],
     attention_required: ['work:incoming:cleanup_required'],
     mode: 'managed',
     bootstrap_revision: 2,
@@ -76,7 +76,9 @@ test('reports password attention and notifies the account workspace after import
 
   expect(api.applyImport).toHaveBeenCalledWith(plan, 'IMPORT')
 
-  expect(await screen.findByText(/password\(s\) still need attention/i)).toBeInTheDocument()
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Accounts added: 1. Account imports resumed: 2. 1 password still needs attention.',
+  )
   expect(onChanged).toHaveBeenCalledOnce()
 })
 

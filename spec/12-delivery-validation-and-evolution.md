@@ -302,10 +302,13 @@ path also includes an authenticated outgoing
 `MAIL FROM`/`RSET` check that submits no message, rotation, disablement, and explicit
 import. Browser E2E starts the installed UI process and exercises bootstrap,
 management workflows, refresh/logout/stale tabs, conflict, and shutdown. The
-UI language suite verifies document metadata and workflows in both languages,
-desktop and narrow layouts, unsaved state and uninterrupted sessions when
-switching, browser matching and fallback, same-origin persistence, and the
-browser storage boundary from spec 09.
+UI language suite verifies document metadata and editing across all nine locales,
+desktop and narrow layouts (320, 390, and 680 pixels), unsaved state and
+uninterrupted sessions when switching, browser matching and fallback, same-origin
+persistence, and the browser storage boundary from spec 09. Contract tests cover
+translation of management failure categories, conflict fields, and separate
+created, resumed, and pending import counts. Browser and packaging checks verify
+the local light/dark mark, CSP, and consistency of the embedded and plugin SVGs.
 
 E2E must not use a developer keyring or real user config. Test fixtures have
 bounded cleanup and never print sentinel secrets. A dedicated native Windows

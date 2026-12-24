@@ -31,9 +31,10 @@ Keep the terminal open while you use the local browser tab. The command listens
 on `127.0.0.1` and opens a one-time link. Use `--no-open` to print the link to an
 attached terminal or `--port PORT` to choose the loopback port.
 
-Use the language selector in the top bar to switch between **Auto (Browser)**,
-**English**, and **简体中文** without losing unsaved work. Auto follows your
-browser's preferred supported language and falls back to English. To keep a
+Use the top bar to switch languages without losing unsaved work. Choose
+**Auto (Browser)** or select English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch,
+Français, Español, or Português (Brasil). Auto uses the first supported language
+in your browser preferences and falls back to English. To keep a
 manual choice between launches, open the UI in the same browser profile and
 reuse the same loopback port with `--port PORT`; the default chooses a temporary
 port each time.

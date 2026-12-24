@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { AtSign, Globe, LogOut, Mail, Settings2 } from 'lucide-react'
+import { Globe, LogOut, Mail, Settings2 } from 'lucide-react'
 
 import type { ManagementApi } from './api'
 import type { CatalogTarget, ManagementStatus } from './types'
@@ -8,7 +8,7 @@ import { errorMessage, StatusMessage } from './components/Feedback'
 import { SettingsPanel } from './components/SettingsPanel'
 import { StatusPanel } from './components/StatusPanel'
 import { isExplicitLocale, useLanguagePreference } from './i18n/language'
-import { LocaleContext, messages } from './i18n/messages'
+import { LocaleContext, locales } from './i18n/messages'
 
 type View = 'accounts' | 'settings'
 
@@ -23,7 +23,7 @@ const legacyHasContent = (status: ManagementStatus | null): boolean => Boolean(
 
 export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToken: string | null }) {
   const { preference, locale, selectLanguage } = useLanguagePreference()
-  const m = messages[locale]
+  const m = locales[locale].messages
   const [auth, setAuth] = useState<'loading' | 'ready' | 'failed' | 'logged-out'>('loading')
   const [authError, setAuthError] = useState<unknown>(null)
   const [view, setView] = useState<View>('accounts')
@@ -79,7 +79,7 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
         <header className="topbar">
           <div className="topbar-inner">
             <div className="header-identity">
-              <div className="brand"><span className="brand-mark" aria-hidden="true"><AtSign size={19} strokeWidth={2.3} /></span><strong>mcp-email-server</strong></div>
+              <div className="brand"><img className="brand-mark" src="./mark.svg" alt="" width="32" height="32" /><strong>mcp-email-server</strong></div>
               <label className="language-picker" title={m.language}>
                 <Globe size={16} aria-hidden="true" />
                 <span className="sr-only">{m.language}</span>
@@ -88,8 +88,9 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
                   if (next === 'auto' || isExplicitLocale(next)) selectLanguage(next)
                 }}>
                   <option value="auto" aria-label={m.autoLanguage}>{m.autoLanguageShort}</option>
-                  <option value="en" lang="en">English</option>
-                  <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+                  {Object.entries(locales).map(([tag, { label }]) => (
+                    <option key={tag} value={tag} lang={tag}>{label}</option>
+                  ))}
                 </select>
               </label>
             </div>

@@ -585,6 +585,37 @@ test('real browser persists mutation presets, inheritance, readonly and drafts m
   }
 })
 
+test('the packaged brand mark follows the color scheme without violating CSP', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const ui = startUi()
+  const violations: string[] = []
+  page.on('console', (message) => {
+    if (/content security policy/i.test(message.text())) violations.push(message.type())
+  })
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', './mark.svg')
+    const mark = page.locator('img.brand-mark')
+    await expect(mark).toHaveAttribute('src', './mark.svg')
+    for (const [colorScheme, ink, fold] of [
+      ['light', [24, 25, 27], [201, 93, 54]],
+      ['dark', [236, 238, 240], [232, 132, 95]],
+    ] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expect.poll(() => mark.evaluate(async (image: HTMLImageElement) => {
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0, 64, 64)
+        return [[10, 40], [32, 12]].map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3)))
+      })).toEqual([ink, fold])
+    }
+    expect(violations).toEqual([])
+  } finally {
+    await ui.stop()
+  }
+})
+
 test('capture README screenshots from the packaged UI', async ({ browser }) => {
   test.skip(process.platform === 'win32' || process.env.MCP_EMAIL_UI_SCREENSHOTS !== '1', 'Opt-in capture on a POSIX host.')
   const assets = join(repository, '.github', 'assets')
@@ -615,6 +646,10 @@ test('capture README screenshots from the packaged UI', async ({ browser }) => {
     await expect(page.getByRole('region', { name: 'Account setup status' })).toHaveCount(0)
     await page.setViewportSize({ width: 1120, height: 416 })
     await page.screenshot({ path: join(assets, 'ui-accounts.png'), animations: 'disabled' })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await page.screenshot({ path: test.info().outputPath('ui-accounts-dark.png'), animations: 'disabled' })
+    await page.emulateMedia({ colorScheme: 'light' })
 
     await page.setViewportSize({ width: 1120, height: 890 })
     await page.getByRole('button', { name: 'Add account' }).click()
@@ -635,6 +670,9 @@ test('capture README screenshots from the packaged UI', async ({ browser }) => {
     await page.setViewportSize({ width: 1120, height: 680 })
     await page.mouse.move(0, 0)
     await page.screenshot({ path: join(assets, 'ui-settings.png'), fullPage: true, animations: 'disabled' })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await page.screenshot({ path: test.info().outputPath('ui-settings-dark.png'), fullPage: true, animations: 'disabled' })
   } finally {
     await context.close()
     await ui.stop()
@@ -666,6 +704,7 @@ test('reviews and imports a policy-only legacy configuration', async ({ page }) 
 })
 
 const languageStorageKey = 'mcp-email-server:ui-language'
+const uiLocales = ['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR'] as const
 
 async function captureLocalizedEditor(page: Page, locale: string) {
   const captureDir = process.env.MCP_EMAIL_UI_LANGUAGE_SCREENSHOTS
@@ -679,8 +718,11 @@ async function captureLocalizedEditor(page: Page, locale: string) {
       await page.screenshot({ path: join(captureDir, `ui-${locale}-${layout}.png`), fullPage: true, animations: 'disabled' })
     }
   }
-  await page.setViewportSize({ width: 320, height: 720 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  for (const width of [320, 680]) {
+    await page.setViewportSize({ width, height: 720 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${locale} at ${width}px`).toBe(width)
+    await expect(page.locator('.language-picker select')).toBeInViewport()
+  }
   await page.setViewportSize({ width: 1120, height: 870 })
 }
 
@@ -714,13 +756,21 @@ test('Auto matches Simplified Chinese and switching preserves the editor and coo
     await expect(outlook).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/zh/providers/#outlook-microsoft-365')
     await expect(guide).toHaveAttribute('target', '_blank')
     await expect(guide).toHaveAttribute('rel', 'noopener noreferrer')
-    await captureLocalizedEditor(page, 'zh-Hans')
+    const editor = await page.locator('form.account-editor').elementHandle()
+    const beforeSwitching = requests.length
+    for (const tag of uiLocales) {
+      await language.selectOption(tag)
+      await expect(html).toHaveAttribute('lang', tag)
+      await expect(guide).toHaveAttribute('href', `https://mcp-email-server.wh1isper.top${tag === 'zh-Hans' ? '/zh' : ''}/providers/#qq-mail`)
+      await captureLocalizedEditor(page, tag)
+      expect(await editor?.evaluate((node) => node.isConnected)).toBe(true)
+    }
+    expect(requests.slice(beforeSwitching)).toEqual([])
     await language.selectOption('en')
     await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en')
     await expect(page.getByRole('button', { name: 'QQ Mail' })).toHaveAttribute('aria-pressed', 'true')
     await expect(guide).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#qq-mail')
     await expect(outlook).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#outlook-microsoft-365')
-    await captureLocalizedEditor(page, 'en')
     await language.selectOption('auto')
 
     const before = requests.length
@@ -748,6 +798,11 @@ test('Auto matches Simplified Chinese and switching preserves the editor and coo
 
     const url = page.url()
     await language.focus()
+    for (const tag of uiLocales) {
+      await language.selectOption(tag)
+      await expect(secret).toHaveValue(incomingSecret)
+      await expect(login).toHaveAttribute('aria-invalid', 'true')
+    }
     await language.selectOption('en')
     await expect(html).toHaveAttribute('lang', 'en')
     await expect(page).toHaveTitle('Local Email Management')
@@ -813,6 +868,10 @@ test('language switches keep the import review and unsaved policy without reload
     await expect(page.getByText(/密码来源：旧版设置文件/)).toBeVisible()
     await page.getByRole('checkbox', { name: '我已核对这些更改。' }).check()
     const before = requests.length
+    for (const tag of uiLocales) {
+      await language.selectOption(tag)
+      await expect(page.locator('.confirmation-check input')).toBeChecked()
+    }
     await language.selectOption('en')
     await expect(page.getByRole('checkbox', { name: 'I reviewed these changes.' })).toBeChecked()
     await language.selectOption('zh-Hans')
@@ -850,7 +909,7 @@ test('language switches keep the import review and unsaved policy without reload
 test('an unsupported browser locale falls back to English even if storage is blocked', async ({ browser }) => {
   test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
   const ui = startUi()
-  const context = await browser.newContext({ locale: 'fr-FR' })
+  const context = await browser.newContext({ locale: 'it-IT' })
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))

@@ -233,6 +233,13 @@ the `mcp-name` marker in `README.md`; PyPI serves that marker in the package
 description. When updating the publisher, update both the pinned tag and its
 official archive digest.
 
+The UI favicon and header use `frontend/public/mark.svg`. When changing the
+mark, copy it to `plugins/mcp-email-server/assets/mark.svg` and remove the
+`<style>` block for `assets/mark-light.svg` in the same plugin (the Claude
+plugin directory rejects styled SVGs). Render both color schemes as transparent
+512 × 512 `brand-mark-{light,dark}.png` files under `.github/assets/` for the
+READMEs and Registry. Rebuild the UI and refresh the screenshots as above.
+
 Plugin semver is independent from the Python application. Bump the plugin
 manifests and marketplace entry only when the bundled manifests, `.mcp.json`,
 skill, or other plugin content changes; application releases selected through

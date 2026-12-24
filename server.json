@@ -9,6 +9,25 @@
     },
     "websiteUrl": "https://mcp-email-server.wh1isper.top/",
     "version": "0.0.1",
+    "icons": [
+        {
+            "src": "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/brand-mark-light.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"],
+            "theme": "light"
+        },
+        {
+            "src": "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/brand-mark-dark.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"],
+            "theme": "dark"
+        },
+        {
+            "src": "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/frontend/public/mark.svg",
+            "mimeType": "image/svg+xml",
+            "sizes": ["any"]
+        }
+    ],
     "packages": [
         {
             "registryType": "pypi",

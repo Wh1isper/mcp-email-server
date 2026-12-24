@@ -203,13 +203,17 @@ There are exactly two primary destinations:
 
 The top-bar language selector is available at desktop and mobile widths,
 including on the launch and sign-out screens. **Auto** follows the first supported
-browser preference (English or Simplified Chinese) and falls back to English.
-**English** and **简体中文** override it immediately. Switching translates the
+browser preference and falls back to English. The closed locale registry pairs
+`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `es`, and `pt-BR` with native
+labels and complete typed catalogs. Chinese matching uses the explicit script or
+likely subtags (`TW`, `HK`, `MO` select Traditional); Portuguese maps to `pt-BR`.
+Browser language changes apply immediately in Auto. An explicit choice overrides
+browser preferences. Switching translates the
 page title and language, controls, validation, and existing feedback without
 remounting the active workspace, discarding edits, or making API requests.
 User data, brand names without a localized form, and wire values stay unchanged.
 
-The only persisted UI preference is an explicit locale (`en` or `zh-Hans`) in
+The only persisted UI preference is an explicit registry locale in
 the `mcp-email-server:ui-language` `localStorage` entry. Auto removes this entry.
 Unknown stored values are ignored. If storage is denied, switching still works
 for the current page. The preference belongs to a browser profile and exact
@@ -273,8 +277,11 @@ technical source and version details folded. The user checks an explicit review
 box before the adapter submits the fixed `IMPORT` confirmation value.
 
 Visual styling uses a native UI sans-serif stack, compact but readable type
-scale, at least 44-pixel primary form controls, neutral black/white/gray hierarchy,
-restrained semantic attention colors from a pinned maintained color-token library,
+scale, at least 44-pixel primary form controls, one-pixel Slate dividers, and
+Ink on neutral surfaces. The local Open Fold SVG is both the header mark and
+favicon. It follows the OS color scheme. Terracotta identifies the current view,
+links, and keyboard focus; Jade, Amber, and Red retain their status meanings.
+The UI uses colors from a pinned maintained color-token library,
 locally packaged text-accompanied icons from a pinned maintained icon library,
 and bundled inline SVG marks for provider identity. Picker tiles expose pressed
 state and use five columns on desktop and two on narrow screens.

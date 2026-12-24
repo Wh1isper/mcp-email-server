@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #eceef0 }
+      .fold { fill: #e8845f }
+    }
+  </style>
+  <path class="ink" fill="#18191b" d="M4 8L32 32L60 8V56H48V34L32 48L16 34V56H4Z"/>
+  <path class="fold" fill="#c95d36" d="M16 8H48L32 22Z"/>
+</svg>

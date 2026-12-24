@@ -108,8 +108,10 @@ Password fields live only in the active account editor or that account's
 an optional SMTP section is disabled, when the selected account or credential
 role changes, and when the component unmounts. Secrets
 never enter URLs, browser storage, responses, logs, or conflict summaries.
-The UI's only `localStorage` entry is an explicit language code (`en` or
-`zh-Hans`), scoped to the browser origin including its port. Auto removes it.
+The UI stores only an explicit language choice (`en`, `zh-Hans`, `zh-Hant`,
+`ja`, `ko`, `de`, `fr`, `es`, or `pt-BR`) in `localStorage` under
+`mcp-email-server:ui-language`, scoped to the browser origin including its port.
+Auto removes it. Switching languages makes no API requests.
 Account configuration, credentials, and bootstrap, session, and CSRF values
 are never written to `localStorage` or `sessionStorage`.
 

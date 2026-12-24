@@ -11,6 +11,7 @@ const API_ERROR_KEYS: ReadonlyMap<string, TextKey> = new Map([
   ['conflict', 'conflictError'],
   ['credential_store_unavailable', 'credentialStoreUnavailableError'],
   ['host_rejected', 'hostRejectedError'],
+  ['import_credential_conflict', 'importCredentialConflictError'],
   ['import_preview_stale', 'importStaleError'],
   ['import_target_changed', 'importTargetChangedError'],
   ['internal_error', 'internalError'],
@@ -59,22 +60,31 @@ export const problemMessage = (problem: string, m: Messages): string => {
 }
 
 const summaryKeys: ReadonlyMap<string, TextKey> = new Map([
-  ['account_name', 'accountName'],
-  ['account_revision', 'accountVersion'],
+  ['name', 'accountName'],
+  ['email_address', 'emailAddress'],
+  ['revision', 'accountVersion'],
+  ['enabled', 'accountActive'],
+  ['has_outgoing', 'outgoingMailSmtp'],
+  ['allow_protocol_commands', 'allowProtocolCommands'],
   ['bootstrap_revision', 'setupVersion'],
-  ['catalog_revision', 'settingsVersion'],
+  ['report', 'settingsVersion'],
   ['mode', 'settingsSource'],
-  ['policy_revision', 'safetyVersion'],
   ['running_mode', 'activeSettingsSource'],
   ['selected_catalog', 'settingsFile'],
+  ['running_catalog', 'activeSettingsFile'],
+  ['restart_required', 'restartRequired'],
 ])
 
-const summaryValue = (key: string, value: unknown, m: Messages): string => {
+const summaryValue = (key: string, value: unknown, m: Messages): string | null => {
+  if (key === 'report') {
+    return value && typeof value === 'object' && 'catalog_revision' in value && typeof value.catalog_revision === 'number'
+      ? String(value.catalog_revision) : null
+  }
   if ((key === 'mode' || key === 'running_mode') && value === 'legacy') return m.previousSettings
   if ((key === 'mode' || key === 'running_mode') && value === 'managed') return m.newAccountSettings
   if (typeof value === 'boolean') return value ? m.on : m.off
   if (typeof value === 'string' || typeof value === 'number') return String(value)
-  return m.updatedElsewhere
+  return null
 }
 
 export function StatusMessage({ message, error = false }: { message: string; error?: boolean }) {
@@ -98,12 +108,12 @@ export function ConflictNotice({ error, onReload }: { error: unknown; onReload: 
       <h3 id={headingId}>{m.settingsChangedElsewhere}</h3>
       <p>{m.reloadToReview}</p>
       <dl>
-        {Object.entries(error.current).map(([key, value]) => (
-          <div key={key}>
-            <dt>{m[summaryKeys.get(key) ?? 'changedSetting']}</dt>
-            <dd>{summaryValue(key, value, m)}</dd>
-          </div>
-        ))}
+        {Array.from(summaryKeys, ([key, label]) => {
+          const value = summaryValue(key, error.current[key], m)
+          return value === null ? null : (
+            <div key={key}><dt>{m[label]}</dt><dd>{value}</dd></div>
+          )
+        })}
       </dl>
       <button type="button" className="secondary" disabled={reloading} onClick={() => {
         setReloading(true)

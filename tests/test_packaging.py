@@ -272,7 +272,9 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         if path.is_file()
     }
     assert packaged == staged
-    assert set(packaged) >= {"index.html", "THIRD_PARTY_NOTICES.md"}
+    assert set(packaged) >= {"index.html", "THIRD_PARTY_NOTICES.md", "mark.svg"}
+    assert b'href="./mark.svg"' in packaged["index.html"]
+    assert packaged["mark.svg"] == (REPOSITORY / "frontend/public/mark.svg").read_bytes()
     assert any(name.startswith("assets/") and name.endswith(".js") for name in packaged)
     assert any(name.startswith("assets/") and name.endswith(".css") for name in packaged)
     assert not any(name.endswith(".map") for name in packaged)
@@ -287,6 +289,8 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         "frontend/THIRD_PARTY_NOTICES.md",
         "frontend/embedded-assets.json",
         "frontend/src/App.tsx",
+        "frontend/public/mark.svg",
+        "mcp_email_server/web_ui/static/mark.svg",
         "frontend/e2e/local-management.spec.ts",
         "frontend/playwright.config.ts",
         "mcp_email_server/web_ui/static/index.html",
@@ -309,6 +313,8 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         "plugins/mcp-email-server/.codex-plugin/plugin.json",
         "plugins/mcp-email-server/.claude-plugin/plugin.json",
         "plugins/mcp-email-server/.mcp.json",
+        "plugins/mcp-email-server/assets/mark.svg",
+        "plugins/mcp-email-server/assets/mark-light.svg",
         "plugins/mcp-email-server/skills/safe-email-operations/SKILL.md",
         "plugins/mcp-email-server/skills/safe-email-operations/references/installation.md",
         "plugins/mcp-email-server/skills/safe-email-operations/references/safe-commands.md",
@@ -328,8 +334,14 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
     assert not (source / "frontend/test-results").exists()
     assert not (source / "frontend/playwright-report").exists()
     assert not (source / ".github/assets").exists()
-    screenshot_names = {"ui-accounts.png", "ui-add-account.png", "ui-settings.png"}
-    assert not any(Path(name).name in screenshot_names for name in wheel_names)
+    readme_images = {
+        "ui-accounts.png",
+        "ui-add-account.png",
+        "ui-settings.png",
+        "brand-mark-light.png",
+        "brand-mark-dark.png",
+    }
+    assert not any(Path(name).name in readme_images for name in wheel_names)
     assert not list(source.rglob("__pycache__"))
     assert not list(source.rglob("*.pyc"))
 

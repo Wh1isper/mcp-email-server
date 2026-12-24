@@ -2,7 +2,8 @@
     "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
     "name": "mcp-email-server",
     "displayName": "Safe Email Operations",
-    "version": "0.0.1",
+    "version": "0.0.2",
+    "icon": "./assets/mark-light.svg",
     "description": "Email MCP tools with safe, non-secret setup and diagnostic guidance.",
     "author": {
         "name": "wh1isper",
