@@ -27,7 +27,7 @@ test('shows current non-secret conflict summary and does not auto-replay', async
     },
   })
   vi.mocked(api.selectMode).mockRejectedValue(new RevisionConflictError({
-    category: 'conflict', message: 'Catalog revision changed.', current: { catalog_revision: 6 },
+    category: 'conflict', message: 'Catalog revision changed.', current: { report: { catalog_revision: 6 } },
   }))
   render(<StatusPanel api={api} />)
 

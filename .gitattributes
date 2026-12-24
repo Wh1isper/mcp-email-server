@@ -1,3 +1,4 @@
+*.svg text eol=lf
 /dev/build_frontend.py text eol=lf
 /frontend/**/*.css text eol=lf
 /frontend/**/*.html text eol=lf

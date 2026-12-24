@@ -37,3 +37,24 @@ def test_glama_manifest_declares_project_maintainer() -> None:
 
     assert manifest["$schema"] == "https://glama.ai/mcp/schemas/server.json"
     assert manifest["maintainers"] == ["Wh1isper"]
+
+
+def test_registry_icons_reference_the_adaptive_mark_and_readme_rasters() -> None:
+    manifest = json.loads((REPOSITORY / "server.json").read_text(encoding="utf-8"))
+    raw = "https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/"
+    png_icons = [
+        {
+            "src": f"{raw}.github/assets/brand-mark-{theme}.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"],
+            "theme": theme,
+        }
+        for theme in ("light", "dark")
+    ]
+    assert manifest["icons"] == [
+        *png_icons,
+        {"src": f"{raw}frontend/public/mark.svg", "mimeType": "image/svg+xml", "sizes": ["any"]},
+    ]
+    for readme in ("README.md", "README.zh-CN.md"):
+        text = (REPOSITORY / readme).read_text(encoding="utf-8")
+        assert all(str(icon["src"]) in text for icon in png_icons)

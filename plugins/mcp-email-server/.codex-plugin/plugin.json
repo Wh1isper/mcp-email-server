@@ -1,6 +1,6 @@
 {
     "name": "mcp-email-server",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "description": "Email MCP tools with safe, non-secret setup and diagnostic guidance.",
     "author": {
         "name": "wh1isper",
@@ -14,6 +14,9 @@
     "mcpServers": "./.mcp.json",
     "interface": {
         "displayName": "Safe Email Operations",
+        "logo": "./assets/mark.svg",
+        "composerIcon": "./assets/mark.svg",
+        "brandColor": "#c95d36",
         "shortDescription": "Safe mcp-email-server setup handoff and diagnostics",
         "longDescription": "Reads and manages email through a local MCP server while sending all account and credential setup to the user-operated interactive CLI or authenticated local UI.",
         "developerName": "wh1isper",

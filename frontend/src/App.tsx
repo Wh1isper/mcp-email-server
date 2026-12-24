@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { AtSign, Globe, LogOut, Mail, Settings2 } from 'lucide-react'
+import { ChevronDown, Globe, LogOut, Mail, Settings2 } from 'lucide-react'
 
 import type { ManagementApi } from './api'
 import type { CatalogTarget, ManagementStatus } from './types'
@@ -8,7 +8,7 @@ import { errorMessage, StatusMessage } from './components/Feedback'
 import { SettingsPanel } from './components/SettingsPanel'
 import { StatusPanel } from './components/StatusPanel'
 import { isExplicitLocale, useLanguagePreference } from './i18n/language'
-import { LocaleContext, messages } from './i18n/messages'
+import { LocaleContext, locales } from './i18n/messages'
 
 type View = 'accounts' | 'settings'
 
@@ -23,7 +23,7 @@ const legacyHasContent = (status: ManagementStatus | null): boolean => Boolean(
 
 export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToken: string | null }) {
   const { preference, locale, selectLanguage } = useLanguagePreference()
-  const m = messages[locale]
+  const m = locales[locale].messages
   const [auth, setAuth] = useState<'loading' | 'ready' | 'failed' | 'logged-out'>('loading')
   const [authError, setAuthError] = useState<unknown>(null)
   const [view, setView] = useState<View>('accounts')
@@ -71,6 +71,7 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
     : null
   const catalogReady = Boolean(catalogTarget && managementStatus?.report)
   const notifyConfigurationChanged = () => setStatusRefreshKey((current) => current + 1)
+  const selectedLanguageLabel = preference === 'auto' ? m.autoLanguageShort : locales[preference].label
 
   return (
     <LocaleContext.Provider value={locale}>
@@ -78,34 +79,40 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
         {auth === 'ready' ? <a className="skip-link" href="#main-content">{m.skipToMain}</a> : null}
         <header className="topbar">
           <div className="topbar-inner">
-            <div className="header-identity">
-              <div className="brand"><span className="brand-mark" aria-hidden="true"><AtSign size={19} strokeWidth={2.3} /></span><strong>mcp-email-server</strong></div>
+            <div className="brand"><img className="brand-mark" src="./mark.svg" alt="" width="28" height="28" /><strong>mcp-email-server</strong></div>
+            {auth === 'ready' ? (
+              <nav className="primary-nav" aria-label={m.settingsSections}>
+                <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />{m.accounts}</button>
+                <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />{m.settings}</button>
+              </nav>
+            ) : null}
+            <div className="header-utilities">
               <label className="language-picker" title={m.language}>
-                <Globe size={16} aria-hidden="true" />
+                <Globe size={15} aria-hidden="true" />
+                <span className="language-label" aria-hidden="true">{selectedLanguageLabel}</span>
+                <ChevronDown className="language-chevron" size={14} aria-hidden="true" />
                 <span className="sr-only">{m.language}</span>
                 <select value={preference} onChange={(event) => {
                   const next = event.target.value
                   if (next === 'auto' || isExplicitLocale(next)) selectLanguage(next)
                 }}>
                   <option value="auto" aria-label={m.autoLanguage}>{m.autoLanguageShort}</option>
-                  <option value="en" lang="en">English</option>
-                  <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+                  {Object.entries(locales).map(([tag, { label }]) => (
+                    <option key={tag} value={tag} lang={tag}>{label}</option>
+                  ))}
                 </select>
               </label>
+              {auth === 'ready' ? (
+                <>
+                  <span className="topbar-divider" aria-hidden="true" />
+                  <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
+                    setLogoutFailed(false)
+                    setLoggingOut(true)
+                    void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutFailed(true)).finally(() => setLoggingOut(false))
+                  }}><LogOut size={16} aria-hidden="true" />{loggingOut ? m.signingOut : m.signOut}</button>
+                </>
+              ) : null}
             </div>
-            {auth === 'ready' ? (
-              <div className="header-actions">
-                <nav className="primary-nav" aria-label={m.settingsSections}>
-                  <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />{m.accounts}</button>
-                  <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />{m.settings}</button>
-                </nav>
-                <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
-                  setLogoutFailed(false)
-                  setLoggingOut(true)
-                  void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutFailed(true)).finally(() => setLoggingOut(false))
-                }}><LogOut size={16} aria-hidden="true" />{loggingOut ? m.signingOut : m.signOut}</button>
-              </div>
-            ) : null}
           </div>
         </header>
         {auth === 'ready' ? (

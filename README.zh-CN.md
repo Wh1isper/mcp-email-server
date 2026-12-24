@@ -1,4 +1,4 @@
-# mcp-email-server
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/brand-mark-dark.png"><img src="https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/brand-mark-light.png" width="40" height="40" alt="" align="absmiddle"></picture> mcp-email-server
 
 [English](https://github.com/Wh1isper/mcp-email-server/blob/main/README.md) | 简体中文 · [中文文档](https://mcp-email-server.wh1isper.top/zh/) · [English Docs](https://mcp-email-server.wh1isper.top/)
 

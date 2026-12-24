@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from typing import get_args
 from unittest.mock import MagicMock
 
 import httpx
@@ -16,12 +18,26 @@ from mcp_email_server.application.management import (
     ManagedAccountService,
     ManagedPolicy,
     ManagementError,
+    ManagementFailureReason,
     RevisionConflictError,
 )
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.managed import ManagedCatalog
 from mcp_email_server.web_ui.app import LocalUiState, create_local_ui_app
 from mcp_email_server.web_ui.models import ApplyImportRequest
+
+
+def test_frontend_translates_all_management_error_categories() -> None:
+    root = Path(__file__).resolve().parents[1]
+    adapter = (root / "mcp_email_server/web_ui/app.py").read_text(encoding="utf-8")
+    feedback = (root / "frontend/src/components/Feedback.tsx").read_text(encoding="utf-8")
+    # The adapter also emits HTTP-only categories and the size-limit response directly.
+    categories = set(get_args(ManagementFailureReason))
+    categories.update(re.findall(r'(?:_HttpError|_error)\(\s*\w+,\s*"(\w+)"', adapter))
+    categories.update(re.findall(r'"category":\s*"(\w+)"', adapter))
+    error_map = feedback.split("const API_ERROR_KEYS", 1)[1].split("])", 1)[0]
+    translated = set(re.findall(r"\['(\w+)',", error_map))
+    assert translated == categories | {"request_failed"}  # api.ts fallback for a missing category
 
 
 def _endpoint() -> EndpointSummary:

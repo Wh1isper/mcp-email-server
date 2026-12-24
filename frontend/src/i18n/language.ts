@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react'
 
-import type { Locale } from './messages'
+import { locales, type Locale } from './messages'
 
 export const LANGUAGE_STORAGE_KEY = 'mcp-email-server:ui-language'
 export type LanguagePreference = 'auto' | Locale
 
-export const isExplicitLocale = (value: string | null): value is Locale => value === 'en' || value === 'zh-Hans'
+export const isExplicitLocale = (value: string | null): value is Locale => value !== null && Object.hasOwn(locales, value)
 
 export function matchBrowserLocale(languages: readonly string[]): Locale {
   for (const language of languages) {
-    // Use likely subtags so zh-CN and zh-SG match, while zh-Hant and zh-TW
-    // do not silently select a different writing system.
     if (!language) continue
     try {
       const locale = new Intl.Locale(language)
-      if (locale.language === 'en') return 'en'
-      if (locale.language === 'zh' && locale.maximize().script === 'Hans') return 'zh-Hans'
+      // Preserve explicit Chinese scripts; infer the script from the region otherwise.
+      const candidate = locale.language === 'zh' ? `zh-${locale.maximize().script}`
+        : locale.language === 'pt' ? 'pt-BR' : locale.language
+      if (isExplicitLocale(candidate)) return candidate
     } catch {
       // The browser (or a webview) may provide an invalid locale tag.
     }

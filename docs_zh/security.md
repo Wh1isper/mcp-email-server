@@ -26,7 +26,7 @@ description: "了解 macOS Keychain、Linux 0600 SQLite 和 Windows NTFS 受保�
 
 成功兑换后建立仅当前进程有效的随机会话，使用限制在该进程路径的 `HttpOnly`、`SameSite=Strict` cookie。写操作同时要求与启动地址完全一致的 Host 和 Origin、合法的同源 Fetch Metadata（若存在）、JSON 请求、会话 cookie 和独立 CSRF 请求头。前端只在内存中保留 CSRF 值。退出、停止或重启进程会使原会话失效。界面不提供读邮件或任意文件的 HTTP 路由；连接诊断用 `account test`。
 
-界面只会在当前源（含端口）的 `localStorage` 中保存手动选择的语言代码（`en` 或 `zh-Hans`）。切回「自动（浏览器）」会清除此项。账号配置、凭据、引导值、会话和 CSRF 值都不会写入 `localStorage` 或 `sessionStorage`。
+界面只会在当前源（含端口）的 `localStorage` 中用 `mcp-email-server:ui-language` 保存手动选择的语言代码（`en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`es` 或 `pt-BR`）。切换语言不会调用 API，切回「自动（浏览器）」会清除此项。账号配置、凭据、引导值、会话和 CSRF 值都不会写入 `localStorage` 或 `sessionStorage`。
 
 ## 托管模式的凭据存储 { #managed-credential-storage }
 

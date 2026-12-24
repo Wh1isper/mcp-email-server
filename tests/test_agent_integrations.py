@@ -117,11 +117,29 @@ def test_skill_has_standard_frontmatter_and_minimal_references():
         assert f"references/{reference.name}" in body
 
 
+def test_plugin_manifests_use_the_local_management_mark():
+    mark = "./assets/mark.svg"
+    interface = _read_json(CODEX_MANIFEST_PATH)["interface"]
+    assert interface["logo"] == interface["composerIcon"] == mark
+    assert interface["brandColor"] == "#c95d36"
+    # Claude's plugin directory rejects SVG style blocks, including color scheme queries.
+    claude_icon = _read_json(CLAUDE_MANIFEST_PATH)["icon"]
+    assert claude_icon == "./assets/mark-light.svg"
+    adaptive = (PLUGIN_ROOT / mark).read_text(encoding="utf-8")
+    assert (PLUGIN_ROOT / claude_icon).read_text(encoding="utf-8") == re.sub(
+        r"  <style>.*?</style>\n", "", adaptive, flags=re.S
+    )
+    assert "icon" not in _read_json(CLAUDE_MARKETPLACE_PATH)["plugins"][0]
+    assert (PLUGIN_ROOT / mark).read_bytes() == (REPOSITORY_ROOT / "frontend/public/mark.svg").read_bytes()
+
+
 def test_plugin_has_only_the_reviewed_skill_and_bundled_mcp_surface():
     expected_files = {
         ".claude-plugin/plugin.json",
         ".codex-plugin/plugin.json",
         ".mcp.json",
+        "assets/mark.svg",
+        "assets/mark-light.svg",
         "skills/safe-email-operations/SKILL.md",
         "skills/safe-email-operations/references/installation.md",
         "skills/safe-email-operations/references/safe-commands.md",

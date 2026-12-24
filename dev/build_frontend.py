@@ -17,7 +17,7 @@ MANIFEST = FRONTEND / "embedded-assets.json"
 ASSET_REFERENCE = re.compile(r"(?:src|href)=[\"']\./([^\"']+)[\"']")
 _GENERATED_DIRECTORIES = {"coverage", "dist", "node_modules", "playwright-report", "test-results"}
 _TEXT_SOURCE_NAMES = {".gitignore", ".nvmrc"}
-_TEXT_SOURCE_SUFFIXES = {".css", ".html", ".js", ".json", ".md", ".py", ".ts", ".tsx"}
+_TEXT_SOURCE_SUFFIXES = {".css", ".html", ".js", ".json", ".md", ".py", ".svg", ".ts", ".tsx"}
 _MANIFEST_VERSION = 1
 
 

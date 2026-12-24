@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { ApiError, RevisionConflictError } from './api'
 import { App } from './App'
 import { LANGUAGE_STORAGE_KEY } from './i18n/language'
+import { locales } from './i18n/messages'
 import { createMockApi } from './test/fakes'
 
 afterEach(() => { localStorage.removeItem(LANGUAGE_STORAGE_KEY) })
@@ -59,7 +60,17 @@ test('retranslates recovery guidance without retrying an expired bootstrap', asy
 
   expect(await screen.findByRole('heading', { name: 'Open a new settings link' })).toBeInTheDocument()
   expect(document.documentElement.lang).toBe('en')
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'zh-Hans')
+  const picker = screen.getByRole('combobox', { name: 'Language' })
+  expect(within(picker).getAllByRole('option')).toHaveLength(10)
+  for (const [tag, { label, messages }] of Object.entries(locales)) {
+    expect(within(picker).getByRole('option', { name: label })).toHaveAttribute('lang', tag)
+    await user.selectOptions(picker, tag)
+    expect(document.documentElement.lang).toBe(tag)
+    expect(document.title).toBe(messages.appTitle)
+    expect(screen.getByRole('alert')).toHaveTextContent(messages.bootstrapRejectedError)
+    expect(screen.getByRole('combobox', { name: messages.language })).toBe(picker)
+  }
+  await user.selectOptions(picker, 'zh-Hans')
   expect(screen.getByRole('heading', { name: '请打开新的设置链接' })).toBeInTheDocument()
   expect(screen.getByRole('alert')).toHaveTextContent('请运行 mcp-email-server ui 打开新的设置链接。')
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()

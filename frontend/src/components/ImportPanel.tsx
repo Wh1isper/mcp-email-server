@@ -74,11 +74,13 @@ export function ImportPanel({ api, hasLegacySource = true, onChanged, onReloadTa
     setBusy(true); setNotice(null); setError(null)
     try {
       const report = await api.applyImport(plan, confirmed ? 'IMPORT' : '')
-      setNotice({ render: (copy) => report.attention_required.length
-        ? copy.importedNeedsAttention(report.created.length, report.attention_required.length)
-        : report.mode === 'managed'
-          ? copy.importComplete(report.created.length)
-          : copy.importedSupported(report.created.length) })
+      setNotice({ render: (copy) => {
+        const counts = copy.importCounts(report.created.length, report.resumed.length)
+        const next = report.attention_required.length
+          ? copy.importedNeedsAttention(report.attention_required.length)
+          : report.mode === 'managed' ? copy.importComplete : copy.importedSupported
+        return `${counts} ${next}`
+      } })
       setPlan(null)
       setConfirmed(false)
       onChanged?.()

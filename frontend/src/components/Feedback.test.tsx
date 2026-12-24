@@ -1,16 +1,19 @@
 import { render, screen } from '@testing-library/react'
 
 import { ApiError, RevisionConflictError } from '../api'
-import { LocaleContext, messages } from '../i18n/messages'
+import { LocaleContext, locales } from '../i18n/messages'
 import { ConflictNotice, errorMessage, problemMessage, UiError } from './Feedback'
 
-const { en, 'zh-Hans': zh } = messages
+const en = locales.en.messages
+const zh = locales['zh-Hans'].messages
 
 test('localizes stable error categories without displaying raw failure details', () => {
   expect(errorMessage(new ApiError(400, 'account_name_exists', 'fixed backend message'), en))
     .toBe('That account nickname is already in use. Choose a different nickname, re-enter the password, and try again.')
   expect(errorMessage(new ApiError(400, 'credential_store_unavailable', 'fixed backend message'), en))
     .toBe('Local password storage is unavailable. Check access to the account storage, then try again.')
+  expect(errorMessage(new ApiError(400, 'import_credential_conflict', 'sensitive detail'), zh))
+    .toBe(zh.importCredentialConflictError)
   expect(errorMessage(new ApiError(400, 'import_preview_stale', 'fixed backend message'), zh))
     .toBe('旧版设置已变更，或导入预览已过期。请生成新的导入预览并核对。')
   expect(errorMessage(new ApiError(400, 'invalid_input', 'fixed backend message'), en))
@@ -36,16 +39,25 @@ test('preserves paths and user-owned values while retranslating a displayed conf
     message: 'Settings changed.',
     current: {
       selected_catalog: '/private/managed.sqlite3',
-      account_name: 'Settings',
+      name: 'Settings',
+      revision: 7,
+      has_outgoing: false,
+      incoming: { host: 'imap.example.test' },
+      incoming_binding: 'internal-only',
       mode: 'managed',
     },
   })
   const notice = <ConflictNotice error={error} onReload={async () => {}} />
   const { rerender } = render(<LocaleContext.Provider value="en">{notice}</LocaleContext.Provider>)
   expect(screen.getByText('New account settings')).toBeVisible()
+  expect(screen.getByText(en.accountName).nextElementSibling).toHaveTextContent('Settings')
+  expect(screen.getByText(en.accountVersion).nextElementSibling).toHaveTextContent('7')
+  expect(screen.getByText(en.outgoingMailSmtp).nextElementSibling).toHaveTextContent(en.off)
+  expect(screen.queryByText('internal-only')).not.toBeInTheDocument()
 
   rerender(<LocaleContext.Provider value="zh-Hans">{notice}</LocaleContext.Provider>)
   expect(screen.getByText('新版账号设置')).toBeVisible()
+  expect(screen.getByText(zh.outgoingMailSmtp).nextElementSibling).toHaveTextContent(zh.off)
   expect(screen.getByText('/private/managed.sqlite3')).toBeVisible()
   expect(screen.getByText('Settings')).toBeVisible()
 })
