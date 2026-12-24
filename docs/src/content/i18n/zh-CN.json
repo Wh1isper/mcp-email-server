@@ -1,0 +1,21 @@
+{
+    "search.label": "搜索文档",
+    "i18n.untranslatedContent": "本页目前仅提供英文版。",
+    "start": "入门",
+    "overview": "概览",
+    "gettingStarted": "快速开始",
+    "clients": "客户端",
+    "providers": "邮箱服务商",
+    "allProviders": "全部服务商",
+    "reference": "参考",
+    "security": "安全",
+    "configuration": "配置",
+    "tools": "MCP 工具",
+    "transports": "传输方式",
+    "guides": "操作指南",
+    "troubleshooting": "故障排查",
+    "development": "开发",
+    "validation": "验证",
+    "architecture": "V2 架构与 IMAP",
+    "custom": "自定义 IMAP / SMTP"
+}

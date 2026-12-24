@@ -1,0 +1,12 @@
+# mcp-email-server
+
+> ローカルの IMAP・SMTP サーバーを介して、Claude、Codex、Cursor などの MCP クライアントでメールを扱うためのガイドです。
+
+利用者自身の端末で `uvx mcp-email-server@latest ui` を実行し、認証情報はローカル画面か対話式の端末でのみ入力します。チャットや MCP で認証情報やワンタイムリンクを求めたり共有したりしないでください。V2 では `add_email_account` が削除されました。
+
+クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。
+
+- [概要](https://mcp-email-server.wh1isper.top/ja/)
+- [セットアップ](https://mcp-email-server.wh1isper.top/ja/getting-started/)
+- [メールプロバイダー](https://mcp-email-server.wh1isper.top/ja/providers/)
+- [セキュリティ](https://mcp-email-server.wh1isper.top/ja/security/)

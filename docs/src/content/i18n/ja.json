@@ -1,0 +1,21 @@
+{
+    "search.label": "ドキュメントを検索",
+    "i18n.untranslatedContent": "このページは英語でのみ提供されています。",
+    "start": "はじめに",
+    "overview": "概要",
+    "gettingStarted": "セットアップ",
+    "clients": "クライアント",
+    "providers": "メールプロバイダー",
+    "allProviders": "すべてのプロバイダー",
+    "reference": "リファレンス",
+    "security": "セキュリティ",
+    "configuration": "設定",
+    "tools": "MCP ツール",
+    "transports": "トランスポート",
+    "guides": "ガイド",
+    "troubleshooting": "トラブルシューティング",
+    "development": "開発",
+    "validation": "検証",
+    "architecture": "V2 アーキテクチャと IMAP",
+    "custom": "カスタム IMAP / SMTP"
+}

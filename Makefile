@@ -71,13 +71,17 @@ publish: ## Publish a release to PyPI
 build-and-publish: build publish ## Build and publish
 
 .PHONY: docs-test
-docs-test: ## Test whether documentation builds without warnings or errors
-	@uv run mkdocs build --strict
-	@uv run mkdocs build --strict -f mkdocs.zh.yml -d site/zh
+docs-test: docs-install ## Build and verify all published and fallback documentation routes
+	@npm --prefix docs test
 
 .PHONY: docs
-docs: ## Build and serve the documentation locally
-	@uv run mkdocs serve
+docs: docs-install ## Serve the documentation locally
+	@npm --prefix docs run dev
+
+.PHONY: docs-install
+docs-install: ## Install the locked documentation tools and headless Mermaid renderer
+	@npm --prefix docs ci --no-audit --no-fund
+	@npm --prefix docs exec -- playwright install --only-shell chromium
 
 .PHONY: help
 help:

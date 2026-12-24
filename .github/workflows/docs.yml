@@ -4,31 +4,19 @@ on:
   pull_request:
     paths:
       - "docs/**"
-      - "docs_zh/**"
-      - "docs_overrides/**"
-      - "mcp_email_server/**"
-      - "mkdocs.yml"
-      - "mkdocs.zh.yml"
+      - "frontend/.nvmrc"
+      - "frontend/public/mark.svg"
       - "wrangler.jsonc"
-      - "pyproject.toml"
-      - "uv.lock"
       - "Makefile"
-      - ".github/actions/setup-python-env/**"
       - ".github/workflows/docs.yml"
   push:
     branches: [main]
     paths:
       - "docs/**"
-      - "docs_zh/**"
-      - "docs_overrides/**"
-      - "mcp_email_server/**"
-      - "mkdocs.yml"
-      - "mkdocs.zh.yml"
+      - "frontend/.nvmrc"
+      - "frontend/public/mark.svg"
       - "wrangler.jsonc"
-      - "pyproject.toml"
-      - "uv.lock"
       - "Makefile"
-      - ".github/actions/setup-python-env/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -51,8 +39,12 @@ jobs:
       - name: Check out
         uses: actions/checkout@v6
 
-      - name: Set up the environment
-        uses: ./.github/actions/setup-python-env
+      - name: Set up Node for Starlight and Pagefind
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
 
       - name: Build docs site
         run: make docs-test

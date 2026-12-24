@@ -19,7 +19,7 @@ Primary repository areas:
 - `frontend/` — React/TypeScript management UI source and locked maintainer build.
 - `plugins/`, `.agents/`, and `.claude-plugin/` — optional Codex/Claude Code plugin packaging, shared local MCP launch metadata, and safe non-secret setup guidance.
 - `tests/` — unit, contract, integration, security, and browser-facing tests.
-- `docs/` — user documentation published with MkDocs.
+- `docs/` — user documentation published with Astro Starlight.
 - `spec/` — unpublished normative architecture and product contracts kept as flat numbered documents.
 
 ## Project Conventions
@@ -81,7 +81,7 @@ Useful commands:
 | `uv run mcp-email-server ui`    | Open the account configuration UI.                           |
 | `make check`                    | Run lockfile, formatting, lint, type, and dependency checks. |
 | `make test`                     | Run the test suite with coverage.                            |
-| `make docs-test`                | Build the MkDocs site in strict mode.                        |
+| `make docs-test`                | Build and verify the localized static site.                  |
 | `make docs`                     | Serve the documentation locally.                             |
 
 ## Documentation Requirements
@@ -90,21 +90,22 @@ Code and documentation must remain aligned.
 
 - Every code change must include a review and corresponding update of the relevant documentation in the same change.
 - User-visible behavior changes must always update the appropriate page under `docs/`; internal changes must still keep docstrings and developer guidance accurate.
-- Configuration fields or environment variables require updates to `docs/configuration.md` and, when security-sensitive, `docs/security.md`.
-- CLI commands, arguments, transport defaults, or HTTP security behavior require updates to `docs/transports.md`.
-- Local management UI behavior also requires review of `docs/getting-started.md`, `docs/configuration.md`, `docs/security.md`, and `docs/troubleshooting.md`; route/session/header changes always update `docs/security.md`.
-- MCP tool names, parameters, responses, visibility, or workflows require updates to `docs/tools.md`.
-- New special cases and operational caveats belong in `docs/guides.md` or `docs/troubleshooting.md`.
+- Configuration fields or environment variables require updates to `docs/src/content/docs/configuration.md` and, when security-sensitive, `docs/src/content/docs/security.md`.
+- CLI commands, arguments, transport defaults, or HTTP security behavior require updates to `docs/src/content/docs/transports.md`.
+- Local management UI behavior also requires review of `docs/src/content/docs/getting-started.md`, `docs/src/content/docs/configuration.md`, `docs/src/content/docs/security.md`, and `docs/src/content/docs/troubleshooting.md`; route/session/header changes always update `docs/src/content/docs/security.md`.
+- MCP tool names, parameters, responses, visibility, or workflows require updates to `docs/src/content/docs/tools.md`.
+- New special cases and operational caveats belong in `docs/src/content/docs/guides.md` or `docs/src/content/docs/troubleshooting.md`.
 - Keep `README.md` limited to the quickest supported configuration path and links to the full documentation.
 - Update `CONTRIBUTING.md` when contributor or release workflows change.
-- Run `make docs-test` after changing code or documentation that can affect published docs.
+- Keep the four core guides in every locale aligned with the UI and update each affected `docs/public/**/llms.txt`. Keep existing URLs and heading IDs stable.
+- Run `make docs-test` after changing code or documentation that can affect published docs. Python tests must stay independent of Node and the built site.
 
 ## Specification Requirements
 
 `spec/` is the repository's workspace for architecture and product design before
 those decisions become stable implementation or published user behavior.
 
-- Keep `spec/` outside the MkDocs navigation; published, implemented behavior belongs under `docs/`.
+- Keep `spec/` outside the Starlight navigation; published, implemented behavior belongs under `docs/`.
 - Maintain `spec/README.md` as the global spec map and keep the current proposal's numbered documents directly under `spec/`.
 - Name detailed documents `NN-topic.md` and order them from system context and boundaries toward workflows, data design, and interfaces.
 - Write specs in English Markdown and use Mermaid for architecture, sequence, state, flow, and ER diagrams.
@@ -175,14 +176,14 @@ anycap feedback --type feature -m "describe the use case"
 Keep related files synchronized:
 
 - Dependency changes: `pyproject.toml` and `uv.lock`.
-- Public configuration changes: implementation, tests, and `docs/configuration.md`.
-- Credential or access-control changes: implementation, tests, `docs/security.md`, and troubleshooting guidance.
-- MCP surface changes: `mcp_email_server/app.py`, tests, and `docs/tools.md`.
-- CLI or transport changes: `mcp_email_server/cli.py`, tests, and `docs/transports.md`.
+- Public configuration changes: implementation, tests, and `docs/src/content/docs/configuration.md`.
+- Credential or access-control changes: implementation, tests, `docs/src/content/docs/security.md`, and troubleshooting guidance.
+- MCP surface changes: `mcp_email_server/app.py`, tests, and `docs/src/content/docs/tools.md`.
+- CLI or transport changes: `mcp_email_server/cli.py`, tests, and `docs/src/content/docs/transports.md`.
 - Agent integration changes: canonical `SKILL.md`, shared `.mcp.json`, minimal vendor manifests/staged copies, independent plugin/application versioning, install/update/remove fixtures, security scenarios, and integration documentation.
 - Frontend dependency changes: `frontend/package.json`, its lockfile, notices, source/build checks, and staged packaged assets.
-- Web UI route/session/security changes: backend tests, browser tests, and `docs/security.md` plus affected setup/troubleshooting docs.
+- Web UI route/session/security changes: backend tests, browser tests, and `docs/src/content/docs/security.md` plus affected setup/troubleshooting docs.
 - Packaged asset changes: explicit sdist/wheel content assertions and Node-free from-sdist verification.
 - Frontend maintainers own generated-asset synchronization: keep temporary `frontend/dist/` ignored, but commit `mcp_email_server/web_ui/static/` and `frontend/embedded-assets.json` after `make frontend`; release builds must not be the first place these assets are generated.
 - Architecture, workflow, persistence, interface, or security-boundary changes: the single owning file under `spec/`, centralized delivery traceability, tests, and relevant published docs when implemented.
-- Quick-start changes: `README.md`, `docs/getting-started.md`, and `mkdocs.yml` when navigation changes.
+- Quick-start changes: `README.md`, `docs/src/content/docs/getting-started.md`, and `docs/astro.config.mjs` when navigation changes.

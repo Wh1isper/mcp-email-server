@@ -1,0 +1,52 @@
+---
+title: "Documentación de mcp-email-server"
+description: "Conecta tus cuentas de correo IMAP y SMTP a Claude, Codex, Cursor y otros clientes con un servidor MCP local y permisos por cuenta."
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+`mcp-email-server` es un servidor local que conecta tus cuentas de correo por IMAP y SMTP para leer, organizar, redactar y enviar mensajes. Configura las cuentas desde la interfaz local o la línea de comandos y conecta después tu cliente MCP mediante `stdio`.
+
+<Metadata />
+
+## Inicio rápido
+
+Con [uv](https://docs.astral.sh/uv/) instalado, ejecuta lo siguiente en tu terminal:
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+Ve a **Cuentas → Añadir cuenta**, elige un [proveedor](/es/providers/) e introduce las credenciales en la interfaz local. Si solo quieres recibir correo, deja SMTP desactivado. No compartas credenciales ni enlaces de un solo uso en el chat.
+
+## Conecta un cliente
+
+<Clients steps={[
+  'En Claude Desktop, abre Settings → Developer → Edit Config. Añade esta entrada a la configuración y reinicia la aplicación.',
+  'Añade esta entrada a ~/.cursor/mcp.json para todos los proyectos o a .cursor/mcp.json para el proyecto actual y reinicia Cursor.',
+  'Ejecuta este comando en tu terminal para registrar el servidor stdio local en Claude Code.',
+  'Ejecuta este comando en tu terminal para registrar el servidor en Codex.',
+  'Si Gateway ya está en ejecución, añade --no-probe y comprueba la conexión desde una sesión del agente.',
+  'Añade esta entrada a la sección mcp_servers de ~/.hermes/config.yaml y reinicia Hermes Agent.'
+]} />
+
+Para comprobar la conexión, pide al cliente que enumere tus cuentas y muestre los mensajes recientes. Conecta solo un cliente de confianza: podrá ver el correo que recupere. Consulta la [guía de primeros pasos](/es/getting-started/#verify-the-connection).
+
+## Arquitectura y seguridad
+
+| Área | Cómo funciona |
+| --- | --- |
+| Transporte | El cliente inicia el proceso MCP local mediante `stdio`; el servidor se conecta directamente a tu proveedor o puente de correo. |
+| Credenciales | En modo gestionado, macOS usa el llavero del sistema; Linux y Windows usan una base SQLite privada. MCP no expone las credenciales ni permite gestionar las cuentas. |
+| Permisos por cuenta | Cada cuenta puede heredar o personalizar los permisos de borradores, organización, eliminación, envío y adición de mensajes. |
+| Destinatarios permitidos | Una lista vacía bloquea el envío, aunque SMTP esté configurado y la cuenta tenga el permiso `send`. |
+
+Consulta los [controles de seguridad](/es/security/) antes de habilitar operaciones de escritura o acceso a adjuntos.
+
+## Proveedores de correo
+
+Consulta los [ajustes de cada proveedor](/es/providers/) para elegir el servidor, el puerto y la credencial correctos. Outlook.com y Microsoft 365 requieren OAuth para IMAP y no admiten la conexión directa de este servidor mediante contraseña.
+
+<Providers />

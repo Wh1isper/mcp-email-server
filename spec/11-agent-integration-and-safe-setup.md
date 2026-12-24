@@ -66,7 +66,9 @@ here and ask me to verify status.
 ```
 
 The exact command comes from checked project documentation, not an invented
-shell sequence. The CLI is the low-level management API and deliberately retains
+shell sequence. Every localized `llms.txt` must preserve this user-operated
+handoff, distinguish UI setup from MCP stdio, and keep credentials and one-time
+links out of chat and MCP. Only authored pages belong in these indexes. The CLI is the low-level management API and deliberately retains
 revision, catalog, binding-state, and restart-state vocabulary. The plugin's MCP
 declaration and bounded checks use the same current-published application channel:
 `uvx mcp-email-server@latest`. Agent-run diagnostics are limited to the version

@@ -1,0 +1,27 @@
+---
+import { Code, Tabs, TabItem } from '@astrojs/starlight/components'
+import { prefix } from '../locales.mjs'
+interface Props { steps: string[] }
+const { steps } = Astro.props
+const base = prefix(Astro.locals.starlightRoute.locale)
+const command = 'uvx mcp-email-server@latest stdio'
+const config = JSON.stringify({ mcpServers: { 'mcp-email-server': { command: 'uvx', args: ['mcp-email-server@latest', 'stdio'] } } }, null, 2)
+const clients = [
+  ['Claude Desktop', 'claude-desktop', 'claude_desktop_config.json', 'json', config],
+  ['Cursor', 'cursor', '.cursor/mcp.json', 'json', config],
+  ['Claude Code', 'claude-code', 'Terminal', 'bash', `claude mcp add --transport stdio mcp-email-server -- ${command}`],
+  ['Codex', 'codex', 'Terminal', 'bash', `codex mcp add mcp-email-server -- ${command}`],
+  ['OpenClaw', 'openclaw', 'Terminal', 'bash', 'openclaw mcp add mcp-email-server --command uvx --arg mcp-email-server@latest --arg stdio'],
+  ['Hermes Agent', 'hermes-agent', '~/.hermes/config.yaml', 'yaml', `mcp_servers:
+  mcp-email-server:
+    command: "uvx"
+    args: ["mcp-email-server@latest", "stdio"]`],
+]
+---
+<Tabs>
+  {clients.map(([label, slug, title, lang, code], i) => <TabItem label={label}>
+    <p>{steps[i]}</p>
+    <Code code={code} lang={lang} title={title} frame="code" wrap />
+    <a class="client-guide" href={base + (slug === 'cursor' ? 'getting-started/#cursor' : `clients/${slug}/`)}>{label} →</a>
+  </TabItem>)}
+</Tabs>

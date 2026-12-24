@@ -1,0 +1,52 @@
+---
+title: "Documentation de mcp-email-server"
+description: "Reliez vos comptes de messagerie à Claude, Codex, Cursor et d’autres clients MCP avec un serveur IMAP et SMTP local."
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+`mcp-email-server` est un serveur MCP local qui se connecte à vos comptes de messagerie via IMAP et SMTP pour lire, classer et envoyer des messages. Configurez vos comptes dans l’interface locale ou dans votre terminal, puis connectez votre client MCP via stdio.
+
+<Metadata />
+
+## Démarrage rapide
+
+Après avoir installé [uv](https://docs.astral.sh/uv/), exécutez cette commande dans votre terminal :
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+Ouvrez **Comptes → Ajouter un compte**, choisissez un [fournisseur](/fr/providers/) et saisissez vos identifiants dans l’interface locale. Laissez **Envoi (SMTP)** désactivé si vous souhaitez uniquement recevoir des messages. Ne partagez ni vos identifiants ni le lien à usage unique de l’interface dans une conversation.
+
+## Connecter un client
+
+<Clients steps={[
+  'Dans Claude Desktop, ouvrez Settings → Developer → Edit Config. Ajoutez cette entrée à la configuration existante, puis relancez le client.',
+  'Ajoutez cette entrée au fichier .cursor/mcp.json de votre projet ou à ~/.cursor/mcp.json, puis relancez Cursor.',
+  'Exécutez cette commande dans votre terminal pour enregistrer le serveur stdio local dans Claude Code.',
+  'Exécutez cette commande dans votre terminal pour enregistrer le serveur dans Codex.',
+  'Si le Gateway est déjà en cours d’exécution, ajoutez --no-probe et vérifiez la connexion depuis une session d’agent.',
+  'Ajoutez cette entrée à la section mcp_servers de ~/.hermes/config.yaml, puis relancez Hermes Agent.'
+]} />
+
+Pour vérifier la connexion, demandez au client de lister vos comptes et d’afficher les messages récents. Il a accès au contenu des messages qu’il récupère : ne connectez qu’un client de confiance. Pour les étapes détaillées, consultez le [guide de démarrage](/fr/getting-started/).
+
+## Architecture et sécurité
+
+| Contrôle | Fonctionnement |
+| --- | --- |
+| Transport | Le client lance le serveur local via stdio. Le serveur se connecte directement au fournisseur ou à la passerelle configurée. |
+| Stockage des identifiants | En mode géré, le trousseau du système est utilisé sur macOS et une base SQLite privée sur Linux (`0600`) et Windows (volume NTFS fixe local et DACL protégées). |
+| Autorisations par compte | Chaque compte peut hériter des autorisations `draft`, `append`, `organize`, `delete` et `send`, ou les redéfinir. |
+| Destinataires autorisés | Une liste vide bloque l’envoi, même si SMTP est configuré et si le compte dispose de l’autorisation `send`. |
+
+Consultez la page [Sécurité](/fr/security/) pour protéger vos identifiants et limiter les opérations autorisées.
+
+## Fournisseurs de messagerie
+
+Consultez les [paramètres IMAP et SMTP de votre fournisseur](/fr/providers/) pour choisir les hôtes, les ports et le type d’identifiant appropriés. Outlook.com et Microsoft 365 exigent OAuth2 pour IMAP et ne sont pas accessibles directement par mot de passe avec ce serveur.
+
+<Providers />

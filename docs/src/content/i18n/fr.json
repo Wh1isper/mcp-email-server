@@ -1,0 +1,21 @@
+{
+    "search.label": "Rechercher dans la documentation",
+    "i18n.untranslatedContent": "Cette page est disponible uniquement en anglais.",
+    "start": "Découvrir",
+    "overview": "Vue d’ensemble",
+    "gettingStarted": "Premiers pas",
+    "clients": "Clients",
+    "providers": "Fournisseurs de messagerie",
+    "allProviders": "Tous les fournisseurs",
+    "reference": "Référence",
+    "security": "Sécurité",
+    "configuration": "Configuration",
+    "tools": "Outils MCP",
+    "transports": "Transports",
+    "guides": "Guides",
+    "troubleshooting": "Dépannage",
+    "development": "Développement",
+    "validation": "Validation",
+    "architecture": "Architecture V2 et IMAP",
+    "custom": "IMAP / SMTP personnalisé"
+}

@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mcp-email-server.wh1isper.top/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/zh/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/zh-tw/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/ja/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/ko/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/de/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/fr/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/es/sitemap.xml
+Sitemap: https://mcp-email-server.wh1isper.top/pt-br/sitemap.xml

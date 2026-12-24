@@ -1,0 +1,21 @@
+{
+    "search.label": "문서 검색",
+    "i18n.untranslatedContent": "이 페이지는 영어로만 제공됩니다.",
+    "start": "시작하기",
+    "overview": "개요",
+    "gettingStarted": "설정 가이드",
+    "clients": "클라이언트",
+    "providers": "메일 제공업체",
+    "allProviders": "모든 제공업체",
+    "reference": "참조",
+    "security": "보안",
+    "configuration": "구성",
+    "tools": "MCP 도구",
+    "transports": "전송 방식",
+    "guides": "사용 가이드",
+    "troubleshooting": "문제 해결",
+    "development": "개발",
+    "validation": "검증",
+    "architecture": "V2 아키텍처 및 IMAP",
+    "custom": "사용자 지정 IMAP / SMTP"
+}

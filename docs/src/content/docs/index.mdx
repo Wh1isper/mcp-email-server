@@ -1,0 +1,61 @@
+---
+title: "Local IMAP and SMTP Email MCP Server for Claude, Codex, and More"
+description: "Connect multiple email accounts to Claude, Codex, Cursor, or OpenClaw through a local IMAP and SMTP server. Read, draft, and send with per-account controls."
+headingId: local-email-mcp-server
+---
+
+import Metadata from '../../components/Metadata.astro'
+import Clients from '../../components/Clients.astro'
+import Providers from '../../components/Providers.astro'
+
+A local MCP server for reading and organizing mail over IMAP and sending messages over SMTP. Configure accounts in the local web UI or CLI, then connect your MCP client over stdio.
+
+<Metadata />
+
+## Quickstart
+
+<span id="1-add-an-account-and-choose-permissions" />With [uv](https://docs.astral.sh/uv/) installed, run this command in your terminal:
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+In the browser, choose **Accounts → Add account**. Select a [provider](/providers/) and enter your credentials locally. Leave SMTP off for a receive-only account.
+
+<span id="2-connect-your-mcp-client" />
+
+## Connect a client
+
+<Clients steps={[
+  'In Claude Desktop, open Settings → Developer → Edit Config. Merge this entry into your configuration and restart the app.',
+  'Merge this entry into ~/.cursor/mcp.json or .cursor/mcp.json in your project and restart Cursor.',
+  'Run this command in your terminal to register the local stdio server with Claude Code.',
+  'Run this command in your terminal to register the local stdio server with Codex.',
+  'If the Gateway is running, add --no-probe and verify from an agent session.',
+  'Merge this entry into ~/.hermes/config.yaml. Start a new session or run /reload mcp.'
+]} />
+
+<span id="3-check-your-inbox-and-enable-sending" />To [verify the connection](/getting-started/#verify-the-connection), ask your client to list the configured accounts and show recent messages. The client can see the mail it retrieves. Keep credentials and one-time UI links out of chat and MCP.
+
+<span id="architecture-and-security-at-a-glance" />
+
+## Architecture and security
+
+| Component | Behavior |
+| --- | --- |
+| Transport | The MCP client starts a local stdio process. The server connects directly to your mail provider or bridge. |
+| Credentials | Managed accounts use Keychain on macOS and a private SQLite database on Linux and Windows. |
+| Permissions | Account grants control drafts, mailbox changes, deletion, and sending. MCP tools cannot edit accounts. |
+| Recipients | An empty recipient allowlist blocks sending, even when SMTP is configured and the account has the `send` grant. |
+
+See [Security](/security/) for storage details and [Configuration](/configuration/) for per-account controls and [managed CLI setup](/configuration/#managed-cli-setup).
+
+<span id="supported-email-providers" />
+
+## Email providers
+
+Choose a guide for credentials, server names, and ports. Outlook.com and Microsoft 365 require OAuth and cannot connect directly with a password.
+
+<Providers />
+
+<span id="documentation-guide" />For next steps, see the [workflow guides](/guides/), [MCP tools](/tools/), [transports](/transports/), and [troubleshooting](/troubleshooting/). Claude Code and Codex can also use the [project plugin](/guides/#optional-codex-and-claude-code-plugin).

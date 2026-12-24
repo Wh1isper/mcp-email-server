@@ -1,0 +1,52 @@
+---
+title: "mcp-email-server ドキュメント"
+description: "ローカルの IMAP・SMTP サーバーを介して、Claude、Codex、Cursor などの MCP クライアントでメールを扱うためのガイドです。"
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+mcp-email-server は、お使いのメールサービスにローカルから IMAP と SMTP で接続する MCP サーバーです。ローカルの管理画面または CLI でアカウントを設定し、MCP クライアントを stdio で接続します。
+
+<Metadata />
+
+## クイックスタート
+
+[uv](https://docs.astral.sh/uv/) をインストールしたら、自分のターミナルで次のコマンドを実行します。
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+**アカウント → アカウントを追加** を開き、[メールプロバイダー](/ja/providers/)を選んで、認証情報をローカルの管理画面に入力します。受信だけに使う場合は **メール送信（SMTP）** をオフのままにします。認証情報や管理画面のワンタイムリンクをチャットに貼り付けないでください。
+
+## クライアントを接続する
+
+<Clients steps={[
+  'Claude Desktop で「設定 → 開発者 → 設定を編集」を開きます。既存の設定にこの項目を追加し、再起動します。',
+  'ユーザー共通またはプロジェクトの .cursor/mcp.json にこの項目を追加し、Cursor を再起動します。',
+  'ターミナルでこのコマンドを実行し、ローカルの stdio サーバーを Claude Code に登録します。',
+  'ターミナルでこのコマンドを実行し、サーバーを Codex に登録します。',
+  'Gateway が起動している場合は --no-probe を追加し、エージェントのセッションから接続を確認します。',
+  '~/.hermes/config.yaml の mcp_servers にこの項目を追加し、Hermes Agent を再起動します。'
+]} />
+
+クライアントに「メールアカウントの一覧と最近のメールを表示して」と依頼し、接続を確認します。取得されたメールはクライアントから見えるため、メールの取り扱いを任せられるクライアントだけを接続してください。詳しくは[はじめに](/ja/getting-started/)を参照してください。
+
+## 構成とセキュリティ
+
+| 項目 | 動作 |
+| --- | --- |
+| 接続方式 | MCP クライアントはローカルの stdio で接続し、サーバーがメールサービスまたはブリッジに接続します。 |
+| 認証情報の保管 | 管理モードでは macOS のキーチェーン、または Linux・Windows のアクセスを制限した SQLite を使います。アカウントや認証情報の管理は MCP に公開しません。 |
+| アカウントごとの権限 | `draft`、`append`、`organize`、`delete`、`send` の権限は、アカウントごとに既定値を継承するか、個別に設定できます。 |
+| 宛先の制限 | SMTP を有効にして `send` 権限を付与しても、宛先の許可リストが空なら送信できません。 |
+
+詳しくは[セキュリティ](/ja/security/)を参照してください。
+
+## メールプロバイダー
+
+お使いの[メールプロバイダーの設定](/ja/providers/)で、接続先・ポート・必要な認証情報を確認できます。Outlook.com と Microsoft 365 の IMAP には OAuth2 が必要なため、このサーバーのパスワード認証では直接接続できません。
+
+<Providers />

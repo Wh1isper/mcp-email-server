@@ -1,0 +1,20 @@
+{
+    "name": "mcp-email-server-docs",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "astro dev",
+        "build": "astro build",
+        "test": "npm run build && node scripts/verify.mjs"
+    },
+    "dependencies": {
+        "@astrojs/markdown-remark": "7.4.0",
+        "@astrojs/sitemap": "3.7.8",
+        "@astrojs/starlight": "0.43.4",
+        "astro": "7.5.3",
+        "cheerio": "1.2.0",
+        "mermaid-isomorphic": "3.1.0",
+        "playwright": "1.61.1",
+        "unist-util-visit": "5.2.0"
+    }
+}

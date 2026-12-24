@@ -1,0 +1,12 @@
+# mcp-email-server
+
+> 透過本機 IMAP 和 SMTP，讓 Claude、Codex、Cursor 等 MCP 用戶端連接電子郵件帳號，並分別管理各帳號的操作權限。
+
+請使用者在自己的終端機執行 `uvx mcp-email-server@latest ui`，僅在本機介面或互動式終端機輸入登入憑證。勿透過聊天或 MCP 索取或分享登入憑證或一次性連結。V2 已移除 `add_email_account`。
+
+用戶端以 `uvx mcp-email-server@latest stdio` 啟動服務，可讀取傳回的郵件。寄信需要 SMTP、`send` 權限及允許的收件人；空白允許清單會阻擋寄信。
+
+- [概覽](https://mcp-email-server.wh1isper.top/zh-tw/)
+- [快速入門](https://mcp-email-server.wh1isper.top/zh-tw/getting-started/)
+- [電子郵件供應商](https://mcp-email-server.wh1isper.top/zh-tw/providers/)
+- [安全性](https://mcp-email-server.wh1isper.top/zh-tw/security/)
