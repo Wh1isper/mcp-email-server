@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { Globe, LogOut, Mail, Settings2 } from 'lucide-react'
+import { ChevronDown, Globe, LogOut, Mail, Settings2 } from 'lucide-react'
 
 import type { ManagementApi } from './api'
 import type { CatalogTarget, ManagementStatus } from './types'
@@ -71,6 +71,7 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
     : null
   const catalogReady = Boolean(catalogTarget && managementStatus?.report)
   const notifyConfigurationChanged = () => setStatusRefreshKey((current) => current + 1)
+  const selectedLanguageLabel = preference === 'auto' ? m.autoLanguageShort : locales[preference].label
 
   return (
     <LocaleContext.Provider value={locale}>
@@ -78,10 +79,18 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
         {auth === 'ready' ? <a className="skip-link" href="#main-content">{m.skipToMain}</a> : null}
         <header className="topbar">
           <div className="topbar-inner">
-            <div className="header-identity">
-              <div className="brand"><img className="brand-mark" src="./mark.svg" alt="" width="32" height="32" /><strong>mcp-email-server</strong></div>
+            <div className="brand"><img className="brand-mark" src="./mark.svg" alt="" width="28" height="28" /><strong>mcp-email-server</strong></div>
+            {auth === 'ready' ? (
+              <nav className="primary-nav" aria-label={m.settingsSections}>
+                <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />{m.accounts}</button>
+                <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />{m.settings}</button>
+              </nav>
+            ) : null}
+            <div className="header-utilities">
               <label className="language-picker" title={m.language}>
-                <Globe size={16} aria-hidden="true" />
+                <Globe size={15} aria-hidden="true" />
+                <span className="language-label" aria-hidden="true">{selectedLanguageLabel}</span>
+                <ChevronDown className="language-chevron" size={14} aria-hidden="true" />
                 <span className="sr-only">{m.language}</span>
                 <select value={preference} onChange={(event) => {
                   const next = event.target.value
@@ -93,20 +102,17 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
                   ))}
                 </select>
               </label>
+              {auth === 'ready' ? (
+                <>
+                  <span className="topbar-divider" aria-hidden="true" />
+                  <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
+                    setLogoutFailed(false)
+                    setLoggingOut(true)
+                    void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutFailed(true)).finally(() => setLoggingOut(false))
+                  }}><LogOut size={16} aria-hidden="true" />{loggingOut ? m.signingOut : m.signOut}</button>
+                </>
+              ) : null}
             </div>
-            {auth === 'ready' ? (
-              <div className="header-actions">
-                <nav className="primary-nav" aria-label={m.settingsSections}>
-                  <button type="button" className="with-icon" aria-current={view === 'accounts' ? 'page' : undefined} onClick={() => setView('accounts')}><Mail size={16} aria-hidden="true" />{m.accounts}</button>
-                  <button type="button" className="with-icon" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><Settings2 size={16} aria-hidden="true" />{m.settings}</button>
-                </nav>
-                <button type="button" className="sign-out text-button with-icon" disabled={loggingOut} onClick={() => {
-                  setLogoutFailed(false)
-                  setLoggingOut(true)
-                  void api.logout().then(() => setAuth('logged-out')).catch(() => setLogoutFailed(true)).finally(() => setLoggingOut(false))
-                }}><LogOut size={16} aria-hidden="true" />{loggingOut ? m.signingOut : m.signOut}</button>
-              </div>
-            ) : null}
           </div>
         </header>
         {auth === 'ready' ? (
