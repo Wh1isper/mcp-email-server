@@ -1,0 +1,52 @@
+---
+title: "Documentação do mcp-email-server"
+description: "Conecte contas de e-mail ao Claude, Codex, Cursor e outros clientes MCP por IMAP e SMTP com um servidor local."
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+O `mcp-email-server` é um servidor local que lê e organiza mensagens via IMAP e envia e-mails via SMTP. Configure suas contas na interface local ou no terminal e conecte o cliente MCP via stdio.
+
+<Metadata />
+
+## Início rápido
+
+Com o [uv](https://docs.astral.sh/uv/) instalado, execute no terminal:
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+Abra **Contas → Adicionar conta**, selecione um [provedor](/pt-br/providers/) e informe as credenciais na interface local. Se quiser apenas receber mensagens, deixe o SMTP desativado. Não compartilhe credenciais nem links de uso único no chat ou via MCP.
+
+## Conectar um cliente
+
+<Clients steps={[
+  'No Claude Desktop, abra Settings → Developer → Edit Config. Adicione esta entrada sem substituir as demais e reinicie o aplicativo.',
+  'Adicione esta entrada ao arquivo .cursor/mcp.json global ou do projeto, preserve as demais entradas e reinicie o Cursor.',
+  'Execute este comando no terminal para registrar o servidor local via stdio no Claude Code.',
+  'Execute este comando no terminal para registrar o servidor no Codex.',
+  'Se o Gateway já estiver em execução, acrescente --no-probe e verifique a conexão em uma sessão do agente.',
+  'Adicione esta entrada à seção mcp_servers de ~/.hermes/config.yaml e reinicie o Hermes Agent.'
+]} />
+
+Para verificar a conexão, peça ao cliente que liste as contas e mostre as mensagens recentes. Ele terá acesso ao conteúdo que recuperar: conecte apenas um cliente em que você confie. Veja o [guia de primeiros passos](/pt-br/getting-started/).
+
+## Arquitetura e segurança
+
+| Área | Como funciona |
+| --- | --- |
+| Transporte | O cliente inicia o servidor local e se comunica por stdio. |
+| Credenciais | No modo gerenciado, o macOS usa as Chaves do sistema via `keyring`; Linux e Windows usam um banco SQLite privado que contém as credenciais. |
+| Permissões por conta | Cada conta pode herdar ou substituir as permissões de rascunho, importação, organização, exclusão e envio. |
+| Destinatários permitidos | Uma lista vazia bloqueia o envio, mesmo com SMTP configurado e permissão de envio. |
+
+Veja os detalhes em [Segurança](/pt-br/security/).
+
+## Provedores de e-mail
+
+Consulte as configurações de IMAP e SMTP do seu provedor e use uma senha de app ou um código de autorização quando necessário. O IMAP do Outlook.com e do Microsoft 365 exige OAuth2 e não aceita a conexão direta por senha usada por este servidor.
+
+<Providers />

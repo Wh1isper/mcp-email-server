@@ -1,0 +1,59 @@
+---
+title: "本地邮箱 MCP 服务器：连接 Claude、Codex、Cursor 和 OpenClaw"
+description: "把多个现有邮箱接入 Claude、Codex、Cursor 或 OpenClaw，在本机通过 IMAP 搜索和整理邮件、保存草稿，并用 SMTP 向允许的收件人发信。"
+headingId: mcp
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+本地邮箱 MCP 服务器通过 IMAP 读取和整理邮件，通过 SMTP 发信。在本机网页界面或命令行配置账户，再通过 stdio 连接 MCP 客户端。
+
+<Metadata />
+
+<span id="_1" />
+
+## 快速开始
+
+安装 [uv](https://docs.astral.sh/uv/) 后，在自己的终端运行：
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+在浏览器中选择**账号 → 添加账号**，选择[邮箱服务商](/zh/providers/)，在本机输入凭据。只收信时无需开启 SMTP。
+
+## 连接客户端
+
+<Clients steps={[
+  '在 Claude Desktop 中打开 Settings → Developer → Edit Config。合并下面的配置，然后重启应用。',
+  '将下面的配置合并到 ~/.cursor/mcp.json 或项目下的 .cursor/mcp.json，然后重启 Cursor。',
+  '在自己的终端运行以下命令，把本机 stdio 服务器注册到 Claude Code。',
+  '在自己的终端运行以下命令，把本机 stdio 服务器注册到 Codex。',
+  '如果 Gateway 已在运行，请加上 --no-probe，然后从智能体会话中验证。',
+  '将以下配置合并到 ~/.hermes/config.yaml，然后开启新会话或运行 /reload mcp。'
+]} />
+
+请客户端列出可用账号并显示近期邮件，作为[连接验证](/zh/getting-started/#verify-the-connection)。客户端能看到它读取的邮件内容；不要在聊天或 MCP 调用中提供凭据或一次性界面链接。
+
+<span id="_3" />
+
+## 架构与安全
+
+| 项目 | 工作方式 |
+| --- | --- |
+| 传输 | 客户端启动本地 stdio 进程，服务器直接连接邮箱服务商或本机 Bridge。 |
+| 凭据 | 托管模式在 macOS 使用钥匙串，在 Linux 和 Windows 使用私有 SQLite 数据库。 |
+| 权限 | 每个账号分别控制草稿、整理、删除和发送权限。MCP 工具不能修改账号。 |
+| 收件人 | 即使已配置 SMTP 并授予 `send` 权限，收件人允许列表为空时仍然不能发信。 |
+
+参阅[凭据存储与访问控制](/zh/security/)及[完整配置步骤](/zh/getting-started/)。
+
+<span id="_2" />
+
+## 邮箱服务商
+
+按服务商查找凭据类型、服务器地址和端口。Outlook.com 与 Microsoft 365 要求 OAuth，不能直接用密码连接。
+
+<Providers />

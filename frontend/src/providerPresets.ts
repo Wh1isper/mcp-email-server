@@ -81,8 +81,13 @@ export const providerName = (provider: ProviderPreset, m: Messages): string =>
 export const outlookProvider = { guide: 'outlook-microsoft-365' }
 const outlookDomains = ['outlook.com', 'hotmail.com', 'live.com']
 
+const guidePrefix: Record<Locale, string> = {
+  en: '', 'zh-Hans': '/zh', 'zh-Hant': '/zh-tw', ja: '/ja', ko: '/ko',
+  de: '/de', fr: '/fr', es: '/es', 'pt-BR': '/pt-br',
+}
+
 export const providerGuideUrl = (provider: { guide: string }, locale: Locale): string =>
-  `${documentationOrigin}${locale === 'zh-Hans' ? '/zh' : ''}/providers/#${provider.guide}`
+  `${documentationOrigin}${guidePrefix[locale]}/providers/#${provider.guide}`
 
 function emailDomain(email: string): string {
   return /^[^@\s]+@([^@\s]+)$/.exec(email.trim().toLowerCase())?.[1] ?? ''

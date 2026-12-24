@@ -1,0 +1,52 @@
+---
+title: "mcp-email-server 文件"
+description: "透過本機 IMAP 和 SMTP，讓 Claude、Codex、Cursor 等 MCP 用戶端連接電子郵件帳號，並分別管理各帳號的操作權限。"
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+mcp-email-server 在本機執行，透過 IMAP 讀取與整理郵件，並透過 SMTP 寄信。先在本機介面或終端機完成帳號設定，再讓 MCP 用戶端透過 stdio 連線。
+
+<Metadata />
+
+## 快速開始
+
+安裝 [uv](https://docs.astral.sh/uv/) 後，在自己的終端機執行：
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+選取 **帳號 → 新增帳號**，選擇[郵件服務供應商](/zh-tw/providers/)，並在本機介面輸入登入憑證。若只要收信，請保持 **寄信（SMTP）** 關閉。請勿把登入憑證或一次性設定連結貼到聊天中。
+
+## 連接 MCP 用戶端
+
+<Clients steps={[
+  '在 Claude Desktop 開啟 Settings → Developer → Edit Config，合併這筆設定後重新啟動。',
+  '將這筆設定合併到全域或專案的 .cursor/mcp.json，再重新啟動 Cursor。',
+  '在終端機執行這個指令，將本機 stdio 伺服器註冊到 Claude Code。',
+  '在終端機執行這個指令，將伺服器註冊到 Codex。',
+  '若 Gateway 正在執行，請加上 --no-probe，再從代理程式的工作階段驗證連線。',
+  '將這筆設定合併到 ~/.hermes/config.yaml 的 mcp_servers 區段，再重新啟動。'
+]} />
+
+請用戶端列出帳號並顯示近期郵件，以確認連線。用戶端看得到它讀取的郵件內容，請只連接你信任的用戶端。完整設定與檢查步驟請見[入門指南](/zh-tw/getting-started/#verify-the-connection)。
+
+## 架構與安全性
+
+| 項目 | 運作方式 |
+| --- | --- |
+| 傳輸 | MCP 用戶端透過 stdio 啟動本機伺服器；帳號設定在本機介面或 CLI 完成。 |
+| 登入憑證儲存 | 在受管理模式下，macOS 使用系統鑰匙圈；Linux 使用檢查擁有者且權限為 `0600` 的 SQLite。Windows 的 SQLite 則存放在本機固定 NTFS 上，並使用受保護的 DACL。Linux 和 Windows 的資料庫副本也含有登入憑證。 |
+| 個別帳號權限 | 帳號可沿用預設權限，也可自訂草稿、整理、刪除、寄信和附加權限。 |
+| 允許的收件者 | 即使已設定 SMTP 並授予寄信權限，收件者允許清單為空時仍無法寄信。 |
+
+詳見[安全性](/zh-tw/security/)。
+
+## 郵件服務供應商
+
+依[郵件服務供應商指南](/zh-tw/providers/)填寫主機、連接埠和連線安全性設定。Outlook.com 和 Microsoft 365 的 IMAP 需要 OAuth2，無法用本伺服器的密碼驗證方式直接連線。
+
+<Providers />

@@ -16,6 +16,15 @@ const providerFixtures = [
 
 const guideBase = 'https://mcp-email-server.wh1isper.top/providers/#'
 
+test.each([
+  ['en', ''], ['zh-Hans', 'zh/'], ['zh-Hant', 'zh-tw/'], ['ja', 'ja/'], ['ko', 'ko/'],
+  ['de', 'de/'], ['fr', 'fr/'], ['es', 'es/'], ['pt-BR', 'pt-br/'],
+] as const)('links every %s preset to its localized guide', (locale, prefix) => {
+  for (const provider of [...providerPresets, outlookProvider, customProvider]) {
+    expect(providerGuideUrl(provider, locale)).toBe(`https://mcp-email-server.wh1isper.top/${prefix}providers/#${provider.guide}`)
+  }
+})
+
 const endpoint = (host: string, port: number, startSsl: boolean, login: string) => ({
   host, port, use_ssl: !startSsl, start_ssl: startSsl, verify_ssl: true, user_name: login,
 })

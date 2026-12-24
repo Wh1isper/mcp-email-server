@@ -1,0 +1,21 @@
+{
+    "search.label": "Search docs",
+    "i18n.untranslatedContent": "This page is available in English only.",
+    "start": "Start here",
+    "overview": "Overview",
+    "gettingStarted": "Getting started",
+    "clients": "Clients",
+    "providers": "Email providers",
+    "allProviders": "All providers",
+    "reference": "Reference",
+    "security": "Security",
+    "configuration": "Configuration",
+    "tools": "MCP tools",
+    "transports": "Transports",
+    "guides": "Guides",
+    "troubleshooting": "Troubleshooting",
+    "development": "Development",
+    "validation": "Validation",
+    "architecture": "V2 architecture & IMAP",
+    "custom": "Custom IMAP / SMTP"
+}

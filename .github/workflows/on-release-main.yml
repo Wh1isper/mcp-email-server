@@ -82,7 +82,9 @@ jobs:
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            docs/package-lock.json
 
       - name: Set up the environment
         uses: ./.github/actions/setup-python-env
@@ -95,11 +97,13 @@ jobs:
       - name: Install the locked Chromium runtime
         run: cd frontend && npx playwright install --with-deps chromium
 
+      - name: Build and verify documentation
+        run: make docs-test
+
       - name: Run release checks
         run: |
           make check
           make test
-          make docs-test
           make test-e2e
           make test-browser
 

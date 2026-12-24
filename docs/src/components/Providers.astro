@@ -1,0 +1,13 @@
+---
+import { prefix } from '../locales.mjs'
+const base = prefix(Astro.locals.starlightRoute.locale)
+const providers = {
+  gmail: 'Gmail', icloud: 'iCloud Mail', yahoo: 'Yahoo', fastmail: 'Fastmail', zoho: 'Zoho',
+  'proton-mail-bridge': 'Proton Mail Bridge', 'outlook-microsoft-365': 'Outlook / Microsoft 365',
+  'qq-mail': 'QQ Mail', netease: 'NetEase', 'aliyun-mail': 'Alibaba Mail', 'tencent-exmail': 'Tencent Exmail',
+  'custom-imap-smtp': Astro.locals.t('custom'),
+}
+---
+<div class="providers">
+  {Object.entries(providers).map(([id, label]) => <a href={`${base}providers/#${id}`}>{label}</a>)}
+</div>

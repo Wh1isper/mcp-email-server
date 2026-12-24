@@ -761,7 +761,8 @@ test('Auto matches Simplified Chinese and switching preserves the editor and coo
     for (const tag of uiLocales) {
       await language.selectOption(tag)
       await expect(html).toHaveAttribute('lang', tag)
-      await expect(guide).toHaveAttribute('href', `https://mcp-email-server.wh1isper.top${tag === 'zh-Hans' ? '/zh' : ''}/providers/#qq-mail`)
+      const prefix = { en: '', 'zh-Hans': 'zh/', 'zh-Hant': 'zh-tw/', ja: 'ja/', ko: 'ko/', de: 'de/', fr: 'fr/', es: 'es/', 'pt-BR': 'pt-br/' }[tag]
+      await expect(guide).toHaveAttribute('href', `https://mcp-email-server.wh1isper.top/${prefix}providers/#qq-mail`)
       await captureLocalizedEditor(page, tag)
       expect(await editor?.evaluate((node) => node.isConnected)).toBe(true)
     }

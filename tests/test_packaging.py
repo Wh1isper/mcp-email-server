@@ -306,9 +306,14 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         "Dockerfile",
         "glama.json",
         "README.zh-CN.md",
-        "mkdocs.zh.yml",
-        "docs_overrides/main.html",
-        "docs_zh/index.md",
+        "docs/package.json",
+        "docs/package-lock.json",
+        "docs/astro.config.mjs",
+        "docs/scripts/verify.mjs",
+        "docs/public/favicon.svg",
+        "docs/src/content/docs/index.mdx",
+        "docs/src/content/docs/zh/index.mdx",
+        "docs/src/content/docs/pt-br/providers.md",
         "server.json",
         "plugins/mcp-email-server/.codex-plugin/plugin.json",
         "plugins/mcp-email-server/.claude-plugin/plugin.json",
@@ -329,7 +334,8 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         "LICENSE",
     ):
         assert (source / required).is_file()
-    assert not (source / "frontend/node_modules").exists()
+    for path in ("frontend/node_modules", "docs/node_modules", "docs/.astro", "site"):
+        assert not (source / path).exists()
     assert not (source / "frontend/dist").exists()
     assert not (source / "frontend/test-results").exists()
     assert not (source / "frontend/playwright-report").exists()
@@ -505,7 +511,12 @@ def test_ci_and_release_use_the_same_exact_artifact_verification_path() -> None:
     main = REPOSITORY / ".github/workflows/main.yml"
     release = REPOSITORY / ".github/workflows/on-release-main.yml"
 
-    assert _workflow_job_runs(main, "documentation") == ["make docs-test"]
+    docs = REPOSITORY / ".github/workflows/docs.yml"
+    for workflow, job in ((main, "documentation"), (docs, "build"), (release, "release-validation-and-build")):
+        steps = _workflow_steps(workflow, job)
+        node = next(i for i, step in enumerate(steps) if step.get("uses") == "actions/setup-node@v6")
+        assert "docs/package-lock.json" in steps[node]["with"]["cache-dependency-path"]
+        assert node < next(i for i, step in enumerate(steps) if step.get("run") == "make docs-test")
     assert _workflow_job_runs(main, "artifacts") == ["make build", "make verify-dist"]
     assert _workflow_job_runs(main, "container") == ["make container-check CONTAINER_IMAGE=mcp-email-server:ci"]
 

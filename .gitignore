@@ -111,8 +111,10 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
+# Astro documentation
 /site
+/docs/.astro/
+/docs/node_modules/
 .wrangler/
 
 # mypy

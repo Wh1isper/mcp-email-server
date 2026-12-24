@@ -1,0 +1,4 @@
+---
+const { lang } = Astro.locals.starlightRoute
+---
+<p class="fallback" lang={lang} data-pagefind-ignore>{Astro.locals.t('i18n.untranslatedContent')}</p>

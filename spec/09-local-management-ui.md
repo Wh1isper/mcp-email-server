@@ -249,8 +249,9 @@ Outlook / M365 guidance is also available as a standalone documentation link.
 The local preset table supplies credential hints and placeholders. Edit mode
 omits the picker and links to a guide inferred from the incoming endpoint or
 address. The **Password** workflow links to the matching provider guide when the
-address is recognized. Provider links use identical fixed anchors on the English
-or Simplified Chinese provider guide page, with
+address is recognized. Provider links use identical fixed anchors on the guide for the
+selected UI locale (respectively `/`, `/zh/`, `/zh-tw/`, `/ja/`, `/ko/`, `/de/`,
+`/fr/`, `/es/`, or `/pt-br/` followed by `providers/`), with
 `target="_blank" rel="noopener noreferrer"`; they contain no user input, account
 information, or session values. There is no network discovery, external asset
 load, or read-only connection preview.

@@ -1,0 +1,25 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro'
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
+import { Icon } from '@astrojs/starlight/components'
+const { siteTitleHref, siteTitle } = Astro.locals.starlightRoute
+---
+<div class="bar">
+  <a class="brand" href={siteTitleHref}><img src="/favicon.svg" width="36" height="36" alt="" />{siteTitle}</a>
+  <Search />
+  <div class="actions">
+    <a class="repo" href="https://github.com/Wh1isper/mcp-email-server">GitHub <Icon name="external" size="15" /></a>
+    <LanguageSelect />
+    <button id="theme" aria-label={Astro.locals.t('themeSelect.accessibleLabel')}>
+      <Icon name="sun" size="20" /><Icon name="moon" size="20" />
+    </button>
+  </div>
+</div>
+<script>
+  const root = document.documentElement
+  document.querySelector('#theme')?.addEventListener('click', () => {
+    const theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
+    root.dataset.theme = theme
+    localStorage.setItem('starlight-theme', theme)
+  })
+</script>

@@ -1,0 +1,12 @@
+# mcp-email-server
+
+> Conecta tus cuentas de correo IMAP y SMTP a Claude, Codex, Cursor y otros clientes con un servidor MCP local y permisos por cuenta.
+
+Pide al usuario que ejecute `uvx mcp-email-server@latest ui` en su propio terminal. Las credenciales solo se introducen en la interfaz local o en el terminal interactivo. Nunca solicites ni compartas credenciales ni enlaces de un solo uso por chat o MCP. La versión V2 eliminó `add_email_account`.
+
+El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío.
+
+- [Descripción general](https://mcp-email-server.wh1isper.top/es/)
+- [Primeros pasos](https://mcp-email-server.wh1isper.top/es/getting-started/)
+- [Proveedores de correo](https://mcp-email-server.wh1isper.top/es/providers/)
+- [Seguridad](https://mcp-email-server.wh1isper.top/es/security/)

@@ -1,0 +1,9 @@
+---
+import { prefix } from '../locales.mjs'
+const { entry, locale, isFallback } = Astro.locals.starlightRoute
+const { heading, headingId, title } = entry.data
+const home = Astro.url.pathname === prefix(locale)
+---
+<h1 id="_top" data-pagefind-ignore={isFallback || undefined} class:list={{ home }}>
+  <span id={headingId}>{home ? 'mcp-email-server' : heading || title}</span>
+</h1>

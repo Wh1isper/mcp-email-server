@@ -1,0 +1,52 @@
+---
+title: "Dokumentation zu mcp-email-server"
+description: "Verbinden Sie Ihre E-Mail-Konten über einen lokalen IMAP- und SMTP-Server mit Claude, Codex, Cursor und anderen MCP-Clients."
+---
+
+import Metadata from '../../../components/Metadata.astro'
+import Clients from '../../../components/Clients.astro'
+import Providers from '../../../components/Providers.astro'
+
+`mcp-email-server` verbindet Ihren MCP-Client lokal mit mehreren E-Mail-Konten: Über IMAP lesen, durchsuchen und organisieren Sie Nachrichten, über SMTP versenden Sie sie. Richten Sie Ihre Konten in der lokalen Weboberfläche oder im Terminal ein und verbinden Sie den Client anschließend über stdio.
+
+<Metadata />
+
+## Schnellstart
+
+Installieren Sie [uv](https://docs.astral.sh/uv/) und führen Sie in Ihrem Terminal diesen Befehl aus:
+
+```bash
+uvx mcp-email-server@latest ui
+```
+
+Wählen Sie **Konten → Konto hinzufügen**, wählen Sie Ihren [E-Mail-Anbieter](/de/providers/) und geben Sie die Zugangsdaten lokal ein. Wenn das Konto nur empfangen soll, lassen Sie **Postausgang (SMTP)** deaktiviert. Teilen Sie weder Zugangsdaten noch den einmalig gültigen Link zur Weboberfläche im Chat.
+
+## MCP-Client verbinden
+
+<Clients steps={[
+  'Öffnen Sie in Claude Desktop „Settings → Developer → Edit Config“. Fügen Sie den Eintrag zur bestehenden Konfiguration hinzu und starten Sie Claude Desktop neu.',
+  'Fügen Sie den Eintrag in ~/.cursor/mcp.json oder in der .cursor/mcp.json Ihres Projekts hinzu und starten Sie Cursor neu.',
+  'Führen Sie den Befehl im Terminal aus, um den lokalen stdio-Server bei Claude Code zu registrieren.',
+  'Führen Sie den Befehl im Terminal aus, um den Server bei Codex zu registrieren.',
+  'Wenn das Gateway bereits läuft, ergänzen Sie --no-probe und prüfen Sie die Verbindung in einer Agentensitzung.',
+  'Fügen Sie den Eintrag zum Abschnitt mcp_servers in ~/.hermes/config.yaml hinzu und starten Sie Hermes Agent neu.'
+]} />
+
+Bitten Sie den Client, Ihre E-Mail-Konten aufzulisten und aktuelle Nachrichten anzuzeigen. Der Client kann die abgerufenen Nachrichten einsehen. Weitere Schritte finden Sie unter [Verbindung prüfen](/de/getting-started/#verify-the-connection).
+
+## Architektur und Sicherheit
+
+| Bereich | Funktionsweise |
+| --- | --- |
+| Transport | Der MCP-Client startet den lokalen Server über stdio. Konten und Zugangsdaten verwalten Sie getrennt davon in der lokalen Weboberfläche oder im Terminal. |
+| Zugangsdaten | Der verwaltete Modus nutzt unter macOS den Systemschlüsselbund, unter Linux eine private SQLite-Datenbank mit Dateimodus `0600` und unter Windows eine private SQLite-Datenbank auf einem lokalen NTFS-Festlaufwerk mit geschützter Zugriffssteuerung. |
+| Kontoberechtigungen | Für jedes Konto können Sie die Berechtigungen `draft`, `append`, `organize`, `delete` und `send` erben oder überschreiben. |
+| Zulässige Empfänger | Eine leere Empfängerliste blockiert den Versand auch dann, wenn SMTP aktiviert und `send` erlaubt ist. |
+
+Weitere Informationen finden Sie unter [Sicherheit](/de/security/).
+
+## E-Mail-Anbieter
+
+Der [Anbieterleitfaden](/de/providers/) nennt Server, Ports und die passenden Anmeldedaten. Outlook.com und Microsoft 365 setzen für IMAP OAuth2 voraus und lassen sich mit der passwortbasierten Anmeldung dieses Servers nicht direkt anbinden.
+
+<Providers />

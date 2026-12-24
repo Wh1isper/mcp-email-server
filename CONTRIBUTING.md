@@ -99,7 +99,22 @@ make test-browser
 make container-check
 ```
 
-`make docs-test` builds English into `site/` and Simplified Chinese into `site/zh/`, in that order. The English build cleans `site/`. When adding a translation, update both navigation files, the paired URL list in `mkdocs.yml`, and each affected `llms.txt`. Only translated pages participate in reciprocal `hreflang`; link to unpaired English references with their public HTTPS URLs in Chinese pages.
+Use the Node version in `frontend/.nvmrc` for docs. `make docs` starts the
+Starlight dev server. `make docs-test` installs the locked dependencies and
+Playwright Chromium headless shell, renders Mermaid during the static build,
+and verifies `site/` including Pagefind. On a minimal Linux host, install the
+browser dependencies with `npm --prefix docs exec -- playwright install-deps chromium`
+after `make docs-install`. Serve `site/` to exercise production search.
+
+Edit `docs/src/content/docs/` (English at the root, translations in their URL
+prefix directories). Keep `index.mdx`, `getting-started.md`, `providers.md`,
+and `security.md` in all nine languages. Use root-relative directory URLs,
+`{#stable-id}` on Markdown headings, and localized UI labels in
+`docs/src/content/i18n/`. A missing translation shows the English page with a
+notice; only real translations participate in discovery. Update each affected
+`docs/public/**/llms.txt`, navigation in `docs/astro.config.mjs`, and the
+source contracts in `tests/test_docs.py`. The fixture in
+`docs/scripts/published-headings.json` protects previously published fragments.
 
 `make test` combines coverage from the main pytest process and Python
 subprocesses, then enforces the 80% aggregate project baseline. Codecov also
@@ -234,7 +249,7 @@ description. When updating the publisher, update both the pinned tag and its
 official archive digest.
 
 The UI favicon and header use `frontend/public/mark.svg`. When changing the
-mark, copy it to `plugins/mcp-email-server/assets/mark.svg` and remove the
+mark, copy it to `docs/public/favicon.svg` and `plugins/mcp-email-server/assets/mark.svg` and remove the
 `<style>` block for `assets/mark-light.svg` in the same plugin (the Claude
 plugin directory rejects styled SVGs). Render both color schemes as transparent
 512 × 512 `brand-mark-{light,dark}.png` files under `.github/assets/` for the
