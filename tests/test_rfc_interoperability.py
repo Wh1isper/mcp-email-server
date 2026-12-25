@@ -330,12 +330,15 @@ def test_imap_keyword_validation_rejects_atom_specials(invalid):
         _validate_flags([invalid])
 
 
-def test_imap_dates_use_fixed_english_month_names():
-    expected_months = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+@pytest.mark.parametrize(
+    ("month", "abbreviation"),
+    enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1),
+)
+def test_imap_search_dates_use_canonical_english_month_names(month: int, abbreviation: str) -> None:
+    value = datetime(2026, month, 15, tzinfo=UTC)
 
-    for month, expected in enumerate(expected_months, start=1):
-        value = datetime(2026, month, 15, tzinfo=UTC)
-        assert EmailClient._build_search_criteria(since=value) == ["SINCE", f"14-{expected}-2026"]
+    assert EmailClient._build_search_criteria(since=value) == ["SINCE", f"14-{abbreviation}-2026"]
+    assert EmailClient._build_search_criteria(before=value) == ["BEFORE", f"17-{abbreviation}-2026"]
 
 
 def test_list_response_framing_ignores_completion_and_reassembles_literal():
