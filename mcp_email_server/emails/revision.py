@@ -3,7 +3,7 @@
 import json
 import re
 from base64 import urlsafe_b64encode
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import Literal
 
@@ -15,16 +15,25 @@ _UIDVALIDITY = re.compile(rb"(?:\* )?(?:OK )?\[UIDVALIDITY ([0-9]{1,10})\](?: |$
 class DraftConflictError(ValueError):
     """The requested draft does not match the caller's IMAP observation."""
 
-    def __init__(self) -> None:
-        super().__init__("conflict: draft changed or is unavailable; read it again from mailbox_role='drafts'")
+    def __init__(self, uid: str | None = None) -> None:
+        draft = f"draft UID {uid}" if uid is not None else "draft"
+        super().__init__(
+            f"conflict: {draft} changed or is no longer available (edits from another client in IMAP typically create a new UID); "
+            "no changes made. Call list_emails_metadata(mailbox_role='drafts') to find the latest draft UID, "
+            "read it with get_emails_content(mailbox_role='drafts', include_html=true), and merge before retrying."
+        )
 
 
 def _canonical_json(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
 
 
+def _base64url(value: bytes) -> str:
+    return urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+
 def account_fingerprint(account: str, host: str, port: int, username: str) -> str:
-    return sha256(_canonical_json([account, host.casefold(), port, username])).hexdigest()
+    return _base64url(sha256(_canonical_json([account, host.casefold(), port, username])).digest())
 
 
 def canonical_mailbox(mailbox: str) -> str:
@@ -46,7 +55,16 @@ class RevisionObservation:
     sha256: str
 
     def token(self) -> str:
-        return "rev1_" + urlsafe_b64encode(_canonical_json(asdict(self))).decode("ascii").rstrip("=")
+        return "rev1_" + _base64url(
+            _canonical_json({
+                "a": self.account,
+                "m": self.mailbox,
+                "v": self.uidvalidity,
+                "u": self.uid,
+                "d": self.draft,
+                "h": self.sha256,
+            })
+        )
 
 
 def observe_revision(
@@ -55,7 +73,12 @@ def observe_revision(
     if account is None or uidvalidity is None or uidvalidity < 1 or raw is None:
         return None
     return RevisionObservation(
-        account, canonical_mailbox(mailbox), uidvalidity, int(uid), has_draft_flag(flags), sha256(raw).hexdigest()
+        account,
+        canonical_mailbox(mailbox),
+        uidvalidity,
+        int(uid),
+        has_draft_flag(flags),
+        _base64url(sha256(raw).digest()),
     )
 
 

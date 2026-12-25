@@ -97,7 +97,9 @@ Account discovery and account resources expose `allowed_from_addresses`. All fou
 
 Account discovery projects configuration models into one explicit non-secret
 DTO. Each item contains only `account_name`, `account_type`, `description`, an
-optional email identity, and `can_receive`/`can_send` capabilities. Description
+optional email identity, `can_receive`/`can_send` capabilities, and sorted
+`allowed_mutations`. `can_send` requires SMTP configuration and the effective
+`send` grant; it does not imply recipient authorization. Description
 bytes have an application-owned 4 KiB ceiling and the output schema exposes the
 same structural bound. Text content, `structuredContent`, the account resource,
 and output schema describe the same
@@ -195,18 +197,27 @@ result construction.
 Metadata/content addressing and revision fields follow spec 06. `save_draft`
 remains create-only; `update_draft` and `send_draft` are statically advertised
 non-idempotent, destructive, open-world tools (spec 07). Authority remains
-account-scoped at call time. The compose tools remove `html: bool` and accept
-optional `body` (plain), `html_body` (HTML), and `reply_to`. At least one body is
-required on create or send. `update_draft` accepts partial edits; omitted address
-lists preserve, and explicit empty lists clear.
+account-scoped at call time. The compose tools take `to`, `cc`, and `bcc` as
+separate header lists. Policy covers the full To+Cc+Bcc envelope. Reject the
+presence of the legacy `recipients` key on all compose tools, even alongside
+`to`, and the legacy `html` boolean on the four tools that previously used it.
+Reject both before tool dispatch with the replacement argument and no-effect
+message. `body` is plain text; `html_body` is HTML, and at least one is required
+when composing a new message. `update_draft` accepts partial edits; omitted
+address lists preserve, and explicit empty lists clear.
 
 `save_draft` and `update_draft` return `DraftMutationResult`: status, mailbox,
-email_id, message_id, revision, reconciliation_needed, warnings, and optional
-cleanup_status on update. `save_to_mailbox` returns `AppendMutationResult` with
+email_id, message_id, revision, reconciliation_needed, warnings, and
+`previous_email_id` and optional `cleanup_status` on update. Both include a
+summary of the assembled draft (subject, To/Cc/Bcc, HTML presence and outer
+attachment selectors); this adds no IMAP reads and does not establish storage
+when the write status is uncertain. If the summarized result cannot fit the
+serialized response budget, the draft write is rejected before any mutation.
+`save_to_mailbox` returns `AppendMutationResult` with
 status, mailbox, email_id, message_id, detail, reconciliation_needed, warnings.
 `send_email`, `forward_email`, and `send_draft` return `SendMutationResult`:
 ordered delivery entries (target/status/detail), message_id, independent
-sent_copy (status/mailbox/detail), reconciliation_needed, warnings, and optional
+sent_copy (status/mailbox/detail and optional assigned email_id), reconciliation_needed, warnings, and optional
 draft_cleanup_status only on draft send. An unknown delivery has a null
 message_id. Absence of provider mapping produces a null UID or revision, never
 an invented identifier. Definite draft write rejection is a tool error. Other

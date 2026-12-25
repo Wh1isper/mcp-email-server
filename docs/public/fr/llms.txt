@@ -11,4 +11,4 @@ Le client lance `uvx mcp-email-server@latest stdio` et peut lire les messages r�
 - [Fournisseurs de messagerie](https://mcp-email-server.wh1isper.top/fr/providers/)
 - [Sécurité](https://mcp-email-server.wh1isper.top/fr/security/)
 
-`save_draft`, `update_draft`, `send_draft`. La révision d’un brouillon identifie le compte, le dossier et la version du message ; elle ne confère aucun droit. `update_draft` exige `draft` et `delete`, et `send_draft` exige `send` et `delete`. En cas de remise SMTP partielle ou incertaine, le brouillon est conservé. Vérifiez le résultat avant de réessayer.
+`save_draft`, `update_draft`, `send_draft`. La révision d’un brouillon identifie le compte, le dossier et la version du message ; elle ne confère aucun droit. `update_draft` exige `draft` et `delete`, et `send_draft` exige `send` et `delete`. En cas de remise SMTP partielle ou incertaine, le brouillon est conservé. Vérifiez le résultat avant de réessayer. Utilisez `to`, `cc` et `bcc` pour rédiger ; l’ancien paramètre `recipients` est rejeté. Seuls les brouillons actifs observés renvoient une `revision`.

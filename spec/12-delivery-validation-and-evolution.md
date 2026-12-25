@@ -191,15 +191,18 @@ assertion that those checks have passed.
 
 ### Draft lifecycle delivery gate
 
-Lock the exact MCP catalog for both new tools, role-aware reads and structured
-compose results. Cover all supported MIME topologies, semantic body edit
+Lock the exact MCP catalog for the draft tools, role-aware metadata/content and
+attachment reads, and structured compose results. Verify legacy input keys fail
+before dispatch, metadata omits attachments, both header paths separate To/Cc,
+only observed live drafts have a revision, and account capabilities reflect grants. Cover all supported MIME topologies, semantic body edit
 rejections, attachment selectors, size and malformed/protected MIME, stateless
 revision evidence, capability preflight, synchronized REPLACE literals, and
 verified APPEND with and without APPENDUID. Exercise authority changes,
 no-replay outcomes, scoped cleanup, ambiguous and partial SMTP, Bcc separation,
 and two independent GreenMail stdio scenarios: a complete create→webmail
 edit→read→revise→send lifecycle and an interleaved webmail write between APPEND
-and cleanup. Run `make check`, `make test`, `make test-e2e`, and `make docs-test`
+and cleanup. Verify draft result summaries and attachment IDs against a content
+read and the Sent-copy UID against the actual Sent message. Run `make check`, `make test`, `make test-e2e`, and `make docs-test`
 for a candidate and document the breaking schema and result changes.
 
 ## Checked Delivery References

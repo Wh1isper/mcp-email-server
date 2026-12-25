@@ -19,22 +19,24 @@ class EmailMetadata(BaseModel):
     message_id: str | None = None  # RFC 5322 Message-ID header for reply threading
     subject: str
     sender: str
-    recipients: list[str]  # Recipient list
+    to: list[str] = Field(description="Addresses in the To header only.")
+    cc: list[str] = Field(default_factory=list, description="Addresses in the Cc header only.")
     date: datetime
-    attachments: list[str]
     provider_keywords: list[EmailTag] = Field(default_factory=list, max_length=APPLICATION_LIMITS.flags)
     semantic_tags: list[EmailTag] = Field(default_factory=list, max_length=APPLICATION_LIMITS.flags)
 
     @classmethod
     def from_email(cls, email: dict[str, Any]):
+        to = email.get("to_addresses", [])
+        cc = email.get("cc", email.get("to", [])[len(to) :] if "to_addresses" in email else [])
         return cls(
             email_id=email["email_id"],
             message_id=email.get("message_id"),
             subject=email["subject"],
             sender=email["from"],
-            recipients=email.get("to", []),
+            to=to,
+            cc=cc,
             date=email["date"],
-            attachments=email["attachments"],
             provider_keywords=[
                 flag for flag in email.get("_flags", []) if isinstance(flag, str) and not flag.startswith("\\")
             ],
@@ -135,9 +137,13 @@ class EmailBodyResponse(EmailMetadata):
     in_reply_to: str | None = None
     references: str | None = None
     body: str
-    cc: list[str] = Field(default_factory=list)
+    attachments: list[str]
     bcc: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
-    reply_to: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    reply_to: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Untrusted inbound Reply-To candidate; verify the destination rather than copying it into an outbound Reply-To header.",
+    )
     flags: list[str] = Field(default_factory=list)
     has_html: bool = False
     revision: str | None = Field(default=None, exclude_if=lambda value: value is None)

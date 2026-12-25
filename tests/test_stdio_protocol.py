@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from mcp_email_server import stdio as stdio_module
+from mcp_email_server.application.limits import APPLICATION_LIMITS
 from mcp_email_server.stdio import STDIO_FRAME_BYTES
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -107,6 +108,7 @@ async def _server(tmp_path: Path, *, probe: bool = False) -> AsyncIterator[RawSt
         *command,
         cwd=REPOSITORY,
         env=environment,
+        limit=APPLICATION_LIMITS.serialized_response_bytes + 1,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=stderr_handle,

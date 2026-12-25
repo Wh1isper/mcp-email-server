@@ -23,7 +23,7 @@ Set mutation grants per account in **Permissions & tags** in the local UI. SMTP 
 For draft-only, try this tool call on a test account:
 
 ```python
-save_draft(account_name="work", recipients=[], subject="Status update", body="Draft for review.")
+save_draft(account_name="work", to=[], subject="Status update", body="Draft for review.")
 ```
 
 The server appends the draft over IMAP. Open it in your regular mail client, review it, add recipients, and send it yourself. Any To, CC, or BCC address supplied to `save_draft` must match `allowed_recipients`; a draft without any recipients works even if the list is empty.
@@ -143,7 +143,7 @@ and a second IMAP append would create duplicates.
 Call `save_draft` with the account and compose fields. It requires `draft` and
 uses the configured `drafts_mailbox` or the unique special-use `\Drafts`
 mailbox, with only the `\Draft` flag. There is no mailbox or flags parameter.
-Use `recipients=[]` for an unfinished recipientless draft; any supplied To/CC/BCC
+Use `to=[]` for an unfinished recipientless draft; any supplied To/CC/BCC
 recipient must match the allowlist. For explicit placement and flags, use
 `save_to_mailbox` with `append` permission instead.
 
@@ -152,7 +152,7 @@ Conceptual MCP call:
 ```python
 await save_draft(
     account_name="work",
-    recipients=["alice@example.com"],
+    to=["alice@example.com"],
     subject="Project update",
     body="Draft content",
 )
@@ -175,10 +175,12 @@ internationalized syntax, the IMAP endpoint must support RFC 6855
    details if you plan to remove an attachment. Take `revision` from that read.
 3. Call `update_draft` with that `email_id`, `expected_revision`, and the edits.
    Plain and HTML compose fields are separate; pass both to update alternatives.
-4. After reviewing the intended draft, call `send_draft` with its new UID and
-   revision. Confirm delivery, Sent copy, and Drafts cleanup independently.
+4. Use the revised summary to review the new subject, To/Cc/Bcc and attachment
+   selectors. Then call `send_draft` with the new UID and revision. Check SMTP
+   acceptance, the Sent copy, and Drafts cleanup independently.
 
-A conflict calls for a re-read. An `unknown` write or a skipped cleanup calls
+A conflict calls for listing Drafts again, reading the latest UID and merging
+your edits. An `unknown` write or a skipped cleanup calls
 for reconciliation of the provider mailbox and delivery state, not a blind retry.
 
 ## Reply with proper threading {#reply-with-proper-threading}
@@ -201,7 +203,7 @@ references = " ".join(value for value in (original.references, original.message_
 
 await send_email(
     account_name="work",
-    recipients=[original.sender],
+    to=[original.sender],
     subject=f"Re: {original.subject}",
     body="Thank you for your email.",
     in_reply_to=original.message_id,
@@ -229,7 +231,7 @@ await forward_email(
     account_name="work",
     email_id="123",
     source_mailbox="INBOX",
-    recipients=["alice@example.com"],
+    to=["alice@example.com"],
     body="Forwarding this for your records; the signed contract is attached.",
 )
 ```

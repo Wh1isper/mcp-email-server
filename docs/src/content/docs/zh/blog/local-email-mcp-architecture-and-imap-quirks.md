@@ -37,7 +37,7 @@ flowchart TD
 
 - **凭据只在用户操作界面录入。** `uvx mcp-email-server@latest ui` 绑定 `127.0.0.1`，默认使用动态端口。一次性引导值放在 URL 的 `#bootstrap=` 片段中，浏览器不会把片段随 HTTP 请求发送。前端用 `history.replaceState` 清除片段，再把引导值提交给同源端点兑换会话。会话 cookie 使用 `HttpOnly` 和 `SameSite=Strict`；CSRF 令牌只留在前端内存，写操作还要校验 Host、Origin 和独立的 CSRF 请求头。使用 CLI 时，授权码由用户在交互式终端输入，不放进命令参数。Claude Code 和 Codex 的项目插件也会把凭据设置交回给用户。
 - **跨平台托管 SecretStore。** macOS 通过 Python `keyring` 使用系统 Keychain；Linux 使用校验当前 UID、文件权限为 `0600` 的私有 SQLite，不依赖桌面 Keyring；Windows 要求本地固定 NTFS 卷，使用句柄核验文件身份并拒绝重解析点，受保护的 DACL 只允许当前用户、LocalSystem 和内置 Administrators。Linux 和 Windows 的目录备份包含明文凭据，须按密钥材料保管。
-- **默认阻断外发。** `allowed_recipients` 默认为空列表，阻止 `send_email`、`forward_email` 和 `save_to_mailbox`。`save_draft` 里提供的任何 To、CC 或 BCC 地址也必须匹配允许列表。有 `draft` 权限时，助手仍可用 `recipients=[]` 且不传 CC、BCC，通过 IMAP 把不含收件人的草稿存进邮箱的 Drafts 文件夹，无须配置 SMTP。收件人由用户在邮件客户端补填，再由用户发送。若要允许 MCP 发信，需配置 SMTP、授予 `send` 权限，并在 **Settings → Access & safety** 添加允许的准确地址或域名模式（如 `*@company.com`）。
+- **默认阻断外发。** `allowed_recipients` 默认为空列表，阻止 `send_email`、`forward_email` 和 `save_to_mailbox`。`save_draft` 里提供的任何 To、CC 或 BCC 地址也必须匹配允许列表。有 `draft` 权限时，助手仍可用 `to=[]` 且不传 CC、BCC，通过 IMAP 把不含收件人的草稿存进邮箱的 Drafts 文件夹，无须配置 SMTP。收件人由用户在邮件客户端补填，再由用户发送。若要允许 MCP 发信，需配置 SMTP、授予 `send` 权限，并在 **Settings → Access & safety** 添加允许的准确地址或域名模式（如 `*@company.com`）。
 - **删除和移动只针对指定 UID。** 普通 `EXPUNGE` 可能清掉其他客户端早已标记 `\Deleted` 的邮件。专用删除工具要求 [RFC 4315 `UIDPLUS`](https://www.rfc-editor.org/rfc/rfc4315.html)，用 `UID EXPUNGE` 只清除指定 UID。移动优先使用[原生 `UID MOVE`](https://www.rfc-editor.org/rfc/rfc6851.html)；服务端不支持时，才走 `UID COPY`、`UID STORE` 和 `UIDPLUS` 的定向清除路径，不回退到全邮箱 `EXPUNGE`。
 
 ## 二、国内邮箱的三个协议坑与根因修复 {#\_1}

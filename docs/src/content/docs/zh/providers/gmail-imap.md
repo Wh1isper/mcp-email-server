@@ -46,7 +46,7 @@ uvx mcp-email-server@latest account test work-gmail outgoing
 
 1. **`personal-gmail`：严格只读。** 个人账户开启两步验证，确认能生成应用专用密码。添加后关闭 SMTP，并显式设置 `allowed_mutations = []`。
 2. **`work-gmail`：仅草稿。** 先确认 Workspace 管理员允许 IMAP 和应用专用密码，再生成独立密码并明确选择 Gmail 预设。关闭 SMTP，只授予 `draft`。草稿箱由 `\Drafts` 识别，识别不到时设置 `drafts_mailbox`。
-3. 先调用 `list_available_accounts`，再用 `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)` 查个人邮箱；把 `account_name` 换为 `work-gmail` 就明确选中工作邮箱。`save_draft(account_name="work-gmail", recipients=[], subject="草稿验证", body="合成示例。")` 只保存草稿，不发信。到自己的邮件客户端检查工作邮箱的草稿箱；个人邮箱没有草稿权限。
+3. 先调用 `list_available_accounts`，再用 `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)` 查个人邮箱；把 `account_name` 换为 `work-gmail` 就明确选中工作邮箱。`save_draft(account_name="work-gmail", to=[], subject="草稿验证", body="合成示例。")` 只保存草稿，不发信。到自己的邮件客户端检查工作邮箱的草稿箱；个人邮箱没有草稿权限。
 
 ## 避免重复的已发送邮件 {#\_3}
 

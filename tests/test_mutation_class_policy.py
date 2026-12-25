@@ -88,7 +88,8 @@ def test_toml_roundtrip_and_env_preserve_readonly(tmp_path, monkeypatch, email_s
 @pytest.mark.asyncio
 async def test_readonly_denies_before_provider_open(service, command):
     services, _, factory, _ = _services(account=_account(allowed_mutations=()))
-    with pytest.raises(PermissionError, match="not allowed"):
+    message = "requires the draft permission; no changes made" if service == "save_draft" else "not allowed"
+    with pytest.raises(PermissionError, match=message):
         await getattr(services, service).execute(command)
     factory.open.assert_not_called()
 

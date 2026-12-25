@@ -673,7 +673,7 @@ unrestricted fallback. Existing entries containing glob syntax now act as
 patterns rather than literal addresses, so review them when upgrading. See
 [recipient-policy troubleshooting](/troubleshooting/#recipient-allowlist-errors).
 
-Draft revisions bind the selected account, mailbox, UIDVALIDITY, UID, live draft state, and raw message version. They confer no permissions. `update_draft` requires `draft` and `delete`; `send_draft` requires `send` and `delete`. Both recheck current sender and recipient policies and verify the original before UID-scoped cleanup. Partial or unknown SMTP delivery retains the draft; reconcile before retrying.
+Draft revisions are only returned for live drafts with enough IMAP evidence, and bind the selected account, mailbox, UIDVALIDITY, UID, live draft state, and raw message version. They confer no permissions. `update_draft` requires `draft` and `delete`; `send_draft` requires `send` and `delete`. Both recheck current sender and recipient policies and verify the original before UID-scoped cleanup. Partial or unknown SMTP delivery retains the draft; reconcile before retrying.
 
 ## Sender allowlist {#sender-allowlist}
 

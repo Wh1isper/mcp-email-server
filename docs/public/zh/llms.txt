@@ -24,4 +24,4 @@
 - [安全](https://mcp-email-server.wh1isper.top/zh/security/)：系统存储、只读权限、允许列表、附件与日志保护。
 - [V2 架构与国内邮箱 IMAP 踩坑实录](https://mcp-email-server.wh1isper.top/zh/blog/local-email-mcp-architecture-and-imap-quirks/)：凭据隔离、默认拒发，以及网易、QQ 邮箱和历史中文编码的兼容修复。
 
-`save_draft`, `update_draft`, `send_draft`. 草稿版本标识绑定账户、文件夹及邮件版本，本身不授予权限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。仅有 `draft` 权限只能创建草稿。SMTP 部分成功或结果不明时保留原草稿，重试前先核对。
+`save_draft`, `update_draft`, `send_draft`. 草稿版本标识绑定账户、文件夹及邮件版本，本身不授予权限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。仅有 `draft` 权限只能创建草稿。SMTP 部分成功或结果不明时保留原草稿，重试前先核对。 撰写邮件时使用 `to`、`cc` 和 `bcc`，旧参数 `recipients` 会被拒绝。只有具备完整版本证据的有效草稿才返回 `revision`。

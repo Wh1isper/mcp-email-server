@@ -160,7 +160,9 @@ Require both body variants when editing an existing alternative; use
 `clear_html` for explicit plain-text conversion. HTML-only drafts also require
 explicit conversion for a plain-text-only edit; adding HTML to a plain-text
 draft requires an explicit plain-text alternative. Do not silently remove
-related inline parts. Match removal IDs to the original outer attachment list.
+related inline parts. Do not suggest `clear_html` as a remedy when inline media
+prevents conversion; direct the caller to edit both body variants. Match removal
+IDs to the original outer attachment list.
 Require an effective edit, refresh Date, and rotate Message-ID in the original
 sender's domain. Apply outbound sender and recipient policy to the entire
 result, including preserved headers.
@@ -175,7 +177,10 @@ cleaning up the original. Reopen fresh deletion/destination authority, reselect
 and repeat the original revision check. Use only UID STORE `\Deleted` and UID
 EXPUNGE for that UID, then confirm absence. Leave the original untouched if a
 new copy or original revision cannot be verified. Invalidate the draft
-projection for known or uncertain writes/cleanup.
+projection for known or uncertain writes/cleanup. Pre-effect permission denials
+state the required grants and that no changes were made (or nothing was sent).
+A stale revision identifies the original UID and directs the caller to list,
+re-read, and merge the current draft rather than blindly retry.
 
 `send_draft` submits the verified MIME unchanged except that Bcc is removed from
 SMTP DATA and retained in the envelope and independent Sent copy. Check all
@@ -183,9 +188,11 @@ addresses and SMTPUTF8/8BITMIME before MAIL FROM. Use the normal SMTP/Sent-copy
 evidence model; an ambiguous delivery does not report a message identifier and
 never triggers cleanup. Retain a partially delivered draft and signal
 reconciliation to prevent blindly resending to accepted recipients. Only after
-all recipients are confirmed delivered, recheck deletion authority and the
+SMTP has accepted the message for all recipients, recheck deletion authority and the
 original revision, then perform the same UID-scoped draft cleanup. Failure of a
-Sent copy or cleanup never rewrites the confirmed SMTP result.
+Sent copy or cleanup never rewrites the confirmed SMTP result. SMTP acceptance
+does not prove remote inbox delivery. The independent Sent-copy receipt returns
+its assigned UID only if observed in `APPENDUID`.
 
 ## Save or Append
 

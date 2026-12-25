@@ -9,12 +9,17 @@ from email.message import Message
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
 from pathlib import Path
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from mcp_email_server.adapters.authority import resolve_local_account
 from mcp_email_server.application.management import BindingRole
 from mcp_email_server.application.metadata import RuntimeMode
-from mcp_email_server.application.mutation_policy import MutationClass, require_append_permissions, require_mutation
+from mcp_email_server.application.mutation_policy import (
+    MutationClass,
+    require_append_permissions,
+    require_draft_permissions,
+    require_mutation,
+)
 from mcp_email_server.application.mutations import (
     AppendMutationOutcome,
     BatchMutationOutcome,
@@ -42,6 +47,7 @@ from mcp_email_server.application.mutations import (
     SetEmailTagsCommand,
     UpdateDraftCommand,
     _validate_compose_policy,
+    validate_draft_result_budget,
 )
 from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.config import EmailSettings, Settings
@@ -52,6 +58,7 @@ from mcp_email_server.emails.mime_document import (
     DraftEdits,
     DraftWriteEvidence,
     RevisedDraft,
+    draft_summary,
     parse_document,
     revise_draft,
     submission_bytes,
@@ -109,12 +116,20 @@ class ClassicMutationProvider:
         draft_target: bool = False,
         require_delete: bool = False,
     ) -> None:
+        draft_action: Literal["update", "send", "save"] | None = None
+        if require_delete:
+            draft_action = "update" if grant == "draft" else "send"
+        elif isinstance(command, DraftAppendCommand):
+            draft_action = "save"
+
         def check() -> None:
             try:
                 current = self._fresh_authority() if self._fresh_authority is not None else account
             except (ValueError, RuntimeError) as exc:
                 raise PermissionError("Mutation account authority is unavailable; retry") from exc
-            if grant == "append" and isinstance(command, SaveToMailboxCommand):
+            if draft_action is not None:
+                require_draft_permissions(current.allowed_mutations, draft_action)
+            elif grant == "append" and isinstance(command, SaveToMailboxCommand):
                 require_append_permissions(current.allowed_mutations, command.flags)
             else:
                 require_mutation(current.allowed_mutations, grant)
@@ -122,8 +137,6 @@ class ClassicMutationProvider:
                 grant in ("organize", "delete") or draft_target or isinstance(command, ForwardCommand)
             ) and current.allowed_senders != account.allowed_senders:
                 raise PermissionError("Mutation sender policy changed; retry")
-            if require_delete:
-                require_mutation(current.allowed_mutations, "delete")
             if draft_target and (current.drafts_mailbox, current.incoming_fingerprint) != (
                 account.drafts_mailbox,
                 account.incoming_fingerprint,
@@ -201,14 +214,25 @@ class ClassicMutationProvider:
             sender_override=account.sender(command.from_address),
         )
         flags = r"(\Draft \Seen)" if command.flags is None else _validate_flags(list(command.flags))
-        return await _bounded_mutation_call(
-            self._handler.incoming_client.append_to_mailbox_with_outcome(
-                message,
-                self._handler.email_settings.incoming,
-                command.mailbox,
-                flags,
+        summary = draft_summary(message) if isinstance(command, DraftAppendCommand) else None
+        if summary is not None:
+            validate_draft_result_budget(summary, mailbox=command.mailbox, message_id=str(message["Message-ID"]))
+        try:
+            outcome = await _bounded_mutation_call(
+                self._handler.incoming_client.append_to_mailbox_with_outcome(
+                    message,
+                    self._handler.email_settings.incoming,
+                    command.mailbox,
+                    flags,
+                )
             )
-        )
+        except asyncio.CancelledError:
+            if summary is None:
+                raise
+            outcome = AppendMutationOutcome(
+                "unknown", str(message["Message-Id"]), mailbox=command.mailbox, detail="provider-timeout"
+            )
+        return replace(outcome, draft_summary=summary) if summary is not None else outcome
 
     async def delete(
         self,

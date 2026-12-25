@@ -53,6 +53,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
+from mcp_email_server.emails.mutation_results import DraftMutationResult
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
 # RFC 5322 msg-id shape, as an external journal would look for it in the response.
@@ -111,6 +112,7 @@ class TestMcpTools:
                     email_address=email_settings.email_address,
                     can_receive=True,
                     can_send=True,
+                    allowed_mutations=["append", "delete", "draft", "organize", "send"],
                 ),
                 AvailableAccount(
                     account_name=provider_settings.account_name,
@@ -132,6 +134,7 @@ class TestMcpTools:
                 "allowed_from_addresses": [],
                 "can_receive": True,
                 "can_send": True,
+                "allowed_mutations": ["append", "delete", "draft", "organize", "send"],
             },
             {
                 "account_name": "test_provider",
@@ -141,6 +144,7 @@ class TestMcpTools:
                 "allowed_from_addresses": [],
                 "can_receive": False,
                 "can_send": False,
+                "allowed_mutations": [],
             },
         ]
         list_accounts.assert_called_once_with()
@@ -154,9 +158,8 @@ class TestMcpTools:
             email_id="12345",
             subject="Test Subject",
             sender="sender@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
-            attachments=[],
         )
 
         email_metadata_page = EmailMetadataPageResponse(
@@ -212,9 +215,8 @@ class TestMcpTools:
             email_id="12345",
             subject="Sent Subject",
             sender="me@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
-            attachments=[],
         )
 
         email_metadata_page = EmailMetadataPageResponse(
@@ -248,7 +250,7 @@ class TestMcpTools:
             email_id="12345",
             subject="Test Subject",
             sender="sender@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
             body="This is the test email body content.",
             attachments=["attachment1.pdf"],
@@ -294,7 +296,7 @@ class TestMcpTools:
             email_id="12345",
             subject="Test Subject 1",
             sender="sender1@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
             body="This is the first test email body content.",
             attachments=[],
@@ -304,7 +306,7 @@ class TestMcpTools:
             email_id="12346",
             subject="Test Subject 2",
             sender="sender2@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
             body="This is the second test email body content.",
             attachments=["attachment1.pdf"],
@@ -348,7 +350,7 @@ class TestMcpTools:
             email_id="12345",
             subject="Sent Subject",
             sender="me@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
             body="This is a sent email.",
             attachments=[],
@@ -420,8 +422,8 @@ class TestMcpTools:
             assert ids["items"]["maxLength"] == len(str(APPLICATION_LIMITS.maximum_imap_uid))
 
         send = tools["send_email"]
-        assert send["recipients"]["maxItems"] == APPLICATION_LIMITS.recipients
-        assert send["recipients"]["items"]["maxLength"] == APPLICATION_LIMITS.address_bytes
+        assert send["to"]["maxItems"] == APPLICATION_LIMITS.recipients
+        assert send["to"]["items"]["maxLength"] == APPLICATION_LIMITS.address_bytes
         assert send["attachments"]["anyOf"][0]["maxItems"] == APPLICATION_LIMITS.attachments
         assert send["attachments"]["anyOf"][0]["items"]["maxLength"] == APPLICATION_LIMITS.attachment_path_bytes
         assert send["subject"]["maxLength"] == APPLICATION_LIMITS.subject_bytes
@@ -430,8 +432,8 @@ class TestMcpTools:
         assert "html" not in send
         forward = tools["forward_email"]
         assert forward["email_id"]["maxLength"] == len(str(APPLICATION_LIMITS.maximum_imap_uid))
-        assert forward["recipients"]["maxItems"] == APPLICATION_LIMITS.recipients
-        assert forward["recipients"]["items"]["maxLength"] == APPLICATION_LIMITS.address_bytes
+        assert forward["to"]["maxItems"] == APPLICATION_LIMITS.recipients
+        assert forward["to"]["items"]["maxLength"] == APPLICATION_LIMITS.address_bytes
         for addresses in ("cc", "bcc"):
             assert forward[addresses]["anyOf"][0]["maxItems"] == APPLICATION_LIMITS.recipients
             assert forward[addresses]["anyOf"][0]["items"]["maxLength"] == APPLICATION_LIMITS.address_bytes
@@ -469,7 +471,7 @@ class TestMcpTools:
         with patch("mcp_email_server.app.send_email_command", command_handler):
             result = await send_email(
                 account_name="test_account",
-                recipients=["recipient@example.com"],
+                to=["recipient@example.com"],
                 subject="Test Subject",
                 body="Test Body",
                 cc=["cc@example.com"],
@@ -555,7 +557,7 @@ class TestMcpTools:
         assert command.email_id == "12345"
         assert command.attachment_name == "document.pdf"
         assert command.save_path == "/var/downloads/document.pdf"
-        assert command.mailbox == "INBOX"
+        assert command.mailbox is None
 
     @pytest.mark.asyncio
     async def test_download_attachment_allows_default_destination(self):
@@ -578,7 +580,7 @@ class TestMcpTools:
         assert result == attachment_response
         command = command_handler.await_args.args[0]
         assert command.save_path is None
-        assert command.mailbox == "INBOX"
+        assert command.mailbox is None
 
     @pytest.mark.asyncio
     async def test_send_email_with_reply_headers(self):
@@ -591,7 +593,7 @@ class TestMcpTools:
         with patch("mcp_email_server.app.send_email_command", command_handler):
             result = await send_email(
                 account_name="test",
-                recipients=["recipient@example.com"],
+                to=["recipient@example.com"],
                 subject="Re: Test",
                 body="Reply body",
                 in_reply_to="<original@example.com>",
@@ -614,7 +616,7 @@ class TestMcpTools:
                     references="<root@example.com> <parent@example.com>",
                     subject="Test",
                     sender="sender@example.com",
-                    recipients=["recipient@example.com"],
+                    to=["recipient@example.com"],
                     date=datetime.now(UTC),
                     body="Test body",
                     attachments=[],
@@ -776,7 +778,7 @@ class TestMcpTools:
         with (
             patch("mcp_email_server.app.send_email_command", command_handler),
         ):
-            result = await send_email(account_name="test", recipients=["anyone@example.com"], subject="S", body="B")
+            result = await send_email(account_name="test", to=["anyone@example.com"], subject="S", body="B")
         assert result.delivery[0].target == "anyone@example.com"
         command_handler.assert_awaited_once()
 
@@ -787,7 +789,7 @@ class TestMcpTools:
         )
         with patch("mcp_email_server.app.send_email_command", command_handler):
             with pytest.raises(ValueError, match="not in allowlist"):
-                await send_email(account_name="test", recipients=["mallory@evil.com"], subject="S", body="B")
+                await send_email(account_name="test", to=["mallory@evil.com"], subject="S", body="B")
         command_handler.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -795,7 +797,7 @@ class TestMcpTools:
         command_handler = AsyncMock(side_effect=PermissionError("attachment access denied"))
         with patch("mcp_email_server.app.send_email_command", command_handler):
             with pytest.raises(PermissionError, match="attachment access denied"):
-                await send_email(account_name="test", recipients=["allowed@example.com"], subject="S", body="B")
+                await send_email(account_name="test", to=["allowed@example.com"], subject="S", body="B")
 
     @pytest.mark.asyncio
     async def test_send_email_maps_application_bcc_denial(self):
@@ -806,7 +808,7 @@ class TestMcpTools:
             with pytest.raises(ValueError, match="not in allowlist"):
                 await send_email(
                     account_name="test",
-                    recipients=["alice@example.com"],
+                    to=["alice@example.com"],
                     subject="S",
                     body="B",
                     bcc=["mallory@evil.com"],
@@ -826,7 +828,7 @@ class TestMcpTools:
         ):
             await send_email(
                 account_name="test",
-                recipients=["Alice <Alice@Example.com>"],
+                to=["Alice <Alice@Example.com>"],
                 subject="S",
                 body="B",
             )
@@ -839,7 +841,7 @@ class TestMcpTools:
         )
         with patch("mcp_email_server.app.save_to_mailbox_command", command_handler):
             with pytest.raises(ValueError, match="not in allowlist"):
-                await save_to_mailbox(account_name="test", recipients=["mallory@evil.com"], subject="S", body="B")
+                await save_to_mailbox(account_name="test", to=["mallory@evil.com"], subject="S", body="B")
         command_handler.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -850,7 +852,7 @@ class TestMcpTools:
         with (
             patch("mcp_email_server.app.save_to_mailbox_command", command_handler),
         ):
-            result = await save_to_mailbox(account_name="test", recipients=["alice@example.com"], subject="S", body="B")
+            result = await save_to_mailbox(account_name="test", to=["alice@example.com"], subject="S", body="B")
         command_handler.assert_awaited_once()
         assert result.status == "succeeded"
 
@@ -863,7 +865,7 @@ class TestMcpTools:
             with pytest.raises(ValueError, match="exactly one email address"):
                 await send_email(
                     account_name="test",
-                    recipients=["alice@example.com, mallory@evil.com"],
+                    to=["alice@example.com, mallory@evil.com"],
                     subject="S",
                     body="B",
                 )
@@ -878,7 +880,7 @@ class TestMcpTools:
             with pytest.raises(ValueError, match="exactly one email address"):
                 await save_to_mailbox(
                     account_name="test",
-                    recipients=["alice@example.com, mallory@evil.com"],
+                    to=["alice@example.com, mallory@evil.com"],
                     subject="S",
                     body="B",
                 )
@@ -1049,7 +1051,7 @@ async def test_forward_tool_dispatches_source_selection_and_reports_success() ->
         result = await forward_email(
             account_name="test_account",
             email_id="12345",
-            recipients=["recipient@example.test"],
+            to=["recipient@example.test"],
             source_mailbox="Archive",
             body="please review",
             cc=["cc@example.test"],
@@ -1470,6 +1472,59 @@ async def test_mcp_rejects_strings_that_would_coerce_to_an_omitted_attachment_id
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["get_attachment_content", "download_attachment"])
+@pytest.mark.parametrize("mailbox", ["null", "[]"])
+async def test_attachment_tools_preserve_exact_mailbox_and_reject_role_with_it(tool, mailbox):
+    result = (
+        AttachmentPayload("7", "report.pdf", "application/pdf", b"pdf")
+        if tool == "get_attachment_content"
+        else AttachmentDownloadResponse(
+            email_id="7",
+            attachment_name="report.pdf",
+            mime_type="application/pdf",
+            size=3,
+            saved_path="/out/report.pdf",
+        )
+    )
+    arguments = {"account_name": "work", "email_id": "7", "attachment_name": "report.pdf", "mailbox": mailbox}
+    with patch.object(app_module, f"{tool}_command", AsyncMock(return_value=result)) as handler:
+        with pytest.raises(ValueError, match="Specify mailbox or mailbox_role, not both"):
+            await app_module.mcp.call_tool(tool, {**arguments, "mailbox_role": "drafts"})
+        handler.assert_not_awaited()
+        await app_module.mcp.call_tool(tool, arguments)
+    assert handler.await_args.args[0].mailbox == mailbox
+
+
+@pytest.mark.asyncio
+async def test_draft_update_passes_literal_json_text_through_fastmcp():
+    preview = DraftMutationResult(
+        status="succeeded",
+        mailbox="Drafts",
+        email_id="18",
+        message_id="<new@example.test>",
+        revision=None,
+        subject="[]",
+        to=[],
+        reconciliation_needed=False,
+    )
+    with patch.object(app_module, "get_application_runtime") as runtime:
+        update = AsyncMock(return_value=preview)
+        runtime.return_value.mutations.draft_lifecycle.update = update
+        await app_module.mcp.call_tool(
+            "update_draft",
+            {
+                "account_name": "work",
+                "email_id": "7",
+                "expected_revision": "rev1_original",
+                "subject": "[]",
+                "body": "null",
+            },
+        )
+    command = update.await_args.args[0]
+    assert (command.subject, command.body) == ("[]", "null")
+
+
+@pytest.mark.asyncio
 async def test_get_attachment_content_returns_one_content_only_opaque_blob_resource() -> None:
     payload = AttachmentPayload("7", "report.pdf", "application/pdf", b"pdf-bytes")
     command_handler = AsyncMock(return_value=payload)
@@ -1598,3 +1653,33 @@ async def test_get_emails_content_maps_optional_html_flag_to_query(options):
         await get_emails_content("test", ["123"], **options)
 
     assert query_handler.await_args.args[0].include_html is options.get("include_html", False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "legacy", "current"),
+    [
+        ("save_draft", {"recipients": ["old@example.test"]}, {}),
+        ("update_draft", {"recipients": ["old@example.test"]}, {"email_id": "17", "expected_revision": "rev1_old"}),
+        ("save_draft", {"recipients": ["old@example.test"]}, {"to": ["new@example.test"]}),
+        ("forward_email", {"recipients": None}, {"to": ["new@example.test"]}),
+        ("send_email", {"recipients": []}, {}),
+        ("save_to_mailbox", {"recipients": None}, {}),
+        *[
+            (name, {"html": True}, {"html_body": "<p>New</p>"})
+            for name in ("send_email", "save_to_mailbox", "save_draft", "update_draft")
+        ],
+    ],
+)
+async def test_removed_compose_args_fail_before_fastmcp(tool, legacy, current):
+    key = next(iter(legacy))
+    message = (
+        "invalid_input: recipients was renamed to to; no changes made"
+        if key == "recipients"
+        else "invalid_input: html was replaced by html_body; no changes made"
+    )
+    with patch.object(app_module.FastMCP, "call_tool", AsyncMock()) as dispatch:
+        with pytest.raises(ValueError) as error:
+            await app_module.mcp.call_tool(tool, {"account_name": "primary", "body": "New body", **legacy, **current})
+        assert str(error.value) == message
+    dispatch.assert_not_awaited()

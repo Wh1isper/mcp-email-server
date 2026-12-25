@@ -43,9 +43,9 @@ their exact declared byte length, and malformed or incomplete literals fail the
 request. Special-use attributes are matched case-insensitively. Mailbox names are
 treated as data and quoted safely for later commands.
 
-The metadata and content tools accept either an exact `mailbox` name or a
-`mailbox_role` (`drafts`, `sent`, `archive`, `junk`). With neither, use `INBOX`.
-Return the exact resolved `mailbox` with every result, including spilled content
+Metadata, content, and both attachment tools accept either an exact `mailbox`
+name or a `mailbox_role` (`drafts`, `sent`, `archive`, `junk`). With neither, use
+`INBOX`. Metadata and content return the exact resolved `mailbox`, including spilled content
 and empty pages. `drafts` uses the configured destination or unique selectable
 `\Drafts` mailbox (the same resolution as spec 07); the other roles prefer a
 unique selectable special-use mailbox, then a unique common-name match. Exclude
@@ -322,17 +322,24 @@ Body reads:
 
 Marking read is a separate mutation under spec 07.
 
-Content reports the `To` list as `recipients`, separate `cc`, optional `bcc`
-and `reply_to`, observed IMAP system `flags`, and `has_html` even when HTML is
-not returned. Metadata retains its existing recipient projection.
+Metadata and content report `to` and `cc` from their respective headers. Only
+content parses the MIME tree and returns attachment filenames and selectors;
+metadata's `has_attachment` input is a MIME heuristic, not attachment inventory.
+The projection stores To separately and To followed by Cc in its existing
+recipient list. Reuse only rows that have both consistent observations, reading
+older rows without separate To evidence from IMAP before using their addresses.
+Content additionally reports optional `bcc` and untrusted `reply_to` (a reply
+target candidate, not a value to copy into an outbound Reply-To), observed system
+`flags`, and `has_html` even when HTML is not returned.
 
 An opaque `rev1_` token is the unpadded base64url encoding of canonical JSON
 binding the account's non-secret identity/endpoint fingerprint, canonical
 mailbox, SELECT UIDVALIDITY, requested UID, live draft state (`\Draft` without
-`\Deleted`), and SHA-256 of the exact observed RFC 822 literal. A UID-bound FETCH
+`\Deleted`), and SHA-256 of the exact observed RFC 822 literal. Use short keys and full
+base64url-encoded SHA-256 digests. A UID-bound FETCH
 must associate the flags and bytes with that UID; conflicting later flag
-observations invalidate the evidence. Omit the revision if any required
-observation is unavailable. Derive it from the existing SELECT and FETCH, with
+observations invalidate the evidence. Omit the revision for non-drafts and
+when any required observation, such as UIDVALIDITY, is unavailable. Derive it from the existing SELECT and FETCH, with
 no extra IMAP round trip or metadata migration. Tokens are observations, not
 permissions or approval records. Spec 07 owns preflight and effects.
 
@@ -583,11 +590,9 @@ catalog authority or secret binding state.
     when the provider `UIDVALIDITY` and `UIDNEXT` match it, and otherwise from
     a bounded fresh UID and header read. Matches are case-insensitive
     substrings of decoded header text, including RFC 2047 encoded words. To
-    matches the To header only; the display recipient list still combines To
-    and Cc. The projection persists To addresses separately. An unknown To
+    matches the To header only; the response reports To and Cc separately. An unknown To
     field in older rows is distinct from a known empty To list. Complete cache
-    hits and append-only merges must have this evidence for every row before
-    answering To; otherwise a bounded refresh refetches rows missing it.
+    hits and append-only merges must have this evidence for every returned row; otherwise a bounded refresh refetches rows missing it.
     Body, text, date, flag, tag, and attachment predicates stay on
     IMAP SEARCH. Combining one of those with subject, from, or to in `local`
     mode fails before provider access. Incomplete local coverage, or a local

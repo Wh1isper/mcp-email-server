@@ -35,4 +35,4 @@ Hermes 会在结果进入模型上下文前[应用 MCP 工具结果预算](https
 1. 调用 `list_available_accounts`，确认两个昵称都出现，并核对允许的操作。
 2. 调用 `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)`。将 `account_name` 换成 `work-imap` 再查一次。读取元数据不会标记已读。
 3. 从结果取一个 `email_id`，传给 `get_emails_content` 的 `email_ids` 数组，同时传入相同的 `account_name` 和 `mailbox`、`max_body_length=2000`、`body_offset=0`、`mark_as_read=false`。如果正文末尾出现 `...[TRUNCATED]`，用 `body_offset=2000` 继续读；结果仍太大就缩短分段。偏移量按正文字符计算。
-4. 用测试邮箱确认草稿权限：`save_draft(account_name="work-imap", recipients=[], subject="草稿验证", body="合成示例，请勿发送。")`。在邮件客户端的草稿箱检查它没有收件人，个人邮箱则保持只读。需要发信时，再配置 SMTP、授予 `send` 并明确允许目标收件人。
+4. 用测试邮箱确认草稿权限：`save_draft(account_name="work-imap", to=[], subject="草稿验证", body="合成示例，请勿发送。")`。在邮件客户端的草稿箱检查它没有收件人，个人邮箱则保持只读。需要发信时，再配置 SMTP、授予 `send` 并明确允许目标收件人。

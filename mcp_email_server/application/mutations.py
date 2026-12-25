@@ -20,6 +20,7 @@ from mcp_email_server.application.mutation_policy import (
     DEFAULT_ALLOWED_MUTATIONS,
     MutationClass,
     require_append_permissions,
+    require_draft_permissions,
     require_mutation,
 )
 from mcp_email_server.application.senders import SenderEntries, resolve_sender, validate_from_address
@@ -28,9 +29,10 @@ from mcp_email_server.emails.mime_document import (
     DraftWriteEvidence,
     RevisedDraft,
     draft_addresses,
+    draft_summary,
     parse_document,
 )
-from mcp_email_server.emails.mutation_results import DraftCleanupStatus, DraftMutationResult
+from mcp_email_server.emails.mutation_results import DraftCleanupStatus, DraftMutationResult, DraftSummary
 from mcp_email_server.emails.revision import MAX_REVISION_CHARS, DraftConflictError, canonical_mailbox
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 
@@ -121,6 +123,28 @@ def _timeout_batch(targets: tuple[str, ...]) -> BatchMutationOutcome:
     )
 
 
+def validate_draft_result_budget(
+    summary: DraftSummary, *, mailbox: str, message_id: str, previous_email_id: str | None = None
+) -> None:
+    # Reserve space for provider-assigned evidence, which is unknown before the write.
+    largest_receipt = DraftMutationResult(
+        **summary.model_dump(),
+        status="succeeded",
+        mailbox=mailbox,
+        email_id=str(APPLICATION_LIMITS.maximum_imap_uid),
+        message_id=message_id,
+        revision="x" * MAX_REVISION_CHARS,
+        previous_email_id=previous_email_id,
+        cleanup_status="skipped_unverified" if previous_email_id is not None else None,
+        reconciliation_needed=False,  # JSON `false` is longer than `true`.
+        warnings=["Reconcile the Drafts mailbox before retrying."],
+    )
+    try:
+        validate_serialized_result(largest_receipt.model_dump_json().encode())
+    except ValueError:
+        raise ValueError("limit_exceeded: draft summary is too large to return; no changes made") from None
+
+
 @dataclass(frozen=True)
 class AppendMutationOutcome:
     status: MutationStatus
@@ -131,6 +155,7 @@ class AppendMutationOutcome:
     reconciliation_needed: bool = False
 
     revision: str | None = None
+    draft_summary: DraftSummary | None = None
 
     def __post_init__(self) -> None:
         if self.status == "unknown" and not self.reconciliation_needed:
@@ -156,6 +181,7 @@ class SentCopyMutationOutcome:
     status: SentCopyStatus
     mailbox: str | None = None
     detail: str | None = None
+    email_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -999,6 +1025,8 @@ def _validate_sent_copy_result(outcome: SentCopyMutationOutcome) -> SentCopyMuta
             maximum_bytes=APPLICATION_LIMITS.mailbox_bytes,
         )
     _validate_result_detail(outcome.detail)
+    if outcome.email_id is not None:
+        validate_imap_uid(outcome.email_id, field_name="sent-copy email_id")
     return outcome
 
 
@@ -1257,10 +1285,10 @@ class SaveDraftService(_MutationWorkflow):
     async def execute(self, command: SaveDraftCommand) -> AppendMutationOutcome:
         command.validate()
         account = self._resolve(command.account_name)
-        require_mutation(account.allowed_mutations, "draft")
+        require_draft_permissions(account.allowed_mutations, "save")
         _validate_compose_policy(command, account)
         access = self._open(account)
-        require_mutation(access.account.allowed_mutations, "draft")
+        require_draft_permissions(access.account.allowed_mutations, "save")
         _validate_compose_policy(command, access.account)
         mailbox = access.account.drafts_mailbox
         if mailbox is None:
@@ -1268,7 +1296,7 @@ class SaveDraftService(_MutationWorkflow):
         validate_mailbox_name(mailbox)
         # Discovery is a read; reopen fresh authority before the independent APPEND.
         access = self._open(account)
-        require_mutation(access.account.allowed_mutations, "draft")
+        require_draft_permissions(access.account.allowed_mutations, "save")
         if access.account.drafts_mailbox != account.drafts_mailbox:
             raise PermissionError("Draft mailbox authority changed; retry")
         _validate_compose_policy(command, access.account)
@@ -1551,11 +1579,10 @@ class DraftLifecycleService(_MutationWorkflow):
         return canonical_mailbox(mailbox)
 
     def _access(self, account: MutationAccountSnapshot, grant: MutationClass) -> MutationProviderAccess:
-        require_mutation(account.allowed_mutations, grant)
-        require_mutation(account.allowed_mutations, "delete")
+        action = "update" if grant == "draft" else "send"
+        require_draft_permissions(account.allowed_mutations, action)
         access = self._open(account)
-        require_mutation(access.account.allowed_mutations, grant)
-        require_mutation(access.account.allowed_mutations, "delete")
+        require_draft_permissions(access.account.allowed_mutations, action)
         return access
 
     async def _cleanup(self, account: MutationAccountSnapshot, target: DraftTarget, mailbox: str) -> DraftCleanupStatus:
@@ -1624,6 +1651,11 @@ class DraftLifecycleService(_MutationWorkflow):
         if await self._drafts(account, access) != mailbox:
             raise DraftConflictError()
         _validate_compose_policy(policy, access.account)
+        summary = draft_summary(revised.message)
+        message_id = str(revised.message["Message-ID"])
+        validate_draft_result_budget(
+            summary, mailbox=mailbox, message_id=message_id, previous_email_id=command.email_id
+        )
         try:
             written = await _bounded_provider_effect(
                 access.provider.write_draft(command, mailbox, revised, policy, access.account)
@@ -1641,11 +1673,13 @@ class DraftLifecycleService(_MutationWorkflow):
         invalidated = await self._invalidate(account, (mailbox,))
         reconcile = written.status == "unknown" or cleanup not in ("replaced", "deleted") or not invalidated
         return DraftMutationResult(
+            **summary.model_dump(),
+            previous_email_id=command.email_id,
             status=written.status,
             mailbox=mailbox,
             email_id=written.email_id,
             revision=written.revision,
-            message_id=str(revised.message["Message-ID"]),
+            message_id=message_id,
             cleanup_status=cleanup,
             reconciliation_needed=reconcile,
             warnings=["Reconcile the Drafts mailbox before retrying."] if reconcile else [],
@@ -1658,6 +1692,7 @@ class DraftLifecycleService(_MutationWorkflow):
 
     async def _send(self, target: DraftTarget) -> SendMutationOutcome:
         account = self._resolve(target.account_name)
+        require_draft_permissions(account.allowed_mutations, "send")
         self._require_send_capability(account)
         access = self._access(account, "send")
         mailbox = await self._drafts(account, access)
@@ -1674,8 +1709,7 @@ class DraftLifecycleService(_MutationWorkflow):
             from_address=addresses.sender,
         )
         outgoing = self._open(account, purpose="outgoing")
-        require_mutation(outgoing.account.allowed_mutations, "send")
-        require_mutation(outgoing.account.allowed_mutations, "delete")
+        require_draft_permissions(outgoing.account.allowed_mutations, "send")
         if (
             outgoing.account.drafts_mailbox,
             outgoing.account.incoming_fingerprint,

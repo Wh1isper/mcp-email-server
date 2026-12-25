@@ -17,6 +17,8 @@ from email.utils import format_datetime
 from typing import Literal
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS
+from mcp_email_server.emails.models import AttachmentDetail
+from mcp_email_server.emails.mutation_results import DraftSummary
 
 MAX_RAW_EMAIL_BYTES = APPLICATION_LIMITS.total_attachment_bytes
 SmtpDataTransport = Literal["7bit", "8bit", "binary", "invalid"]
@@ -300,6 +302,30 @@ def _listed_parts(part: Message) -> Iterator[Message]:
         yield from _listed_parts(child)
 
 
+def draft_summary(message: Message) -> DraftSummary:
+    """Summarize the assembled outer MIME without fetching or decoding attachments."""
+    details: list[AttachmentDetail] = []
+    for ordinal, part in enumerate(_listed_parts(message), start=1):
+        filename = part.get_filename()
+        if isinstance(filename, str):
+            details.append(
+                AttachmentDetail(
+                    attachment_id=f"outer:{ordinal}",
+                    filename=filename,
+                    mime_type=part.get_content_type(),
+                    content_id=str(part.get("Content-ID", "")) or None,
+                )
+            )
+    return DraftSummary(
+        subject=str(message.get("Subject", "")),
+        to=[str(address) for address in _addresses_for_header(message, "To")],
+        cc=[str(address) for address in _addresses_for_header(message, "Cc")],
+        bcc=[str(address) for address in _addresses_for_header(message, "Bcc")],
+        has_html=any(part.get_content_type() == "text/html" for part in _editable_parts(message)),
+        attachment_details=details,
+    )
+
+
 def _set_header(part: Message, name: str, value: str | None) -> None:
     del part[name]
     if value is not None:
@@ -366,8 +392,6 @@ def _remove_parts(part: Message, removed: set[Message], *, plain_only: bool) -> 
 
 
 def _edit_bodies(message: Message, edits: DraftEdits, removed: set[Message]) -> bool:  # noqa: C901
-    if edits.clear_html and edits.html_body is not None:
-        raise ValueError("invalid_body: clear_html and html_body are mutually exclusive")
     parts: dict[str, Message] = {}
     for leaf in _editable_parts(message):
         kind = leaf.get_content_subtype()
@@ -375,33 +399,48 @@ def _edit_bodies(message: Message, edits: DraftEdits, removed: set[Message]) -> 
             raise ValueError("unsupported_draft: multiple editable MIME parts of the same type")
         parts[kind] = leaf
     plain, html = parts.get("plain"), parts.get("html")
+    inline_media = any(
+        part.get_content_type() == "multipart/related" and len(_children(part)) > 1 for part in _document_parts(message)
+    )
+    if edits.clear_html and inline_media:
+        raise ValueError(
+            "unsupported_draft: clear_html would drop multipart/related inline media; "
+            "read with include_html=true and pass both body and html_body instead (no changes made)"
+        )
+    if edits.clear_html and edits.html_body is not None:
+        raise ValueError("invalid_body: clear_html and html_body are mutually exclusive (no changes made)")
     if edits.clear_html and html is not None:
-        if any(
-            part.get_content_type() == "multipart/related" and len(_children(part)) > 1
-            for part in _document_parts(message)
-        ):
-            raise ValueError("unsupported_draft: clear_html would drop multipart/related inline content")
         if plain is not None:
             removed.add(html)
             if edits.body is not None:
                 _edit_leaf(plain, edits.body, "plain")
         else:
             if edits.body is None:
-                raise ValueError("invalid_body: pass body with clear_html to replace an HTML-only draft")
+                raise ValueError(
+                    "invalid_body: pass body with clear_html to replace an HTML-only draft (no changes made)"
+                )
             _replace_content(html, MIMEText(edits.body, "plain", "utf-8"))
         return True
     if edits.body is None and edits.html_body is None:
         return False
-    if html is not None and edits.body is not None and edits.html_body is None:
-        raise ValueError(
-            "invalid_body: read with include_html=True and pass body and html_body, or pass clear_html=True"
-        )
-    if plain is not None and edits.html_body is not None and edits.body is None:
-        if html is not None:
+    if html is not None and (
+        (edits.body is not None and edits.html_body is None)
+        or (plain is not None and edits.html_body is not None and edits.body is None)
+    ):
+        if inline_media:
+            body_parts = "both plain-text and HTML parts" if plain is not None else "an HTML part"
             raise ValueError(
-                "invalid_body: read with include_html=True and pass body and html_body, or pass clear_html=True"
+                f"invalid_body: draft has {body_parts} with inline media (e.g. cid:...), so clear_html is unavailable; "
+                "read with include_html=true and pass both body and html_body to preserve inline images (no changes made)"
             )
-        raise ValueError("invalid_body: pass body too to add HTML without leaving a stale plain-text body")
+        raise ValueError(
+            "invalid_body: read with include_html=true and pass both body and html_body, "
+            "or pass clear_html=true (no changes made)"
+        )
+    if plain is not None and html is None and edits.html_body is not None and edits.body is None:
+        raise ValueError(
+            "invalid_body: pass body too to add HTML without leaving a stale plain-text body (no changes made)"
+        )
     if plain is None and html is None:
         raise ValueError("unsupported_draft: no editable plain-text or HTML body")
     if plain is not None and html is None and edits.html_body is not None and edits.body is not None:

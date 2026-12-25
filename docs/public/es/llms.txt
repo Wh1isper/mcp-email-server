@@ -11,4 +11,4 @@ El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes 
 - [Proveedores de correo](https://mcp-email-server.wh1isper.top/es/providers/)
 - [Seguridad](https://mcp-email-server.wh1isper.top/es/security/)
 
-`save_draft`, `update_draft`, `send_draft`. La revisión de un borrador identifica la cuenta, la carpeta y la versión del mensaje; no concede permisos. `update_draft` requiere `draft` y `delete`; `send_draft` requiere `send` y `delete`. Si la entrega SMTP es parcial o incierta, se conserva el borrador. Comprueba el resultado antes de reintentar.
+`save_draft`, `update_draft`, `send_draft`. La revisión de un borrador identifica la cuenta, la carpeta y la versión del mensaje; no concede permisos. `update_draft` requiere `draft` y `delete`; `send_draft` requiere `send` y `delete`. Si la entrega SMTP es parcial o incierta, se conserva el borrador. Comprueba el resultado antes de reintentar. Usa `to`, `cc` y `bcc` al redactar; se rechaza el parámetro anterior `recipients`. Solo los borradores activos verificados devuelven `revision`.

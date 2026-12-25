@@ -70,21 +70,22 @@ def _imap() -> AsyncMock:
 
 
 def _row(
-    uid: str, subject: str, *, to: list[str] | None = None, to_addresses: list[str] | None = None
+    uid: str, subject: str, *, to: list[str] | None = None, to_addresses: list[str] | None = None, legacy: bool = False
 ) -> dict[str, object]:
+    combined = to if to is not None else (to_addresses if to_addresses is not None else ["用户 <user@163.com>"])
     row: dict[str, object] = {
         "email_id": uid,
         "message_id": f"<{uid}@example.test>",
         "subject": subject,
         "from": "allowed@example.test",
-        "to": ["用户 <user@163.com>"] if to is None else to,
+        "to": combined,
         "date": NOW,
         "attachments": [],
         "_flags": [],
         "_internal_date": NOW,
     }
-    if to_addresses is not None:
-        row["to_addresses"] = to_addresses
+    if not legacy:
+        row["to_addresses"] = combined if to_addresses is None else to_addresses
     return row
 
 
@@ -566,7 +567,7 @@ async def test_local_mode_filters_a_qualified_projection() -> None:
 @pytest.mark.asyncio
 async def test_local_mode_to_match_ignores_cc_and_refetches_without_a_to_field() -> None:
     service, provider, projection = _service("imap.163.com", "local")
-    projection.read_complete.return_value = [_row("12", "Hello", to=["cc-only@example.com"])]
+    projection.read_complete.return_value = [_row("12", "Hello", to=["cc-only@example.com"], legacy=True)]
     provider.mailbox_snapshot.return_value = _mailbox_snapshot((
         _row(
             "12",
@@ -581,7 +582,8 @@ async def test_local_mode_to_match_ignores_cc_and_refetches_without_a_to_field()
 
     assert missed.total == 0
     assert matched.total == 1
-    assert matched.emails[0].recipients == ["to@example.com", "cc-only@example.com"]
+    assert matched.emails[0].to == ["to@example.com"]
+    assert matched.emails[0].cc == ["cc-only@example.com"]
     provider.list_metadata.assert_not_awaited()
     assert provider.mailbox_snapshot.await_count == 2
 
@@ -643,7 +645,7 @@ async def test_local_to_search_repairs_old_sqlite_rows(tmp_path: Path, complete:
     projection = _sqlite_projection(tmp_path)
     service._projections.open = AsyncMock(return_value=projection)
     known = _row("10", "Known empty To", to=["to@example.com"], to_addresses=[])
-    unknown = _row("12", "Old cache", to=["to@example.com"])
+    unknown = _row("12", "Old cache", to=["to@example.com"], legacy=True)
     await projection.write_snapshot("INBOX", _mailbox_snapshot((known, unknown), complete=complete))
     repaired = _row("12", "Old cache", to=["to@example.com"], to_addresses=["to@example.com"])
     added = (_row("13", "New match", to_addresses=["to@example.com"]),) if new_mail else ()

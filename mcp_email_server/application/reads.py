@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol, TypeVar
 
 from pydantic import TypeAdapter
@@ -81,6 +81,7 @@ class ReadAccountSnapshot:
     tag_registry: ImapKeywordRegistry = field(default_factory=ImapKeywordRegistry)
 
     drafts_mailbox: str | None = None
+    incoming_fingerprint: str = ""
 
 
 @dataclass(frozen=True)
@@ -144,13 +145,17 @@ class DownloadAttachmentCommand:
     email_id: str
     attachment_name: str
     save_path: str | None = None
-    mailbox: str = "INBOX"
+    mailbox: str | None = None
     attachment_id: str | None = None
+    mailbox_role: MailboxRole | None = None
 
     def validate(self) -> None:
         _validate_account_name(self.account_name)
         _validate_email_ids((self.email_id,))
-        _validate_mailbox(self.mailbox)
+        if self.mailbox is not None:
+            if self.mailbox_role is not None:
+                raise ValueError("Specify mailbox or mailbox_role, not both")
+            _validate_mailbox(self.mailbox)
         validate_controlled_string(
             self.attachment_name,
             field_name="attachment_name",
@@ -291,7 +296,7 @@ def _validate_content_result(response: EmailContentBatchResponse) -> bytes:
         + len((email.references or "").encode("utf-8"))
         + len(email.subject.encode("utf-8"))
         + len(email.sender.encode("utf-8"))
-        + sum(len(value.encode("utf-8")) for value in email.recipients)
+        + sum(len(value.encode("utf-8")) for value in (*email.to, *email.cc))
         + email.attachment_metadata_size()
         + sum(len(value.encode("utf-8")) for value in email.provider_keywords)
         + sum(len(value.encode("utf-8")) for value in email.semantic_tags)
@@ -333,9 +338,34 @@ class MailboxDiscoveryService:
         if role == "drafts" and account.drafts_mailbox:
             return canonical_mailbox(account.drafts_mailbox)
         access = self._providers.open(account_name, expected_mode=account.mode)
-        mailboxes = await _bounded_provider_call(access.provider.list_mailboxes(query))
-        _validate_mailbox_result(mailboxes)
-        return resolve_mailbox_role(role, mailboxes)
+        return await _resolve_mailbox_role(access, query, role)
+
+
+async def _resolve_mailbox_role(access: ReadProviderAccess, query: ListMailboxesQuery, role: MailboxRole) -> str:
+    if role == "drafts" and access.account.drafts_mailbox:
+        return canonical_mailbox(access.account.drafts_mailbox)
+    mailboxes = await _bounded_provider_call(access.provider.list_mailboxes(query))
+    _validate_mailbox_result(mailboxes)
+    return resolve_mailbox_role(role, mailboxes)
+
+
+def _check_attachment_role_authority(
+    command: DownloadAttachmentCommand, original: ReadAccountSnapshot, current: ReadAccountSnapshot
+) -> None:
+    if command.mailbox_role is not None and replace(current, tag_registry=original.tag_registry) != original:
+        raise PermissionError("Attachment authority changed during mailbox role access; retry with current settings")
+
+
+async def _attachment_mailbox(
+    command: DownloadAttachmentCommand, access: ReadProviderAccess, accounts: ReadAccountAuthority
+) -> DownloadAttachmentCommand:
+    if command.mailbox_role is not None:
+        mailbox = await _resolve_mailbox_role(access, ListMailboxesQuery(command.account_name), command.mailbox_role)
+        current = accounts.resolve(command.account_name, expected_mode=access.account.mode)
+        _check_attachment_role_authority(command, access.account, current)
+    else:
+        mailbox = canonical_mailbox(command.mailbox if command.mailbox is not None else "INBOX")
+    return replace(command, mailbox=mailbox, mailbox_role=None)
 
 
 class EmailContentService:
@@ -458,7 +488,8 @@ class AttachmentDownloadService:
             raise PermissionError(
                 "Attachment download is disabled. Set 'enable_attachment_download=true' in settings to enable this feature."
             )
-        payload = await _bounded_provider_call(access.provider.fetch_attachment(command, access.account))
+        resolved = await _attachment_mailbox(command, access, self._accounts)
+        payload = await _bounded_provider_call(access.provider.fetch_attachment(resolved, access.account))
         if len(payload.content) > APPLICATION_LIMITS.attachment_bytes:
             raise ValueError(f"attachment exceeds {APPLICATION_LIMITS.attachment_bytes} bytes")
         current = self._accounts.resolve(command.account_name, expected_mode=access.account.mode)
@@ -466,6 +497,7 @@ class AttachmentDownloadService:
             raise PermissionError(
                 "Attachment download is disabled. Set 'enable_attachment_download=true' in settings to enable this feature."
             )
+        _check_attachment_role_authority(command, access.account, current)
         if payload.decrypted and not current.enable_pgp_decryption:
             raise PermissionError("PGP/MIME decryption is disabled")
         saved_path = await self._artifacts.write(resolved_path, payload)
@@ -502,12 +534,14 @@ class AttachmentContentService:
             raise PermissionError(
                 "Attachment content transfer is disabled. Set 'enable_attachment_content=true' in settings to enable this feature."
             )
-        payload = await _bounded_provider_call(access.provider.fetch_attachment(command, access.account))
+        resolved = await _attachment_mailbox(command, access, self._accounts)
+        payload = await _bounded_provider_call(access.provider.fetch_attachment(resolved, access.account))
         current = self._accounts.resolve(command.account_name, expected_mode=access.account.mode)
         if not current.enable_attachment_content:
             raise PermissionError(
                 "Attachment content transfer is disabled. Set 'enable_attachment_content=true' in settings to enable this feature."
             )
+        _check_attachment_role_authority(command, access.account, current)
         if payload.decrypted and not current.enable_pgp_decryption:
             raise PermissionError("PGP/MIME decryption is disabled")
         return payload

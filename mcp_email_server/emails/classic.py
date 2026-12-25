@@ -2152,8 +2152,8 @@ class EmailClient:
             # Expose Message-ID for reply threading and de-duplication on the client.
             message_id = email_message.get("Message-ID")
 
-            to_addresses = self._parse_recipients(email_message)
             header_to = self._parse_address_field(email_message, "To")
+            header_cc = self._parse_address_field(email_message, "Cc")
             date = self._parse_date(date_str)
 
             return {
@@ -2161,8 +2161,9 @@ class EmailClient:
                 "message_id": message_id,
                 "subject": subject,
                 "from": sender,
-                "to": to_addresses,
+                "to": [*header_to, *header_cc],  # Existing projection stores To+Cc in this order.
                 "to_addresses": header_to,
+                "cc": header_cc,
                 "date": date,
                 "attachments": [],
             }
@@ -3229,7 +3230,7 @@ class EmailClient:
                     revision = observe_revision(
                         self.account_fingerprint, mailbox, uidvalidity, email_id, flags, raw_email
                     )
-                    if revision is not None:
+                    if revision is not None and revision.draft:
                         email_data["revision"] = revision.token()
                 email_data["_flags"] = flags
             except ContentHeaderLimitError:
@@ -4064,7 +4065,8 @@ class EmailClient:
                     return SentCopyMutationOutcome("unknown", folder, "append-unknown")
                 append_status = _imap_effect_status(append_result)
                 if append_status == "succeeded":
-                    return SentCopyMutationOutcome("succeeded", folder)
+                    mapping = _append_uid(append_result)
+                    return SentCopyMutationOutcome("succeeded", folder, email_id=mapping[1] if mapping else None)
                 return SentCopyMutationOutcome(
                     append_status,
                     folder,
@@ -4982,7 +4984,8 @@ class ClassicEmailHandler(EmailHandler):
                         references=email_data.get("references"),
                         subject=email_data["subject"],
                         sender=email_data["from"],
-                        recipients=email_data["to"],
+                        to=email_data["to_addresses"],
+                        cc=email_data["cc"],
                         date=email_data["date"],
                         body=email_data["body"],
                         attachments=email_data["attachments"],

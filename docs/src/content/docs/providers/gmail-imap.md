@@ -55,7 +55,7 @@ For example, configure a synthetic two-account setup:
 
 1. **`personal-gmail`: strict read-only.** On an eligible personal Google account, enable 2-Step Verification and create an App Password. In the local account settings, leave SMTP off and set `allowed_mutations = []`.
 2. **`work-gmail`: draft-only.** If the Workspace admin permits both IMAP and App Passwords, create a separate App Password and explicitly choose the Gmail preset. Leave SMTP off and grant only `draft`; use the provider's `\Drafts` mailbox or configure `drafts_mailbox`.
-3. Call `list_available_accounts`, then `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)`. Repeat with `account_name="work-gmail"` to target the other inbox. A recipientless `save_draft(account_name="work-gmail", recipients=[], subject="Draft check", body="Synthetic example.")` writes to the work drafts folder without sending; `personal-gmail` has no draft grant. Open Drafts in your regular mail client to review it.
+3. Call `list_available_accounts`, then `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)`. Repeat with `account_name="work-gmail"` to target the other inbox. A recipientless `save_draft(account_name="work-gmail", to=[], subject="Draft check", body="Synthetic example.")` writes to the work drafts folder without sending; `personal-gmail` has no draft grant. Open Drafts in your regular mail client to review it.
 
 ## Sent copies and localized folders {#sent-copies-and-localized-folders}
 

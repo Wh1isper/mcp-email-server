@@ -294,7 +294,7 @@ async def _assert_empty_recipient_policy_blocks_compose(
         ("save_to_mailbox", {"subject": "Denied draft", "body": "Synthetic body"}),
     ):
         result = await session.call_tool(
-            tool_name, arguments={"account_name": account_name, "recipients": [BOB[0]], **arguments}
+            tool_name, arguments={"account_name": account_name, "to": [BOB[0]], **arguments}
         )
         assert result.isError is True
         assert "An empty allowlist denies all recipients" in _text_content(result)
@@ -465,7 +465,7 @@ async def test_managed_cli_setup_restart_and_stdio_list_mailboxes_against_greenm
                 "send_email",
                 {
                     "account_name": "alice-managed",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": allowed_subject,
                     "body": "Explicitly allowed synthetic message",
                 },
@@ -479,7 +479,7 @@ async def test_managed_cli_setup_restart_and_stdio_list_mailboxes_against_greenm
                 "save_to_mailbox",
                 {
                     "account_name": "alice-managed",
-                    "recipients": ["dynamic@partner.test"],
+                    "to": ["dynamic@partner.test"],
                     "subject": wildcard_draft_subject,
                     "mailbox": "WildcardDrafts",
                     "body": "Explicit wildcard draft",
@@ -551,7 +551,7 @@ async def test_managed_cli_setup_restart_and_stdio_list_mailboxes_against_greenm
                 "save_to_mailbox",
                 {
                     "account_name": "alice-managed",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": draft_subject,
                     "body": "Managed draft body",
                     "mailbox": "Drafts",
@@ -876,7 +876,7 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
                 "save_to_mailbox",
                 {
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": "Re: HTML draft source",
                     "in_reply_to": item["message_id"],
                     "references": item["message_id"],
@@ -992,6 +992,7 @@ async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_pat
     message["Received"] = "by upstream.example.test"
     message["From"] = ALICE[0]
     message["To"] = BOB[0]
+    message["Cc"] = "carbon@example.test"
     message["Reply-To"] = "billing@example.test"
     message["Subject"] = "Synthetic content header and calendar test"
     message.set_content("Synthetic body")
@@ -1023,6 +1024,14 @@ async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_pat
             query = {"account_name": "bob", "email_ids": [observed.uid]}
             default_result = await _call_tool(session, "get_emails_content", query)
             [email] = default_result["emails"]
+            assert email["to"] == [BOB[0]] and email["cc"] == ["carbon@example.test"]
+            assert "recipients" not in email and "revision" not in email
+            for filters in ({}, {}, {"seen": False}):
+                [metadata] = (await _call_tool(session, "list_emails_metadata", {"account_name": "bob", **filters}))[
+                    "emails"
+                ]
+                assert metadata["to"] == [BOB[0]] and metadata["cc"] == ["carbon@example.test"]
+                assert "attachments" not in metadata and "recipients" not in metadata
             assert email["headers"] == [
                 {"name": "Received", "value": "by mx.example.test"},
                 {"name": "Authentication-Results", "value": "mx.example.test; dmarc=pass"},
@@ -1319,7 +1328,7 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
                 "send_email",
                 {
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "cc": [ALICE[0]],
                     "subject": subject,
                     "body": "Synthetic wildcard delivery",
@@ -1334,7 +1343,7 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
                 {
                     "account_name": "alice",
                     "email_id": source["email_id"],
-                    "recipients": [ALICE[0]],
+                    "to": [ALICE[0]],
                 },
             )
             _wait_for_message(ALICE, "INBOX", f"Fwd: {subject}")
@@ -1343,7 +1352,7 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
                 "save_to_mailbox",
                 {
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "bcc": [ALICE[0]],
                     "subject": f"draft-{subject}",
                     "body": "Synthetic wildcard draft",
@@ -1351,6 +1360,24 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
             )
             _wait_for_message(ALICE, "Drafts", f"draft-{subject}")
             assert _find_message(BOB, "INBOX", f"draft-{subject}") is None
+
+
+async def _assert_draft_only_denials(session: ClientSession, grants: list[str] | None, draft: Any) -> None:
+    if grants != ["draft"]:
+        return
+    assert draft.structuredContent is not None
+    draft_target = {
+        "account_name": "alice",
+        "email_id": draft.structuredContent["email_id"],
+        "expected_revision": draft.structuredContent["revision"],
+    }
+    update = await session.call_tool("update_draft", {**draft_target, "body": "no permission"})
+    assert update.isError and "requires both draft and delete permissions" in _text_content(update)
+    assert "no changes made" in _text_content(update)
+    denied_send = await session.call_tool("send_draft", draft_target)
+    assert denied_send.isError and "requires both send and delete permissions" in _text_content(denied_send)
+    assert "nothing was sent" in _text_content(denied_send)
+    assert _message_count(ALICE, "Drafts") == 1
 
 
 @pytest.mark.asyncio
@@ -1389,6 +1416,12 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
             await session.initialize()
             tool_names = {tool.name for tool in (await session.list_tools()).tools}
             assert {"save_draft", "save_to_mailbox", "send_email", "set_email_flags"} <= tool_names
+            accounts = (await _call_tool(session, "list_available_accounts", {}))["result"]
+            alice = next(account for account in accounts if account["account_name"] == "alice")
+            assert alice["allowed_mutations"] == (
+                sorted(grants) if grants is not None else ["append", "delete", "draft", "organize", "send"]
+            )
+            assert alice["can_send"] == (grants is None or "send" in grants)
             assert (await _metadata_for_subject(session, "alice", subject))["email_id"] == source.uid
 
             draft_subject = f"draft-{subject}"
@@ -1401,8 +1434,11 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
                 observed = _wait_for_message(ALICE, "Drafts", draft_subject)
                 assert r"\Draft" in observed.flags
                 assert not any(address for _, address in getaddresses(observed.message.get_all("To", [])))
+                await _assert_draft_only_denials(session, grants, draft)
             else:
-                assert draft.isError is True
+                assert draft.isError is True and "requires the draft permission; no changes made" in _text_content(
+                    draft
+                )
                 assert _find_message(ALICE, "Drafts", draft_subject) is None
 
             send_subject = f"send-{subject}"
@@ -1410,7 +1446,7 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
                 "send_email",
                 arguments={
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": send_subject,
                     "body": "A send-only grant also permits this Sent copy",
                 },
@@ -1429,7 +1465,7 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
                 "save_to_mailbox",
                 arguments={
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": append_subject,
                     "body": "General append",
                     "mailbox": "INBOX",
@@ -1457,7 +1493,7 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
                 "save_to_mailbox",
                 arguments={
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": deleted_subject,
                     "body": "Only this new message receives the Deleted flag",
                     "mailbox": "INBOX",
@@ -1624,7 +1660,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                 "send_email",
                 {
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": sent_subject,
                     "body": sent_body,
                     "attachments": [str(attachment_source)],
@@ -1678,7 +1714,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                 "send_email",
                 arguments={
                     "account_name": "alice",
-                    "recipients": [BOB[0], denied_recipient],
+                    "to": [BOB[0], denied_recipient],
                     "subject": denied_subject,
                     "body": "Recipient policy must reject before SMTP",
                 },
@@ -1766,7 +1802,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                 {
                     "account_name": "alice",
                     "email_id": forward_source_metadata["email_id"],
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "body": forward_note,
                 },
             )
@@ -1814,7 +1850,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                 arguments={
                     "account_name": "alice",
                     "email_id": denied_forward_metadata["email_id"],
-                    "recipients": [denied_recipient],
+                    "to": [denied_recipient],
                 },
             )
             assert denied_forward.isError is True
@@ -1824,9 +1860,9 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
 
             sent_metadata = await _metadata_for_subject(session, "bob", sent_subject)
             assert sent_metadata["sender"].endswith("<alice@example.test>") or sent_metadata["sender"] == ALICE[0]
-            assert BOB[0] in sent_metadata["recipients"]
+            assert BOB[0] in sent_metadata["to"]
             # Metadata intentionally excludes thread headers and attachment names; the full-content path supplies them.
-            assert sent_metadata["attachments"] == []
+            assert "attachments" not in sent_metadata
             assert "in_reply_to" not in sent_metadata
             assert "references" not in sent_metadata
 
@@ -2053,7 +2089,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                 "save_to_mailbox",
                 {
                     "account_name": "alice",
-                    "recipients": [BOB[0]],
+                    "to": [BOB[0]],
                     "subject": draft_subject,
                     "body": draft_body,
                     "mailbox": "Drafts",
@@ -2337,7 +2373,7 @@ async def test_pgp_read_and_ciphertext_forward_over_stdio(tmp_path: Path, mode, 
             ):
                 await session.initialize()
                 metadata = await _metadata_for_subject(session, "alice", subject)
-                assert metadata["attachments"] == []
+                assert "attachments" not in metadata
                 uid = metadata["email_id"]
                 result = await _call_tool(session, "get_emails_content", {"account_name": "alice", "email_ids": [uid]})
                 item = result["emails"][0]
@@ -2363,7 +2399,7 @@ async def test_pgp_read_and_ciphertext_forward_over_stdio(tmp_path: Path, mode, 
                     await _call_tool(
                         session,
                         "forward_email",
-                        {"account_name": "alice", "email_id": uid, "recipients": [BOB[0]], "body": "forward note"},
+                        {"account_name": "alice", "email_id": uid, "to": [BOB[0]], "body": "forward note"},
                     )
                     sent = _wait_for_message(BOB, "INBOX", "Fwd: " + subject).message
                     assert sentinel.encode() not in sent.as_bytes()
@@ -2412,7 +2448,7 @@ async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> No
                 "account_name": "alice",
                 "from_address": "support@alias.example",
                 "body": "Synthetic sender policy test",
-                "recipients": [BOB[0]],
+                "to": [BOB[0]],
             }
             for tool, target, mailbox in [("send_email", BOB, "INBOX"), ("save_draft", ALICE, "Drafts")]:
                 subject = f"alias-{uuid.uuid4().hex}"
@@ -2460,6 +2496,35 @@ async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
         )
         assert created["status"] == "succeeded"
         assert created["email_id"] and created["revision"]
+        assert created["subject"] == "Draft lifecycle start" and created["has_html"]
+        assert created["to"] == [] and created["cc"] == [] and created["bcc"] == [BOB[0]]
+        assert created["attachment_details"] == [] and "previous_email_id" not in created
+        for tool, arguments, error in (
+            (
+                "save_draft",
+                {"recipients": [BOB[0]], "subject": "Legacy", "body": "Rejected"},
+                "recipients was renamed to to",
+            ),
+            (
+                "save_draft",
+                {"to": [BOB[0]], "recipients": [], "subject": "Legacy", "body": "Rejected"},
+                "recipients was renamed to to",
+            ),
+            (
+                "update_draft",
+                {
+                    "email_id": created["email_id"],
+                    "expected_revision": created["revision"],
+                    "recipients": [],
+                    "body": "Rejected",
+                },
+                "recipients was renamed to to",
+            ),
+            ("save_draft", {"html": True, "subject": "Legacy", "body": "Rejected"}, "html was replaced by html_body"),
+        ):
+            rejected = await session.call_tool(tool, {"account_name": "alice", **arguments})
+            assert rejected.isError and f"invalid_input: {error}; no changes made" in _text_content(rejected)
+        assert _message_count(ALICE, "Drafts") == 1
         first_update = await _call_tool(
             session,
             "update_draft",
@@ -2523,6 +2588,28 @@ async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
             },
         )
         assert revised["cleanup_status"] in ("replaced", "deleted")
+        assert revised["previous_email_id"] == uid
+        assert revised["subject"] == "Draft lifecycle delivered" and revised["has_html"]
+        assert revised["attachment_details"] == observed["attachment_details"]
+        assert revised["bcc"] == observed["bcc"] and "attachments" not in metadata["emails"][0]
+        selector = {
+            "account_name": "alice",
+            "mailbox_role": "drafts",
+            "email_id": revised["email_id"],
+            "attachment_id": "outer:1",
+            "attachment_name": "example.pdf",
+        }
+        attached = await session.call_tool("get_attachment_content", selector)
+        assert not attached.isError
+        [resource] = attached.content
+        assert isinstance(resource, EmbeddedResource) and isinstance(resource.resource, BlobResourceContents)
+        assert base64.b64decode(resource.resource.blob) == b"%PDF-1.4 test"
+        destination = tmp_path / "draft.pdf"
+        await _call_tool(session, "download_attachment", {**selector, "save_path": str(destination)})
+        assert destination.read_bytes() == b"%PDF-1.4 test"
+        for tool in ("get_attachment_content", "download_attachment"):
+            ambiguous = await session.call_tool(tool, {**selector, "mailbox": "Drafts"})
+            assert ambiguous.isError and "Specify mailbox or mailbox_role, not both" in _text_content(ambiguous)
         sent = await _call_tool(
             session,
             "send_draft",
@@ -2533,7 +2620,21 @@ async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
         assert sent["sent_copy"]["status"] == "succeeded"
         assert _message_count(ALICE, "Drafts") == 0
         received = _wait_for_message(BOB, "INBOX", "Draft lifecycle delivered").message
-        copied = _wait_for_message(ALICE, "Sent", "Draft lifecycle delivered").message
+        copied = _wait_for_message(ALICE, "Sent", "Draft lifecycle delivered")
+        assert sent["sent_copy"]["email_id"] == copied.uid
+        [public_copy] = (
+            await _call_tool(
+                session,
+                "get_emails_content",
+                {
+                    "account_name": "alice",
+                    "mailbox_role": "sent",
+                    "email_ids": [copied.uid],
+                },
+            )
+        )["emails"]
+        assert "revision" not in public_copy and public_copy["bcc"] == [BOB[0]]
+        copied = copied.message
         assert received.get("Bcc") is None and str(copied["Bcc"]) == BOB[0]
         assert str(received["X-Webmail"]) == "keep" and str(received["References"]) == "<ancestor@example.test>"
         pdf = next(part for part in received.walk() if part.get_filename() == "example.pdf")

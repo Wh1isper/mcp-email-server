@@ -16,11 +16,13 @@ import aioimaplib
 import pytest
 from aioimaplib.aioimaplib import SELECTED, IMAP4ClientProtocol, Response
 
+from mcp_email_server.application import limits as limits_module
 from mcp_email_server.application.mutations import (
     DraftLifecycleService,
     DraftTarget,
     MutationAccountSnapshot,
     MutationProviderAccess,
+    UpdateDraftCommand,
 )
 from mcp_email_server.emails import draft_imap, mime_document
 from mcp_email_server.emails.classic import EmailClient, MetadataProviderObservationError, _append_uid, _ImapAppendMode
@@ -28,6 +30,7 @@ from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
 from mcp_email_server.emails.mime_document import (
     DraftEdits,
     compose_body,
+    draft_summary,
     parse_document,
     revise_draft,
     submission_bytes,
@@ -113,12 +116,12 @@ def test_revision_preserves_webmail_topologies(topology):
 @pytest.mark.parametrize(
     ("topology", "edits", "error"),
     [
-        ("alt", {"body": "changed"}, "include_html=True"),
-        ("alt", {"html_body": "changed"}, "include_html=True"),
-        ("html", {"body": "changed"}, "clear_html=True"),
+        ("alt", {"body": "changed"}, "include_html=true"),
+        ("alt", {"html_body": "changed"}, "include_html=true"),
+        ("html", {"body": "changed"}, "clear_html=true"),
         ("plain", {"html_body": "changed"}, "pass body"),
-        ("related", {"clear_html": True}, "inline content"),
-        ("nested", {"clear_html": True}, "inline content"),
+        ("related", {"clear_html": True}, "inline media"),
+        ("nested", {"clear_html": True}, "inline media"),
         ("plain", {"body": "old plain"}, "effective"),
     ],
 )
@@ -354,3 +357,67 @@ async def test_send_draft_rechecks_authority_and_never_cleans_up_after_smtp_time
     provider.cleanup_draft.assert_not_awaited()
     assert providers.open.call_count == 2
     projections.open.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_update_draft_rejects_oversized_summary_before_any_write(monkeypatch):
+    monkeypatch.setattr(
+        limits_module, "APPLICATION_LIMITS", replace(limits_module.APPLICATION_LIMITS, serialized_response_bytes=10_000)
+    )
+    message = _webmail("mixed")
+    message.get_payload()[-1]["Content-ID"] = "<" + "x" * 4_000 + ">"
+    raw = _raw(message)
+    account = MutationAccountSnapshot(
+        "primary",
+        "managed",
+        (),
+        ("*@example.test",),
+        False,
+        can_send=False,
+        email_address="original@example.test",
+        full_name="Original",
+        allowed_mutations=("draft", "delete"),
+        drafts_mailbox="Drafts",
+    )
+    provider = MagicMock(
+        read_draft=AsyncMock(return_value=raw),
+        revise_draft=MagicMock(return_value=_revise(raw, subject="Revised")),
+        write_draft=AsyncMock(),
+        cleanup_draft=AsyncMock(),
+    )
+    accounts = MagicMock()
+    accounts.resolve.return_value = account
+    providers = MagicMock()
+    providers.open.return_value = MutationProviderAccess(account, provider)
+    service = DraftLifecycleService(accounts, providers, MagicMock())
+
+    with pytest.raises(ValueError, match="draft summary is too large to return; no changes made"):
+        await service.update(UpdateDraftCommand("primary", "17", "rev1_original", subject="Revised"))
+
+    provider.read_draft.assert_awaited_once()
+    provider.write_draft.assert_not_awaited()
+    provider.cleanup_draft.assert_not_awaited()
+
+
+@pytest.mark.parametrize("field", ["body", "html_body"])
+def test_inline_alternative_recommends_both_bodies_not_clear_html(field):
+    with pytest.raises(ValueError) as error:
+        _revise(_raw(_webmail("nested")), **{field: "new"})
+    assert "both plain-text and HTML parts with inline media" in str(error.value)
+    assert "clear_html is unavailable" in str(error.value) and "clear_html=true" not in str(error.value)
+    assert str(error.value).endswith("(no changes made)")
+
+
+def test_draft_summary_lists_preserved_inline_parts_and_renumbers_removed_attachment():
+    new = _revise(_raw(_webmail("mixed")), subject="Updated", remove_attachment_ids=("outer:2",))
+    summary = draft_summary(new.message)
+    assert summary.subject == "Updated" and summary.has_html
+    assert summary.to == ["old@example.test"] and summary.cc == [] and summary.bcc == ["hidden@example.test"]
+    assert [item.model_dump() for item in summary.attachment_details] == [
+        {
+            "attachment_id": "outer:1",
+            "filename": "picture.bin",
+            "mime_type": "application/octet-stream",
+            "content_id": "<picture>",
+        }
+    ]

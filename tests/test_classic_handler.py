@@ -130,6 +130,8 @@ class TestClassicEmailHandler:
             "subject": "Test Subject",
             "from": "sender@example.com",
             "to": ["recipient@example.com"],
+            "to_addresses": ["recipient@example.com"],
+            "cc": [],
             "date": now,
             "attachments": [],
         }
@@ -163,7 +165,7 @@ class TestClassicEmailHandler:
                 assert result.emails[0].subject == "Test Subject"
                 assert result.emails[0].sender == "sender@example.com"
                 assert result.emails[0].date == now
-                assert result.emails[0].attachments == []
+                assert "attachments" not in result.emails[0].model_dump()
                 assert result.total == 1
 
                 # Verify the client method was called correctly
@@ -195,6 +197,8 @@ class TestClassicEmailHandler:
             "subject": "Sent Mail Subject",
             "from": "me@example.com",
             "to": ["recipient@example.com"],
+            "to_addresses": ["recipient@example.com"],
+            "cc": [],
             "date": now,
             "attachments": [],
         }
@@ -535,6 +539,8 @@ class TestClassicEmailHandler:
             "subject": "Test Subject",
             "from": "sender@example.com",
             "to": ["recipient@example.com"],
+            "to_addresses": ["recipient@example.com"],
+            "cc": [],
             "date": now,
             "body": "Test email body",
             "attachments": [],
@@ -576,6 +582,8 @@ class TestClassicEmailHandler:
             "subject": "Test Subject",
             "from": "sender@example.com",
             "to": ["recipient@example.com"],
+            "to_addresses": ["recipient@example.com"],
+            "cc": [],
             "date": now,
             "body": "Test body",
             "attachments": [],
@@ -605,6 +613,8 @@ class TestClassicEmailHandler:
             "subject": "No Mark",
             "from": "a@example.com",
             "to": ["b@example.com"],
+            "to_addresses": ["b@example.com"],
+            "cc": [],
             "date": now,
             "body": "body",
             "attachments": [],
@@ -658,6 +668,8 @@ class TestClassicEmailHandler:
             "subject": "a",
             "from": "alice@example.com",
             "to": [],
+            "to_addresses": [],
+            "cc": [],
             "date": now,
             "body": "x",
             "attachments": [],
@@ -680,6 +692,8 @@ class TestClassicEmailHandler:
             "subject": "a",
             "from": "alice@example.com",
             "to": [],
+            "to_addresses": [],
+            "cc": [],
             "date": now,
             "body": "x",
             "attachments": [],
@@ -1062,6 +1076,8 @@ class TestGetEmailsContentEdgeCases:
             "subject": "a",
             "from": "alice@example.com",
             "to": [],
+            "to_addresses": [],
+            "cc": [],
             "date": now,
             "body": "x",
             "attachments": [],

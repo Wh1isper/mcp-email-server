@@ -72,11 +72,12 @@ from mcp_email_server.emails.models import (
 from mcp_email_server.emails.mutation_results import (
     AppendMutationResult,
     DraftMutationResult,
+    DraftSummary,
     RecipientDelivery,
     SendMutationResult,
     SentCopyResult,
 )
-from mcp_email_server.emails.revision import MAX_REVISION_CHARS, MailboxRole, canonical_mailbox
+from mcp_email_server.emails.revision import MAX_REVISION_CHARS, DraftConflictError, MailboxRole, canonical_mailbox
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.runtime import close_application_runtime, get_application_runtime
 
@@ -90,7 +91,7 @@ FromAddressInput = Annotated[
     str | None,
     Field(
         max_length=APPLICATION_LIMITS.address_bytes,
-        description="Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+        description="Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original address from the original To or Cc headers if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
     ),
 ]
 AttachmentPathInput = Annotated[str, Field(max_length=APPLICATION_LIMITS.attachment_path_bytes)]
@@ -254,6 +255,7 @@ def _send_result(outcome: SendMutationOutcome) -> SendMutationResult:
         message_id=None if any(item.status == "unknown" for item in outcome.delivery) else outcome.message_id,
         sent_copy=SentCopyResult(
             status=outcome.sent_copy.status,
+            email_id=outcome.sent_copy.email_id,
             mailbox=outcome.sent_copy.mailbox,
             detail=outcome.sent_copy.detail if outcome.sent_copy.detail in _PUBLIC_APPEND_DETAILS else None,
         ),
@@ -297,6 +299,23 @@ async def _execute_protocol_request(request: ProtocolRequest) -> CallToolResult:
     return _protocol_tool_result(await service.execute(request))
 
 
+def _preserve_tool_text(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if name in {"list_emails_metadata", "get_emails_content", "get_attachment_content", "download_attachment"}:
+        if arguments.get("mailbox") is not None and arguments.get("mailbox_role") is not None:
+            raise ValueError("Specify mailbox or mailbox_role, not both")
+        fields = ("mailbox",)
+    elif name in {"save_draft", "update_draft"}:
+        fields = ("body", "html_body", "reply_to", "from_address")
+        fields += ("subject",) if name == "update_draft" else ("in_reply_to", "references")
+    else:
+        return arguments
+    # FastMCP JSON-preparses nullable strings, including exact text such as "null".
+    # UTF-8 bytes bypass that preparse and Pydantic decodes them as strings before validation.
+    return {
+        key: value.encode() if key in fields and isinstance(value, str) else value for key, value in arguments.items()
+    }
+
+
 class EmailMCP(FastMCP):
     """Keep legacy coercion unchanged while validating exact selectors and protocol input."""
 
@@ -310,8 +329,11 @@ class EmailMCP(FastMCP):
 
     async def call_tool(self, name: str, arguments: dict[str, Any]):  # pyright: ignore[reportIncompatibleMethodOverride] - MCP supports CallToolResult, SDK annotation omits it
         if name != "email_command":
-            if name in {"send_email", "save_to_mailbox", "save_draft", "update_draft"} and "html" in arguments:
-                raise ValueError("Use html_body for HTML and body for plain text; html is no longer accepted")
+            if name in {"send_email", "forward_email", "save_to_mailbox", "save_draft", "update_draft"}:
+                if "recipients" in arguments:
+                    raise ValueError("invalid_input: recipients was renamed to to; no changes made")
+                if name != "forward_email" and "html" in arguments:
+                    raise ValueError("invalid_input: html was replaced by html_body; no changes made")
             if name == "update_draft" and {"mailbox", "mailbox_role", "flags"} & arguments.keys():
                 raise ValueError("update_draft uses the resolved Drafts mailbox and fixed Draft flag")
             if name == "send_draft" and arguments.keys() - {"account_name", "email_id", "expected_revision"}:
@@ -319,7 +341,7 @@ class EmailMCP(FastMCP):
             if name in {"get_attachment_content", "download_attachment"}:
                 # FastMCP would coerce a string such as "null" into an omitted selector.
                 validate_attachment_id(arguments.get("attachment_id"))
-            return await super().call_tool(name, arguments)
+            return await super().call_tool(name, _preserve_tool_text(name, arguments))
         try:
             request = ProtocolRequest.model_validate(arguments)
         except ValidationError:
@@ -387,7 +409,9 @@ async def get_account(account_name: str) -> AvailableAccount | None:
         "List configured accounts as stable non-secret capability records. Check "
         "allowed_from_addresses for permitted sender identities (empty means primary email_address only). Use accounts with can_receive=true for mail reads and can_send=true for send_email and forward_email. If the result is "
         "empty, ask the user to run `mcp-email-server ui` or the user-operated CLI; never ask for credentials "
-        "in chat."
+        "in chat. save_draft requires draft; update_draft requires draft and delete; send_draft requires can_send "
+        "and delete. can_send reflects SMTP configuration and the send grant, not whether a specific recipient "
+        "passes list_allowed_recipients."
     ),
     annotations=_READ_ONLY_LOCAL,
 )
@@ -412,9 +436,10 @@ async def list_email_tags(
 
 @mcp.tool(
     description=(
-        "List email metadata (email_id, subject, sender, recipients, date) without body content. "
+        "List email metadata (email_id, subject, sender, to, cc, date) without body content. "
         "Time filtering and ordering use provider INTERNALDATE; the returned date is the message's RFC 5322 Date header. "
-        "Returns email_id for use with get_emails_content."
+        "subject is a substring filter (IMAP SUBJECT). has_attachment is a MIME heuristic filter. "
+        "Use get_emails_content with the returned email_id to read body content or attachment filenames."
     ),
     annotations=_READ_ONLY_REMOTE,
 )
@@ -661,8 +686,8 @@ async def get_emails_content(
 
 @mcp.tool(
     description=(
-        "List the configured recipient allowlist — the address patterns that send_email and forward_email are "
-        "permitted to send to and save_to_mailbox is permitted to address. Matching is case-insensitive and "
+        "List the configured recipient allowlist for To, Cc, and Bcc in send_email, forward_email, save_to_mailbox, "
+        "save_draft, update_draft, and send_draft. Matching is case-insensitive and "
         "supports glob patterns such as *@example.com; * explicitly allows all recipients. An empty list "
         "denies all recipients for these operations; configure patterns through the user-operated CLI/UI."
     ),
@@ -706,11 +731,9 @@ async def send_email(
             description="The name of the email account to send from.",
         ),
     ],
-    recipients: Annotated[
+    to: Annotated[
         list[AddressInput],
-        Field(
-            min_length=1, max_length=APPLICATION_LIMITS.recipients, description="A list of recipient email addresses."
-        ),
+        Field(min_length=1, max_length=APPLICATION_LIMITS.recipients, description="Addresses for the To header only."),
     ],
     subject: Annotated[
         str,
@@ -771,7 +794,7 @@ async def send_email(
             SendCommand(
                 account_name=account_name,
                 from_address=from_address,
-                recipients=tuple(recipients),
+                recipients=tuple(to),
                 subject=subject,
                 body=body,
                 cc=tuple(cc or ()),
@@ -817,7 +840,7 @@ async def forward_email(
         ),
     ],
     email_id: Annotated[UidInput, Field(description="UID of the source message to forward.")],
-    recipients: Annotated[
+    to: Annotated[
         list[AddressInput],
         Field(
             min_length=1,
@@ -860,7 +883,7 @@ async def forward_email(
             ForwardCommand(
                 account_name=account_name,
                 from_address=from_address,
-                recipients=tuple(recipients),
+                recipients=tuple(to),
                 subject="",
                 body=body,
                 cc=tuple(cc or ()),
@@ -893,11 +916,9 @@ async def save_to_mailbox(
     account_name: Annotated[
         str, Field(max_length=APPLICATION_LIMITS.account_name_bytes, description="The name of the email account.")
     ],
-    recipients: Annotated[
+    to: Annotated[
         list[AddressInput],
-        Field(
-            min_length=1, max_length=APPLICATION_LIMITS.recipients, description="A list of recipient email addresses."
-        ),
+        Field(min_length=1, max_length=APPLICATION_LIMITS.recipients, description="Addresses for the To header only."),
     ],
     subject: Annotated[
         str,
@@ -969,7 +990,7 @@ async def save_to_mailbox(
             SaveToMailboxCommand(
                 account_name=account_name,
                 from_address=from_address,
-                recipients=tuple(recipients),
+                recipients=tuple(to),
                 subject=subject,
                 body=body,
                 mailbox=mailbox,
@@ -1021,7 +1042,7 @@ async def save_draft(
             description="HTML body. Provide either body, html_body, or both for multipart/alternative.",
         ),
     ] = None,
-    recipients: Annotated[
+    to: Annotated[
         list[AddressInput] | None,
         Field(
             default=None,
@@ -1071,7 +1092,7 @@ async def save_draft(
             SaveDraftCommand(
                 account_name=account_name,
                 from_address=from_address,
-                recipients=tuple(recipients or ()),
+                recipients=tuple(to or ()),
                 subject=subject,
                 body=body,
                 cc=tuple(cc or ()),
@@ -1087,7 +1108,11 @@ async def save_draft(
         raise ValueError(str(exc)) from exc
     if outcome.status == "failed":
         raise ValueError(f"draft_save_failed: {outcome.detail or 'provider rejected the draft'}")
+    summary = outcome.draft_summary or DraftSummary(
+        subject=subject, to=to or [], cc=cc or [], bcc=bcc or [], has_html=html_body is not None
+    )
     return DraftMutationResult(
+        **summary.model_dump(),
         status=outcome.status,
         mailbox=outcome.mailbox or "",
         email_id=outcome.uid,
@@ -1099,7 +1124,11 @@ async def save_draft(
 
 
 DraftRevisionInput = Annotated[
-    str, Field(max_length=MAX_REVISION_CHARS, description="Opaque revision from save_draft or get_emails_content.")
+    str,
+    Field(
+        max_length=MAX_REVISION_CHARS,
+        description="Opaque revision from save_draft, update_draft, or get_emails_content.",
+    ),
 ]
 DraftRecipientEdit = Annotated[
     list[AddressInput] | None,
@@ -1121,45 +1150,79 @@ async def update_draft(
     email_id: UidInput,
     expected_revision: DraftRevisionInput,
     subject: Annotated[str | None, Field(max_length=APPLICATION_LIMITS.subject_bytes)] = None,
-    body: Annotated[str | None, Field(max_length=APPLICATION_LIMITS.body_bytes)] = None,
-    html_body: Annotated[str | None, Field(max_length=APPLICATION_LIMITS.body_bytes)] = None,
-    clear_html: bool = False,
-    recipients: DraftRecipientEdit = None,
+    body: Annotated[
+        str | None,
+        Field(
+            max_length=APPLICATION_LIMITS.body_bytes,
+            description="New plain text; omit to preserve. When the draft already has both forms, edit both together.",
+        ),
+    ] = None,
+    html_body: Annotated[
+        str | None,
+        Field(
+            max_length=APPLICATION_LIMITS.body_bytes,
+            description="New HTML; omit to preserve. Read with include_html=true before editing both forms.",
+        ),
+    ] = None,
+    clear_html: Annotated[
+        bool, Field(description="Convert to plain text; unavailable when this would remove related inline media.")
+    ] = False,
+    to: DraftRecipientEdit = None,
     cc: DraftRecipientEdit = None,
     bcc: DraftRecipientEdit = None,
-    reply_to: Annotated[str | None, Field(max_length=APPLICATION_LIMITS.header_bytes)] = None,
-    from_address: FromAddressInput = None,
+    reply_to: Annotated[
+        str | None,
+        Field(
+            max_length=APPLICATION_LIMITS.header_bytes,
+            description='Set the outbound Reply-To; pass "" to clear, or omit to preserve.',
+        ),
+    ] = None,
+    from_address: Annotated[
+        str | None,
+        Field(
+            max_length=APPLICATION_LIMITS.address_bytes,
+            description="Use a permitted bare sender address. Omit to preserve the draft's existing From header.",
+        ),
+    ] = None,
     add_attachments: Annotated[
-        list[AttachmentPathInput] | None, Field(max_length=APPLICATION_LIMITS.attachments)
+        list[AttachmentPathInput] | None,
+        Field(max_length=APPLICATION_LIMITS.attachments, description="Local file paths on the server host to attach."),
     ] = None,
     remove_attachment_ids: Annotated[
-        list[AttachmentID] | None, Field(max_length=APPLICATION_LIMITS.attachments)
+        list[AttachmentID] | None,
+        Field(
+            max_length=APPLICATION_LIMITS.attachments, description="outer:<n> attachment IDs from the current draft."
+        ),
     ] = None,
 ) -> DraftMutationResult:
-    return await get_application_runtime().mutations.draft_lifecycle.update(
-        UpdateDraftCommand(
-            account_name,
-            email_id,
-            expected_revision,
-            subject=subject,
-            body=body,
-            html_body=html_body,
-            clear_html=clear_html,
-            recipients=None if recipients is None else tuple(recipients),
-            cc=None if cc is None else tuple(cc),
-            bcc=None if bcc is None else tuple(bcc),
-            reply_to=reply_to,
-            from_address=from_address,
-            add_attachments=tuple(add_attachments or ()),
-            remove_attachment_ids=tuple(remove_attachment_ids or ()),
+    try:
+        return await get_application_runtime().mutations.draft_lifecycle.update(
+            UpdateDraftCommand(
+                account_name,
+                email_id,
+                expected_revision,
+                subject=subject,
+                body=body,
+                html_body=html_body,
+                clear_html=clear_html,
+                recipients=None if to is None else tuple(to),
+                cc=None if cc is None else tuple(cc),
+                bcc=None if bcc is None else tuple(bcc),
+                reply_to=reply_to,
+                from_address=from_address,
+                add_attachments=tuple(add_attachments or ()),
+                remove_attachment_ids=tuple(remove_attachment_ids or ()),
+            )
         )
-    )
+    except DraftConflictError as exc:
+        raise DraftConflictError(email_id) from exc
 
 
 @mcp.tool(
     description=(
-        "Send the exact verified draft and remove it only after confirmed delivery to all recipients. "
+        "Send the exact verified draft and remove it only after SMTP accepts it for all recipients. "
         "Requires send and delete permissions. Supply the revision from the Drafts mailbox. "
+        "A delivery status of succeeded means SMTP server acceptance, not remote inbox verification. "
         "SMTP delivery, the optional Sent copy, and draft cleanup are independent; reconcile uncertain results."
     ),
     annotations=_DESTRUCTIVE_REMOTE_MUTATION,
@@ -1169,11 +1232,14 @@ async def send_draft(
     email_id: UidInput,
     expected_revision: DraftRevisionInput,
 ) -> SendMutationResult:
-    return _send_result(
-        await get_application_runtime().mutations.draft_lifecycle.send(
-            DraftTarget(account_name, email_id, expected_revision)
+    try:
+        return _send_result(
+            await get_application_runtime().mutations.draft_lifecycle.send(
+                DraftTarget(account_name, email_id, expected_revision)
+            )
         )
-    )
+    except DraftConflictError as exc:
+        raise DraftConflictError(email_id) from exc
 
 
 @mcp.tool(
@@ -1524,16 +1590,21 @@ async def get_attachment_content(
         ),
     ],
     mailbox: Annotated[
-        str,
+        str | None,
         Field(
-            default="INBOX",
             max_length=APPLICATION_LIMITS.mailbox_bytes,
             description="The mailbox containing the email.",
         ),
-    ] = "INBOX",
+    ] = None,
     attachment_id: Annotated[
         AttachmentID | None,
         Field(description="Exact selector from this email's attachment_details. Must match the supplied filename."),
+    ] = None,
+    mailbox_role: Annotated[
+        MailboxRole | None,
+        Field(
+            description="Resolve a mailbox role instead of specifying mailbox. Defaults to INBOX when both are omitted."
+        ),
     ] = None,
 ) -> CallToolResult:
     payload = await get_attachment_content_command(
@@ -1542,6 +1613,7 @@ async def get_attachment_content(
             email_id=email_id,
             attachment_name=attachment_name,
             mailbox=mailbox,
+            mailbox_role=mailbox_role,
             attachment_id=attachment_id,
         )
     )
@@ -1603,15 +1675,21 @@ async def download_attachment(
         ),
     ] = None,
     mailbox: Annotated[
-        str,
+        str | None,
         Field(
             max_length=APPLICATION_LIMITS.mailbox_bytes,
             description="The mailbox to search in (default: INBOX).",
         ),
-    ] = "INBOX",
+    ] = None,
     attachment_id: Annotated[
         AttachmentID | None,
         Field(description="Exact selector from this email's attachment_details. Must match the supplied filename."),
+    ] = None,
+    mailbox_role: Annotated[
+        MailboxRole | None,
+        Field(
+            description="Resolve a mailbox role instead of specifying mailbox. Defaults to INBOX when both are omitted."
+        ),
     ] = None,
 ) -> AttachmentDownloadResponse:
     return await download_attachment_command(
@@ -1621,6 +1699,7 @@ async def download_attachment(
             attachment_name=attachment_name,
             save_path=save_path,
             mailbox=mailbox,
+            mailbox_role=mailbox_role,
             attachment_id=attachment_id,
         )
     )

@@ -17,6 +17,18 @@ def require_mutation(values: tuple[MutationClass, ...], grant: MutationClass) ->
         raise PermissionError(f"Mutation class '{grant}' is not allowed for this account")
 
 
+def require_draft_permissions(values: tuple[MutationClass, ...], action: Literal["save", "update", "send"]) -> None:
+    match action:
+        case "save" if "draft" not in values:
+            raise PermissionError("Saving a draft requires the draft permission; no changes made.")
+        case "update" if "draft" not in values or "delete" not in values:
+            raise PermissionError(
+                "Revising a draft requires both draft and delete permissions to retire the previous version; no changes made."
+            )
+        case "send" if "send" not in values or "delete" not in values:
+            raise PermissionError("Sending a draft requires both send and delete permissions; nothing was sent.")
+
+
 def require_append_permissions(values: tuple[MutationClass, ...], flags: Sequence[str] | None) -> None:
     """Authorize general APPEND without narrowing historical full-grant flags."""
     require_mutation(values, "append")

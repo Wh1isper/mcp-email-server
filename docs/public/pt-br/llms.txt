@@ -11,4 +11,4 @@ O cliente executa `uvx mcp-email-server@latest stdio` e pode ver as mensagens re
 - [Provedores de e-mail](https://mcp-email-server.wh1isper.top/pt-br/providers/)
 - [Segurança](https://mcp-email-server.wh1isper.top/pt-br/security/)
 
-`save_draft`, `update_draft`, `send_draft`. A revisão do rascunho identifica a conta, a pasta e a versão da mensagem; ela não concede permissões. `update_draft` exige `draft` e `delete`; `send_draft` exige `send` e `delete`. Em caso de entrega SMTP parcial ou incerta, o rascunho é mantido. Confira o resultado antes de tentar novamente.
+`save_draft`, `update_draft`, `send_draft`. A revisão do rascunho identifica a conta, a pasta e a versão da mensagem; ela não concede permissões. `update_draft` exige `draft` e `delete`; `send_draft` exige `send` e `delete`. Em caso de entrega SMTP parcial ou incerta, o rascunho é mantido. Confira o resultado antes de tentar novamente. Use `to`, `cc` e `bcc` ao redigir; o antigo parâmetro `recipients` é rejeitado. Somente rascunhos ativos observados retornam `revision`.

@@ -11,4 +11,4 @@ Der Client startet `uvx mcp-email-server@latest stdio` und kann abgerufene Nachr
 - [E-Mail-Anbieter](https://mcp-email-server.wh1isper.top/de/providers/)
 - [Sicherheit](https://mcp-email-server.wh1isper.top/de/security/)
 
-`save_draft`, `update_draft`, `send_draft`. Eine Entwurfsrevision ist an Konto, Ordner und Nachrichtenversion gebunden und erteilt keine Berechtigungen. `update_draft` benötigt `draft` und `delete`, `send_draft` benötigt `send` und `delete`. Bei teilweiser oder unklarer SMTP-Zustellung bleibt der Entwurf erhalten. Prüfen Sie den Versandstatus vor einem erneuten Versuch.
+`save_draft`, `update_draft`, `send_draft`. Eine Entwurfsrevision ist an Konto, Ordner und Nachrichtenversion gebunden und erteilt keine Berechtigungen. `update_draft` benötigt `draft` und `delete`, `send_draft` benötigt `send` und `delete`. Bei teilweiser oder unklarer SMTP-Zustellung bleibt der Entwurf erhalten. Prüfen Sie den Versandstatus vor einem erneuten Versuch. Beim Verfassen `to`, `cc` und `bcc` verwenden; der alte Parameter `recipients` wird abgelehnt. Nur bestätigte aktive Entwürfe liefern eine `revision`.

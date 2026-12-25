@@ -34,7 +34,7 @@ def _content_response(body: str) -> EmailContentBatchResponse:
                 references="<root@example.test> <parent@example.test>",
                 subject="Subject",
                 sender="alice@example.test",
-                recipients=["bob@example.test"],
+                to=["bob@example.test"],
                 date=datetime(2026, 7, 23, tzinfo=UTC),
                 attachments=[],
                 body=body,
