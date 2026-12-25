@@ -557,7 +557,7 @@ async def test_managed_cli_setup_restart_and_stdio_list_mailboxes_against_greenm
                     "mailbox": "Drafts",
                 },
             )
-            assert "Email saved to 'Drafts' successfully" in saved["result"]
+            assert saved["status"] == "succeeded" and saved["mailbox"] == "Drafts"
             draft = _wait_for_message(ALICE, "Drafts", draft_subject)
             draft_page = await _call_tool(
                 session,
@@ -880,8 +880,7 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
                     "subject": "Re: HTML draft source",
                     "in_reply_to": item["message_id"],
                     "references": item["message_id"],
-                    "body": "<p>Reply</p><blockquote>" + item["html_body"] + "</blockquote>",
-                    "html": True,
+                    "html_body": "<p>Reply</p><blockquote>" + item["html_body"] + "</blockquote>",
                 },
             )
 
@@ -1633,9 +1632,8 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                     "references": references,
                 },
             )
-            send_prefix = f"Email sent successfully to {BOB[0]} with 1 attachment(s). Message-Id: "
-            assert send_result["result"].startswith(send_prefix)
-            reported_message_id = send_result["result"].removeprefix(send_prefix)
+            assert send_result["delivery"] == [{"status": "succeeded", "target": BOB[0], "detail": None}]
+            reported_message_id = send_result["message_id"]
 
             delivered = _wait_for_message(BOB, "INBOX", sent_subject)
             # The reported identifier must be the one the recipient actually received,
@@ -1772,9 +1770,8 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                     "body": forward_note,
                 },
             )
-            forward_prefix = f"Email forwarded successfully to {BOB[0]}. Message-Id: "
-            assert forward_result["result"].startswith(forward_prefix)
-            reported_forward_message_id = forward_result["result"].removeprefix(forward_prefix)
+            assert forward_result["delivery"] == [{"status": "succeeded", "target": BOB[0], "detail": None}]
+            reported_forward_message_id = forward_result["message_id"]
 
             # Read the delivered forward back over plain imaplib rather than trusting
             # the server's own report of what it claims to have sent.
@@ -2062,7 +2059,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
                     "mailbox": "Drafts",
                 },
             )
-            assert "Email saved to 'Drafts' successfully" in save_result["result"]
+            assert save_result["status"] == "succeeded" and save_result["mailbox"] == "Drafts"
             draft = _wait_for_message(ALICE, "Drafts", draft_subject)
             assert draft_body in draft.message.get_body(preferencelist=("plain",)).get_content()
             assert {r"\Draft", r"\Seen"} <= draft.flags
@@ -2162,8 +2159,8 @@ async def test_protocol_primitives_over_stdio_against_greenmail(tmp_path: Path) 
         async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
             await session.initialize()
             tools = {tool.name: tool for tool in (await session.list_tools()).tools}
-            assert len(tools) == 21
-            assert "create_mailbox" in tools and "email_command" in tools
+            assert len(tools) == 23
+            assert {"create_mailbox", "email_command", "update_draft", "send_draft"} <= tools.keys()
             help_result = await _call_tool(session, "email_command", {"commands": [{"command": "HELP UID COPY"}]})
             assert help_result["results"][0]["code"] == "HELP"
             await _call_tool(session, "create_mailbox", {"account_name": "alice", "mailbox": destination})
@@ -2429,3 +2426,184 @@ async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> No
             )
             assert rejected.isError and "allowed_from_addresses" in _text_content(rejected)
             assert _find_message(BOB, "INBOX", subject) is None
+
+
+@pytest.mark.asyncio
+async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["Drafts", "Sent"])
+    _ensure_empty_mailboxes(BOB, ["INBOX"])
+    config = tmp_path / "lifecycle.toml"
+    config.write_text(
+        CONFIG_TEMPLATE.replace('account_name = "alice"', 'account_name = "alice"\ndrafts_mailbox = "Drafts"'),
+        encoding="utf-8",
+    )
+    config.chmod(0o600)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config)
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=env
+    )
+    async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        created = await _call_tool(
+            session,
+            "save_draft",
+            {
+                "account_name": "alice",
+                "bcc": [BOB[0]],
+                "subject": "Draft lifecycle start",
+                "body": "Original text",
+                "html_body": "<p>Original HTML</p>",
+                "reply_to": ALICE[0],
+            },
+        )
+        assert created["status"] == "succeeded"
+        assert created["email_id"] and created["revision"]
+        first_update = await _call_tool(
+            session,
+            "update_draft",
+            {
+                "account_name": "alice",
+                "email_id": created["email_id"],
+                "expected_revision": created["revision"],
+                "subject": "Draft lifecycle checkpoint",
+            },
+        )
+        assert first_update["cleanup_status"] in ("replaced", "deleted")
+
+        # A browser client rewrites the draft as mixed/alternative with a PDF and new UID.
+        edited = EmailMessage()
+        edited["From"] = ALICE[0]
+        edited["Bcc"] = BOB[0]
+        edited["Subject"] = "Draft lifecycle webmail"
+        edited["Message-Id"] = make_msgid(domain="example.test")
+        edited["X-Webmail"] = "keep"
+        edited["References"] = "<ancestor@example.test>"
+        edited.set_content("Webmail text")
+        edited.add_alternative("<p>Webmail HTML</p>", subtype="html")
+        edited.add_attachment(b"%PDF-1.4 test", "application", "pdf", filename="example.pdf")
+        with _imap_session(ALICE) as imap:
+            assert imap.append("Drafts", r"(\Draft)", None, edited.as_bytes(policy=policy.SMTP))[0] == "OK"
+            assert imap.select("Drafts")[0] == "OK"
+            assert imap.uid("store", first_update["email_id"], "+FLAGS.SILENT", r"(\Deleted)")[0] == "OK"
+            assert imap.uid("expunge", first_update["email_id"])[0] == "OK"
+
+        metadata = await _call_tool(
+            session, "list_emails_metadata", {"account_name": "alice", "mailbox_role": "drafts"}
+        )
+        assert metadata["mailbox"] == "Drafts"
+        uid = metadata["emails"][0]["email_id"]
+        content = await _call_tool(
+            session,
+            "get_emails_content",
+            {
+                "account_name": "alice",
+                "mailbox_role": "drafts",
+                "email_ids": [uid],
+                "include_html": True,
+                "include_attachment_details": True,
+            },
+        )
+        assert content["mailbox"] == "Drafts"
+        observed = content["emails"][0]
+        assert observed["has_html"] and r"\Draft" in observed["flags"]
+        assert observed["bcc"] == [BOB[0]]
+        assert observed["attachment_details"][0]["attachment_id"] == "outer:1"
+        revised = await _call_tool(
+            session,
+            "update_draft",
+            {
+                "account_name": "alice",
+                "email_id": uid,
+                "expected_revision": observed["revision"],
+                "subject": "Draft lifecycle delivered",
+                "body": "Final text",
+                "html_body": "<p>Final HTML</p>",
+            },
+        )
+        assert revised["cleanup_status"] in ("replaced", "deleted")
+        sent = await _call_tool(
+            session,
+            "send_draft",
+            {"account_name": "alice", "email_id": revised["email_id"], "expected_revision": revised["revision"]},
+        )
+        assert sent["delivery"] == [{"status": "succeeded", "target": BOB[0], "detail": None}]
+        assert sent["draft_cleanup_status"] == "deleted"
+        assert sent["sent_copy"]["status"] == "succeeded"
+        assert _message_count(ALICE, "Drafts") == 0
+        received = _wait_for_message(BOB, "INBOX", "Draft lifecycle delivered").message
+        copied = _wait_for_message(ALICE, "Sent", "Draft lifecycle delivered").message
+        assert received.get("Bcc") is None and str(copied["Bcc"]) == BOB[0]
+        assert str(received["X-Webmail"]) == "keep" and str(received["References"]) == "<ancestor@example.test>"
+        pdf = next(part for part in received.walk() if part.get_filename() == "example.pdf")
+        assert pdf.get_payload(decode=True) == b"%PDF-1.4 test"
+
+
+@pytest.mark.asyncio
+async def test_concurrent_webmail_edit_survives_fallback_cleanup_over_stdio(tmp_path: Path) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["Drafts"])
+    config = tmp_path / "lifecycle.toml"
+    config.write_text(
+        CONFIG_TEMPLATE.replace('account_name = "alice"', 'account_name = "alice"\ndrafts_mailbox = "Drafts"'),
+        encoding="utf-8",
+    )
+    config.chmod(0o600)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config)
+    # Hook exactly between proved APPEND and cleanup in the isolated stdio child.
+    # Both the injected edit and the lifecycle's verification/cleanup use real GreenMail.
+    launcher = tmp_path / "race.py"
+    launcher.write_text(
+        f"""import imaplib
+from email.message import EmailMessage
+from email.policy import SMTP
+from mcp_email_server.emails import draft_imap
+from mcp_email_server.cli import app
+
+verify = draft_imap._verify_append
+async def edit_after_append(*args):
+    uid = await verify(*args)
+    assert uid
+    msg = EmailMessage()
+    msg["From"] = {ALICE[0]!r}
+    msg["Subject"] = "Concurrent webmail edit"
+    msg.set_content("New user content")
+    with imaplib.IMAP4("127.0.0.1", {IMAP_PORT}) as client:
+        assert client.login(*{ALICE!r})[0] == "OK"
+        assert client.select("Drafts")[0] == "OK"
+        status, data = client.uid("search", None, "HEADER", "Subject", '"Original draft"')
+        assert status == "OK" and data[0]
+        old_uid = data[0]
+        assert client.append("Drafts", r"(\\Draft)", None, msg.as_bytes(policy=SMTP))[0] == "OK"
+        assert client.uid("store", old_uid, "+FLAGS.SILENT", r"(\\Deleted)")[0] == "OK"
+        assert client.uid("expunge", old_uid)[0] == "OK"
+    return uid
+
+draft_imap._verify_append = edit_after_append
+app()
+""",
+        encoding="utf-8",
+    )
+    server = StdioServerParameters(command=sys.executable, args=[str(launcher), "stdio"], env=env)
+    async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        created = await _call_tool(
+            session, "save_draft", {"account_name": "alice", "body": "hello", "subject": "Original draft"}
+        )
+        updated = await _call_tool(
+            session,
+            "update_draft",
+            {
+                "account_name": "alice",
+                "email_id": created["email_id"],
+                "expected_revision": created["revision"],
+                "subject": "Agent edit",
+            },
+        )
+        assert updated["status"] == "succeeded"
+        assert updated["cleanup_status"] == "skipped_conflict" and updated["reconciliation_needed"]
+        assert _message_count(ALICE, "Drafts") == 2
+        webmail = _wait_for_message(ALICE, "Drafts", "Concurrent webmail edit")
+        assert r"\Draft" in webmail.flags and r"\Deleted" not in webmail.flags

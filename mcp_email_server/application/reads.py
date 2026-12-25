@@ -25,12 +25,14 @@ from mcp_email_server.emails.headers import (
     ContentHeaderLimitError,
     content_headers_size,
 )
+from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
 from mcp_email_server.emails.models import (
     ATTACHMENT_ID_PATTERN,
     AttachmentDownloadResponse,
     EmailContentBatchResponse,
     MailboxInfo,
 )
+from mcp_email_server.emails.revision import MailboxRole, canonical_mailbox
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 from mcp_email_server.log import logger
 
@@ -77,6 +79,8 @@ class ReadAccountSnapshot:
     enable_attachment_content: bool = False
     enable_pgp_decryption: bool = False
     tag_registry: ImapKeywordRegistry = field(default_factory=ImapKeywordRegistry)
+
+    drafts_mailbox: str | None = None
 
 
 @dataclass(frozen=True)
@@ -322,6 +326,17 @@ class MailboxDiscoveryService:
         _validate_mailbox_result(mailboxes)
         return mailboxes
 
+    async def resolve_role(self, account_name: str, role: MailboxRole) -> str:
+        query = ListMailboxesQuery(account_name)
+        query.validate()
+        account = self._accounts.resolve(account_name)
+        if role == "drafts" and account.drafts_mailbox:
+            return canonical_mailbox(account.drafts_mailbox)
+        access = self._providers.open(account_name, expected_mode=account.mode)
+        mailboxes = await _bounded_provider_call(access.provider.list_mailboxes(query))
+        _validate_mailbox_result(mailboxes)
+        return resolve_mailbox_role(role, mailboxes)
+
 
 class EmailContentService:
     def __init__(
@@ -353,6 +368,7 @@ class EmailContentService:
             raise ReadProviderError("limit_exceeded: serialized content result is too large")
         reference = await self._large_results.write(prefix="email-content", content=serialized)
         preview = EmailContentBatchResponse(
+            mailbox=response.mailbox,
             emails=[],
             requested_count=response.requested_count,
             retrieved_count=response.retrieved_count,

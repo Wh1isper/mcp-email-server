@@ -693,10 +693,11 @@ class MetadataQueryService:
     ) -> EmailMetadataPageResponse:
         decorated = response.model_copy(
             update={
+                "mailbox": query.mailbox,
                 "emails": [
                     email.model_copy(update={"semantic_tags": registry.semantic_names(email.provider_keywords)})
                     for email in response.emails
-                ]
+                ],
             }
         )
         return _validate_metadata_response(query, decorated)

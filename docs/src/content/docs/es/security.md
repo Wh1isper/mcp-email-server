@@ -152,6 +152,8 @@ En la interfaz, ve a **Ajustes → Acceso y seguridad → Destinatarios permitid
 
 `save_draft` sin destinatarios es válido aunque la lista esté vacía, siempre que se conceda `draft`. Si indicas destinatarios, cada uno debe estar permitido antes de leer adjuntos o guardar el mensaje. La excepción no abarca SMTP ni `save_to_mailbox`. El permiso `draft` solo autoriza `save_draft` en el buzón de borradores configurado o en el que tenga el atributo especial de Borradores si es único; la herramienta fija `\Draft` y no permite elegir buzón o banderas. No se inventan ni se crean buzones de forma implícita. Para crearlos, usa `create_mailbox` con `organize`, que no permite expurgar mensajes marcados para borrado que no formen parte de la operación.
 
+La revisión de un borrador identifica la cuenta, la carpeta y la versión del mensaje; no concede permisos. `update_draft` requiere `draft` y `delete`; `send_draft` requiere `send` y `delete`. Si la entrega SMTP es parcial o incierta, se conserva el borrador. Comprueba el resultado antes de reintentar.
+
 Los permisos y la autorización de la cuenta se vuelven a comprobar antes de cada efecto independiente. `send` solo permite guardar en Enviados la copia del mensaje cuya entrega aceptó SMTP, no ejecutar `APPEND` de forma general. Revocar `send` después de la aceptación puede impedir esa copia, pero no anula la entrega ni provoca que se vuelva a enviar.
 
 ### Cambio de política al actualizar {#recipient-policy-upgrade-note}

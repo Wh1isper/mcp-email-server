@@ -165,6 +165,8 @@ async def test_mutation_adapter_composes_and_appends_mailbox_message(
         None,
         None,
         include_bcc_header=True,
+        reply_to=None,
+        html_body=None,
         sender_override=("Primary", "primary@example.test"),
     )
     handler.incoming_client.append_to_mailbox_with_outcome.assert_awaited_once_with(
@@ -437,6 +439,7 @@ async def test_mutation_adapter_submits_forward_body_verbatim_with_reattached_pa
         None,
         sender_override=("Primary", "primary@example.test"),
         extra_parts=[part],
+        html_body=None,
     )
 
 

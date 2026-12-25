@@ -10,3 +10,5 @@
 - [セットアップ](https://mcp-email-server.wh1isper.top/ja/getting-started/)
 - [メールプロバイダー](https://mcp-email-server.wh1isper.top/ja/providers/)
 - [セキュリティ](https://mcp-email-server.wh1isper.top/ja/security/)
+
+`save_draft`, `update_draft`, `send_draft`. 下書きのリビジョンはアカウント、フォルダー、メッセージの版を識別しますが、権限は付与しません。`update_draft` には `draft` と `delete`、`send_draft` には `send` と `delete` が必要です。SMTP の配信が一部のみ、または結果が不明な場合、下書きは残ります。再試行前に配信結果を確認してください。

@@ -136,6 +136,57 @@ current account/destination authority before APPEND. Return the same APPEND
 success, assigned-UID/unknown-placement, and ambiguity semantics as the shared
 append implementation. No operation journal or approval token is required.
 
+With valid `APPENDUID`, `save_draft` returns a UID and revision for the exact
+submitted literal without another FETCH. If a provider normalizes the stored
+bytes, read the draft before editing. Without `APPENDUID`, look it up by its
+Message-ID before the next operation.
+
+## Revise and Submit Drafts
+
+`update_draft` requires `draft` and `delete`; `send_draft` requires `send` and
+`delete`. Neither accepts a mailbox or flags. Resolve Drafts as for `save_draft`.
+Check incoming sender authority, the account and mailbox, SELECT UIDVALIDITY,
+UID, live draft flag and exact raw digest (spec 06). Mismatch is a conflict.
+Never replay an uncertain effect. Reject overlapping lifecycle operations for
+the same account and UID within a server process. External clients and other
+server processes do not share this lock; IMAP does not provide a conditional
+compare-and-swap across the verification and mutation commands.
+
+`update_draft` patches an identified plain, HTML, alternative, or related body,
+including those wrapped in mixed attachments. Keep unchanged inline CID parts,
+attachments, threading, and custom headers. Reject signed/encrypted or
+malformed MIME, ambiguous editable leaves, and oversize documents before writing.
+Require both body variants when editing an existing alternative; use
+`clear_html` for explicit plain-text conversion. HTML-only drafts also require
+explicit conversion for a plain-text-only edit; adding HTML to a plain-text
+draft requires an explicit plain-text alternative. Do not silently remove
+related inline parts. Match removal IDs to the original outer attachment list.
+Require an effective edit, refresh Date, and rotate Message-ID in the original
+sender's domain. Apply outbound sender and recipient policy to the entire
+result, including preserved headers.
+
+Refresh both grants, destination, identity and compose policy before writing.
+Prefer synchronizing `UID REPLACE` when advertised (including the RFC 6855
+literal form when necessary). An uncertain REPLACE never falls back to APPEND.
+Without REPLACE require UIDPLUS before writing. APPEND once with `\Draft` and
+verify the new draft against APPENDUID or a unique UID SEARCH by Message-ID.
+Confirm the same UID, Message-ID, live draft flag and stored bytes before
+cleaning up the original. Reopen fresh deletion/destination authority, reselect
+and repeat the original revision check. Use only UID STORE `\Deleted` and UID
+EXPUNGE for that UID, then confirm absence. Leave the original untouched if a
+new copy or original revision cannot be verified. Invalidate the draft
+projection for known or uncertain writes/cleanup.
+
+`send_draft` submits the verified MIME unchanged except that Bcc is removed from
+SMTP DATA and retained in the envelope and independent Sent copy. Check all
+addresses and SMTPUTF8/8BITMIME before MAIL FROM. Use the normal SMTP/Sent-copy
+evidence model; an ambiguous delivery does not report a message identifier and
+never triggers cleanup. Retain a partially delivered draft and signal
+reconciliation to prevent blindly resending to accepted recipients. Only after
+all recipients are confirmed delivered, recheck deletion authority and the
+original revision, then perform the same UID-scoped draft cleanup. Failure of a
+Sent copy or cleanup never rewrites the confirmed SMTP result.
+
 ## Save or Append
 
 `save_to_mailbox` requires `append`, even when its destination happens to be a
@@ -454,6 +505,10 @@ results may include only reviewed fixed delivery-detail tags such as
 target. Unrecognized detail is omitted. Raw provider responses,
 message content, credentials, stack traces, and uncontrolled local paths do not
 enter public errors.
+
+Composition accepts `body`, `html_body`, or both for an explicitly synchronized
+`multipart/alternative`. The three compose tools accept `reply_to`. The MCP
+response schemas and removed `html` switch are owned by spec 10.
 
 ## Acceptance Criteria
 

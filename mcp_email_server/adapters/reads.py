@@ -90,7 +90,13 @@ class ClassicReadProvider:
                     references=email_data.get("references"),
                     subject=email_data["subject"],
                     sender=email_data["from"],
-                    recipients=email_data["to"],
+                    recipients=email_data.get("to_addresses", email_data["to"]),
+                    cc=email_data.get("cc", []),
+                    bcc=email_data.get("bcc", []),
+                    reply_to=email_data.get("reply_to"),
+                    has_html=email_data.get("has_html", False),
+                    revision=email_data.get("revision"),
+                    flags=[flag for flag in email_data.get("_flags", []) if flag.startswith("\\")],
                     date=email_data["date"],
                     body=email_data["body"],
                     html_body=email_data.get("html_body"),
@@ -157,6 +163,7 @@ class ClassicReadProvider:
                 )
             emails.append(email)
         return EmailContentBatchResponse(
+            mailbox=query.mailbox,
             emails=emails,
             requested_count=len(query.email_ids),
             retrieved_count=len(emails),
@@ -492,6 +499,7 @@ class LocalReadBackend:
                 enable_attachment_content=resolved.settings.enable_attachment_content,
                 enable_pgp_decryption=resolved.settings.enable_pgp_decryption,
                 tag_registry=ImapKeywordRegistry.from_tags(resolved.account.tags),
+                drafts_mailbox=resolved.account.drafts_mailbox,
             ),
         )
 

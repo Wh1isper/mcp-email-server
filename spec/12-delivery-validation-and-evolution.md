@@ -189,6 +189,19 @@ denial and revocation, and that move/archive/Junk/draft paths still never create
 a mailbox. This gate states required evidence, not an
 assertion that those checks have passed.
 
+### Draft lifecycle delivery gate
+
+Lock the exact MCP catalog for both new tools, role-aware reads and structured
+compose results. Cover all supported MIME topologies, semantic body edit
+rejections, attachment selectors, size and malformed/protected MIME, stateless
+revision evidence, capability preflight, synchronized REPLACE literals, and
+verified APPEND with and without APPENDUID. Exercise authority changes,
+no-replay outcomes, scoped cleanup, ambiguous and partial SMTP, Bcc separation,
+and two independent GreenMail stdio scenarios: a complete create→webmail
+edit→read→revise→send lifecycle and an interleaved webmail write between APPEND
+and cleanup. Run `make check`, `make test`, `make test-e2e`, and `make docs-test`
+for a candidate and document the breaking schema and result changes.
+
 ## Checked Delivery References
 
 The following checked-in matrix records evidence for this implementation branch;

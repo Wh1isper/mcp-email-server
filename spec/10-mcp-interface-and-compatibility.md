@@ -190,6 +190,28 @@ The IMAP SEARCH pre-cardinality residual is documented in spec 06; after the
 response arrives, candidate count/bytes are checked before any fetch or MCP
 result construction.
 
+## Draft Lifecycle Contract Upgrade
+
+Metadata/content addressing and revision fields follow spec 06. `save_draft`
+remains create-only; `update_draft` and `send_draft` are statically advertised
+non-idempotent, destructive, open-world tools (spec 07). Authority remains
+account-scoped at call time. The compose tools remove `html: bool` and accept
+optional `body` (plain), `html_body` (HTML), and `reply_to`. At least one body is
+required on create or send. `update_draft` accepts partial edits; omitted address
+lists preserve, and explicit empty lists clear.
+
+`save_draft` and `update_draft` return `DraftMutationResult`: status, mailbox,
+email_id, message_id, revision, reconciliation_needed, warnings, and optional
+cleanup_status on update. `save_to_mailbox` returns `AppendMutationResult` with
+status, mailbox, email_id, message_id, detail, reconciliation_needed, warnings.
+`send_email`, `forward_email`, and `send_draft` return `SendMutationResult`:
+ordered delivery entries (target/status/detail), message_id, independent
+sent_copy (status/mailbox/detail), reconciliation_needed, warnings, and optional
+draft_cleanup_status only on draft send. An unknown delivery has a null
+message_id. Absence of provider mapping produces a null UID or revision, never
+an invented identifier. Definite draft write rejection is a tool error. Other
+mutation families retain their previous response format.
+
 ## Result Semantics
 
 Existing exact success literals remain exact where clients depend on them.

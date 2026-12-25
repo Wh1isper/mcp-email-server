@@ -287,11 +287,32 @@
                         "type": "string"
                     },
                     "mailbox": {
-                        "default": "INBOX",
-                        "description": "The mailbox to search.",
-                        "maxLength": 1024,
-                        "title": "Mailbox",
-                        "type": "string"
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Exact mailbox name; defaults to INBOX when mailbox_role is omitted.",
+                        "title": "Mailbox"
+                    },
+                    "mailbox_role": {
+                        "anyOf": [
+                            {
+                                "enum": ["drafts", "sent", "archive", "junk"],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Resolve a mailbox by role. Mutually exclusive with mailbox.",
+                        "title": "Mailbox Role"
                     },
                     "seen": {
                         "anyOf": [
@@ -527,6 +548,12 @@
                         ],
                         "title": "Subject"
                     },
+                    "mailbox": {
+                        "default": "INBOX",
+                        "description": "The resolved mailbox that owns the returned UIDs.",
+                        "title": "Mailbox",
+                        "type": "string"
+                    },
                     "emails": {
                         "items": {
                             "$ref": "#/$defs/EmailMetadata"
@@ -590,11 +617,32 @@
                         "type": "array"
                     },
                     "mailbox": {
-                        "default": "INBOX",
-                        "description": "The mailbox to retrieve emails from.",
-                        "maxLength": 1024,
-                        "title": "Mailbox",
-                        "type": "string"
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Exact mailbox name; defaults to INBOX when mailbox_role is omitted.",
+                        "title": "Mailbox"
+                    },
+                    "mailbox_role": {
+                        "anyOf": [
+                            {
+                                "enum": ["drafts", "sent", "archive", "junk"],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Resolve a mailbox by role. Mutually exclusive with mailbox.",
+                        "title": "Mailbox Role"
                     },
                     "mark_as_read": {
                         "default": false,
@@ -1006,6 +1054,56 @@
                                 "title": "Body",
                                 "type": "string"
                             },
+                            "cc": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "title": "Cc",
+                                "type": "array"
+                            },
+                            "bcc": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "title": "Bcc",
+                                "type": "array"
+                            },
+                            "reply_to": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "title": "Reply To"
+                            },
+                            "flags": {
+                                "items": {
+                                    "type": "string"
+                                },
+                                "title": "Flags",
+                                "type": "array"
+                            },
+                            "has_html": {
+                                "default": false,
+                                "title": "Has Html",
+                                "type": "boolean"
+                            },
+                            "revision": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "default": null,
+                                "title": "Revision"
+                            },
                             "html_body": {
                                 "anyOf": [
                                     {
@@ -1126,6 +1224,12 @@
                 },
                 "description": "Batch content, optionally handed off as a private local JSON artifact.",
                 "properties": {
+                    "mailbox": {
+                        "default": "INBOX",
+                        "description": "The resolved mailbox that owns the returned UIDs.",
+                        "title": "Mailbox",
+                        "type": "string"
+                    },
                     "emails": {
                         "items": {
                             "$ref": "#/$defs/EmailBodyResponse"
@@ -1319,10 +1423,32 @@
                         "type": "string"
                     },
                     "body": {
-                        "description": "The body of the email.",
-                        "maxLength": 1048576,
-                        "title": "Body",
-                        "type": "string"
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Plain-text body.",
+                        "title": "Body"
+                    },
+                    "html_body": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "HTML body. Provide either body, html_body, or both for multipart/alternative.",
+                        "title": "Html Body"
                     },
                     "cc": {
                         "anyOf": [
@@ -1359,12 +1485,6 @@
                         "default": null,
                         "description": "A list of BCC email addresses.",
                         "title": "Bcc"
-                    },
-                    "html": {
-                        "default": false,
-                        "description": "Whether to send the email as HTML (True) or plain text (False).",
-                        "title": "Html",
-                        "type": "boolean"
                     },
                     "attachments": {
                         "anyOf": [
@@ -1441,19 +1561,140 @@
                         "title": "From Address"
                     }
                 },
-                "required": ["account_name", "recipients", "subject", "body"],
+                "required": ["account_name", "recipients", "subject"],
                 "title": "send_emailArguments",
                 "type": "object"
             },
             "outputSchema": {
-                "properties": {
-                    "result": {
-                        "title": "Result",
-                        "type": "string"
+                "$defs": {
+                    "RecipientDelivery": {
+                        "properties": {
+                            "status": {
+                                "enum": ["succeeded", "failed", "unknown"],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "target": {
+                                "title": "Target",
+                                "type": "string"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "target", "detail"],
+                        "title": "RecipientDelivery",
+                        "type": "object"
+                    },
+                    "SentCopyResult": {
+                        "properties": {
+                            "status": {
+                                "enum": [
+                                    "skipped",
+                                    "succeeded",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "mailbox": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Mailbox"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "mailbox", "detail"],
+                        "title": "SentCopyResult",
+                        "type": "object"
                     }
                 },
-                "required": ["result"],
-                "title": "send_emailOutput",
+                "properties": {
+                    "delivery": {
+                        "items": {
+                            "$ref": "#/$defs/RecipientDelivery"
+                        },
+                        "title": "Delivery",
+                        "type": "array"
+                    },
+                    "message_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Message Id"
+                    },
+                    "sent_copy": {
+                        "$ref": "#/$defs/SentCopyResult"
+                    },
+                    "draft_cleanup_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "replaced",
+                                    "deleted",
+                                    "skipped_conflict",
+                                    "skipped_unverified",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Draft Cleanup Status"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "delivery",
+                    "message_id",
+                    "sent_copy",
+                    "reconciliation_needed"
+                ],
+                "title": "SendMutationResult",
                 "type": "object"
             },
             "annotations": {
@@ -1568,14 +1809,135 @@
                 "type": "object"
             },
             "outputSchema": {
-                "properties": {
-                    "result": {
-                        "title": "Result",
-                        "type": "string"
+                "$defs": {
+                    "RecipientDelivery": {
+                        "properties": {
+                            "status": {
+                                "enum": ["succeeded", "failed", "unknown"],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "target": {
+                                "title": "Target",
+                                "type": "string"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "target", "detail"],
+                        "title": "RecipientDelivery",
+                        "type": "object"
+                    },
+                    "SentCopyResult": {
+                        "properties": {
+                            "status": {
+                                "enum": [
+                                    "skipped",
+                                    "succeeded",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "mailbox": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Mailbox"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "mailbox", "detail"],
+                        "title": "SentCopyResult",
+                        "type": "object"
                     }
                 },
-                "required": ["result"],
-                "title": "forward_emailOutput",
+                "properties": {
+                    "delivery": {
+                        "items": {
+                            "$ref": "#/$defs/RecipientDelivery"
+                        },
+                        "title": "Delivery",
+                        "type": "array"
+                    },
+                    "message_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Message Id"
+                    },
+                    "sent_copy": {
+                        "$ref": "#/$defs/SentCopyResult"
+                    },
+                    "draft_cleanup_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "replaced",
+                                    "deleted",
+                                    "skipped_conflict",
+                                    "skipped_unverified",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Draft Cleanup Status"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "delivery",
+                    "message_id",
+                    "sent_copy",
+                    "reconciliation_needed"
+                ],
+                "title": "SendMutationResult",
                 "type": "object"
             },
             "annotations": {
@@ -1614,10 +1976,32 @@
                         "type": "string"
                     },
                     "body": {
-                        "description": "The body of the email.",
-                        "maxLength": 1048576,
-                        "title": "Body",
-                        "type": "string"
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Plain-text body.",
+                        "title": "Body"
+                    },
+                    "html_body": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "HTML body. Provide either body, html_body, or both for multipart/alternative.",
+                        "title": "Html Body"
                     },
                     "mailbox": {
                         "default": "Drafts",
@@ -1661,12 +2045,6 @@
                         "default": null,
                         "description": "A list of BCC email addresses.",
                         "title": "Bcc"
-                    },
-                    "html": {
-                        "default": false,
-                        "description": "Whether the email body is HTML (True) or plain text (False).",
-                        "title": "Html",
-                        "type": "boolean"
                     },
                     "attachments": {
                         "anyOf": [
@@ -1732,6 +2110,20 @@
                         "description": "IMAP flags to set on the message. Defaults to ['\\Draft', '\\Seen']. Common flags: '\\Draft', '\\Seen', '\\Flagged'.",
                         "title": "Flags"
                     },
+                    "reply_to": {
+                        "anyOf": [
+                            {
+                                "maxLength": 65536,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional Reply-To header.",
+                        "title": "Reply To"
+                    },
                     "from_address": {
                         "anyOf": [
                             {
@@ -1747,19 +2139,68 @@
                         "title": "From Address"
                     }
                 },
-                "required": ["account_name", "recipients", "subject", "body"],
+                "required": ["account_name", "recipients", "subject"],
                 "title": "save_to_mailboxArguments",
                 "type": "object"
             },
             "outputSchema": {
                 "properties": {
-                    "result": {
-                        "title": "Result",
+                    "status": {
+                        "enum": ["succeeded", "failed", "unknown"],
+                        "title": "Status",
                         "type": "string"
+                    },
+                    "mailbox": {
+                        "title": "Mailbox",
+                        "type": "string"
+                    },
+                    "email_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Email Id"
+                    },
+                    "message_id": {
+                        "title": "Message Id",
+                        "type": "string"
+                    },
+                    "detail": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Detail"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
                     }
                 },
-                "required": ["result"],
-                "title": "save_to_mailboxOutput",
+                "required": [
+                    "status",
+                    "mailbox",
+                    "email_id",
+                    "message_id",
+                    "detail",
+                    "reconciliation_needed"
+                ],
+                "title": "AppendMutationResult",
                 "type": "object"
             },
             "annotations": {
@@ -1787,10 +2228,32 @@
                         "type": "string"
                     },
                     "body": {
-                        "description": "The body of the email.",
-                        "maxLength": 1048576,
-                        "title": "Body",
-                        "type": "string"
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Plain-text body.",
+                        "title": "Body"
+                    },
+                    "html_body": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "HTML body. Provide either body, html_body, or both for multipart/alternative.",
+                        "title": "Html Body"
                     },
                     "recipients": {
                         "anyOf": [
@@ -1846,12 +2309,6 @@
                         "description": "A list of BCC email addresses.",
                         "title": "Bcc"
                     },
-                    "html": {
-                        "default": false,
-                        "description": "Whether the email body is HTML (True) or plain text (False).",
-                        "title": "Html",
-                        "type": "boolean"
-                    },
                     "attachments": {
                         "anyOf": [
                             {
@@ -1898,6 +2355,20 @@
                         "description": "Space-separated Message-IDs for the thread chain. Simple IDs may be bare or bracketed; bare IDs gain RFC angle brackets during composition.",
                         "title": "References"
                     },
+                    "reply_to": {
+                        "anyOf": [
+                            {
+                                "maxLength": 65536,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional Reply-To header.",
+                        "title": "Reply To"
+                    },
                     "from_address": {
                         "anyOf": [
                             {
@@ -1913,24 +2384,533 @@
                         "title": "From Address"
                     }
                 },
-                "required": ["account_name", "subject", "body"],
+                "required": ["account_name", "subject"],
                 "title": "save_draftArguments",
                 "type": "object"
             },
             "outputSchema": {
                 "properties": {
-                    "result": {
-                        "title": "Result",
+                    "status": {
+                        "enum": ["succeeded", "unknown"],
+                        "title": "Status",
                         "type": "string"
+                    },
+                    "mailbox": {
+                        "title": "Mailbox",
+                        "type": "string"
+                    },
+                    "email_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Email Id"
+                    },
+                    "message_id": {
+                        "title": "Message Id",
+                        "type": "string"
+                    },
+                    "revision": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Revision"
+                    },
+                    "cleanup_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "replaced",
+                                    "deleted",
+                                    "skipped_conflict",
+                                    "skipped_unverified",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Cleanup Status"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
                     }
                 },
-                "required": ["result"],
-                "title": "save_draftOutput",
+                "required": [
+                    "status",
+                    "mailbox",
+                    "email_id",
+                    "message_id",
+                    "revision",
+                    "reconciliation_needed"
+                ],
+                "title": "DraftMutationResult",
                 "type": "object"
             },
             "annotations": {
                 "readOnlyHint": false,
                 "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            }
+        },
+        {
+            "name": "update_draft",
+            "description": "Revise one verified draft without discarding unchanged MIME, attachments, or headers. Requires draft and delete permissions. Read with mailbox_role='drafts', include_html=True and include_attachment_details=True when editing rich text or attachments. A conflict requires a fresh read. Reconcile unknown outcomes before retrying.",
+            "inputSchema": {
+                "properties": {
+                    "account_name": {
+                        "maxLength": 256,
+                        "title": "Account Name",
+                        "type": "string"
+                    },
+                    "email_id": {
+                        "maxLength": 10,
+                        "pattern": "^[1-9][0-9]*$",
+                        "title": "Email Id",
+                        "type": "string"
+                    },
+                    "expected_revision": {
+                        "description": "Opaque revision from save_draft or get_emails_content.",
+                        "maxLength": 8192,
+                        "title": "Expected Revision",
+                        "type": "string"
+                    },
+                    "subject": {
+                        "anyOf": [
+                            {
+                                "maxLength": 65536,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Subject"
+                    },
+                    "body": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Body"
+                    },
+                    "html_body": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1048576,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Html Body"
+                    },
+                    "clear_html": {
+                        "default": false,
+                        "title": "Clear Html",
+                        "type": "boolean"
+                    },
+                    "recipients": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "maxLength": 1024,
+                                    "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Omit to preserve, [] to clear.",
+                        "title": "Recipients"
+                    },
+                    "cc": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "maxLength": 1024,
+                                    "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Omit to preserve, [] to clear.",
+                        "title": "Cc"
+                    },
+                    "bcc": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "maxLength": 1024,
+                                    "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Omit to preserve, [] to clear.",
+                        "title": "Bcc"
+                    },
+                    "reply_to": {
+                        "anyOf": [
+                            {
+                                "maxLength": 65536,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Reply To"
+                    },
+                    "from_address": {
+                        "anyOf": [
+                            {
+                                "maxLength": 1024,
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Optional single bare email address without display name (e.g. support@example.com) overriding From and SMTP MAIL FROM. Omit to use the primary email_address. When replying, prefer the matching original recipient from recipients if permitted by allowed_from_addresses (see list_available_accounts). The matched identity or account supplies the display name.",
+                        "title": "From Address"
+                    },
+                    "add_attachments": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "maxLength": 4096,
+                                    "type": "string"
+                                },
+                                "maxItems": 20,
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Add Attachments"
+                    },
+                    "remove_attachment_ids": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "maxLength": 18,
+                                    "pattern": "^(?:outer|decrypted):[1-9][0-9]{0,7}$",
+                                    "type": "string"
+                                },
+                                "maxItems": 20,
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Remove Attachment Ids"
+                    }
+                },
+                "required": ["account_name", "email_id", "expected_revision"],
+                "title": "update_draftArguments",
+                "type": "object"
+            },
+            "outputSchema": {
+                "properties": {
+                    "status": {
+                        "enum": ["succeeded", "unknown"],
+                        "title": "Status",
+                        "type": "string"
+                    },
+                    "mailbox": {
+                        "title": "Mailbox",
+                        "type": "string"
+                    },
+                    "email_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Email Id"
+                    },
+                    "message_id": {
+                        "title": "Message Id",
+                        "type": "string"
+                    },
+                    "revision": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Revision"
+                    },
+                    "cleanup_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "replaced",
+                                    "deleted",
+                                    "skipped_conflict",
+                                    "skipped_unverified",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Cleanup Status"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "status",
+                    "mailbox",
+                    "email_id",
+                    "message_id",
+                    "revision",
+                    "reconciliation_needed"
+                ],
+                "title": "DraftMutationResult",
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": true
+            }
+        },
+        {
+            "name": "send_draft",
+            "description": "Send the exact verified draft and remove it only after confirmed delivery to all recipients. Requires send and delete permissions. Supply the revision from the Drafts mailbox. SMTP delivery, the optional Sent copy, and draft cleanup are independent; reconcile uncertain results.",
+            "inputSchema": {
+                "properties": {
+                    "account_name": {
+                        "maxLength": 256,
+                        "title": "Account Name",
+                        "type": "string"
+                    },
+                    "email_id": {
+                        "maxLength": 10,
+                        "pattern": "^[1-9][0-9]*$",
+                        "title": "Email Id",
+                        "type": "string"
+                    },
+                    "expected_revision": {
+                        "description": "Opaque revision from save_draft or get_emails_content.",
+                        "maxLength": 8192,
+                        "title": "Expected Revision",
+                        "type": "string"
+                    }
+                },
+                "required": ["account_name", "email_id", "expected_revision"],
+                "title": "send_draftArguments",
+                "type": "object"
+            },
+            "outputSchema": {
+                "$defs": {
+                    "RecipientDelivery": {
+                        "properties": {
+                            "status": {
+                                "enum": ["succeeded", "failed", "unknown"],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "target": {
+                                "title": "Target",
+                                "type": "string"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "target", "detail"],
+                        "title": "RecipientDelivery",
+                        "type": "object"
+                    },
+                    "SentCopyResult": {
+                        "properties": {
+                            "status": {
+                                "enum": [
+                                    "skipped",
+                                    "succeeded",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "title": "Status",
+                                "type": "string"
+                            },
+                            "mailbox": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Mailbox"
+                            },
+                            "detail": {
+                                "anyOf": [
+                                    {
+                                        "type": "string"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "title": "Detail"
+                            }
+                        },
+                        "required": ["status", "mailbox", "detail"],
+                        "title": "SentCopyResult",
+                        "type": "object"
+                    }
+                },
+                "properties": {
+                    "delivery": {
+                        "items": {
+                            "$ref": "#/$defs/RecipientDelivery"
+                        },
+                        "title": "Delivery",
+                        "type": "array"
+                    },
+                    "message_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Message Id"
+                    },
+                    "sent_copy": {
+                        "$ref": "#/$defs/SentCopyResult"
+                    },
+                    "draft_cleanup_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "replaced",
+                                    "deleted",
+                                    "skipped_conflict",
+                                    "skipped_unverified",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "title": "Draft Cleanup Status"
+                    },
+                    "reconciliation_needed": {
+                        "title": "Reconciliation Needed",
+                        "type": "boolean"
+                    },
+                    "warnings": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "title": "Warnings",
+                        "type": "array"
+                    }
+                },
+                "required": [
+                    "delivery",
+                    "message_id",
+                    "sent_copy",
+                    "reconciliation_needed"
+                ],
+                "title": "SendMutationResult",
+                "type": "object"
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
                 "idempotentHint": false,
                 "openWorldHint": true
             }

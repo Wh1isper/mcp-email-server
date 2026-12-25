@@ -28,6 +28,13 @@ and flags. JSON Schema counts characters while the application limits UTF-8
 bytes, so every application service independently revalidates direct and MCP
 callers; aggregate recipient and payload limits also remain application-owned.
 
+Both metadata listing and content retrieval accept `mailbox_role` (`drafts`,
+`sent`, `archive`, `junk`) instead of `mailbox`; if neither is supplied, the
+server uses `INBOX`. The returned `mailbox` owns the returned UIDs. Content
+separates To (`recipients`), Cc, and Bcc, and reports `reply_to`, system `flags`,
+`has_html`, and `revision` when available. `has_html` is available even without
+requesting HTML. A revision is opaque and specific to one observed version.
+
 ## `email_command`: advanced protocol operations {#email_command-advanced-protocol-operations}
 
 Use the focused tools for ordinary mail workflows. When a needed primitive is
@@ -370,7 +377,7 @@ Returned HTML counts alongside plain text toward the 50 MiB batch body budget
 and the serialized response limit.
 
 For a formatted reply draft in Thunderbird, compose the reply and its quoted
-content from `html_body`, then call `save_to_mailbox(html=true)` with the reply
+content from `html_body`, then call `save_to_mailbox(html_body=...)` with the reply
 threading headers. This does not require `email_command`. The markup is
 untrusted and is returned without sanitization. Embedded MIME images referenced
 by `cid:` are not copied into the draft.
@@ -536,7 +543,7 @@ Message-ID domain. Provider-side send-as permissions still apply.
 Sends a message through the selected account's SMTP server. It supports:
 
 - To, CC, and BCC recipients.
-- Plain-text or HTML bodies.
+- `body` (plain text), `html_body` (HTML), or both for `multipart/alternative`. The former `html` switch is removed.
 - Attachments from file paths available to the server process. Relative paths use the process working directory; absolute paths are recommended.
 - `Reply-To`, `In-Reply-To`, and `References` headers.
 
@@ -552,9 +559,9 @@ include reviewed fixed diagnostics when available, for example
 `smtp-data-unknown`, or `provider-timeout`. Unrecognized detail and raw provider
 response text are omitted.
 
-The response names the delivered message's RFC `Message-Id`: a clean send appends
-`Message-Id: <...>` to the success line, and a partial delivery reports the same
-identifier in its own `message-id` section. The server reports it only once the
+The structured response includes `delivery` (one `{target, status, detail}`
+entry per recipient in input order), `message_id`, `sent_copy`,
+`reconciliation_needed`, and `warnings`. The server reports it only once the
 provider has accepted the message data, so a rejected, timed-out, or otherwise
 ambiguous delivery names no identifier at all rather than one it cannot vouch
 for. A caller keeping its own record of sent mail can therefore store the
@@ -616,14 +623,48 @@ UTF-8 negotiation, attachment limits, and APPEND evidence behavior described
 below for `save_to_mailbox`. A successful APPEND can have an unknown assigned
 UID; an ambiguous result must not be replayed automatically.
 
+`save_draft` returns a structured result: `status`, `mailbox`, `email_id`,
+`message_id`, `revision`, `reconciliation_needed`, and `warnings`. With
+`APPENDUID`, it returns a UID and revision ready for `update_draft`. Otherwise,
+find the draft by Message-ID and obtain its current revision with a content read.
+All compose tools support `body` and `html_body` independently and a `reply_to`
+header. At least one body field is required on create/send.
+
+### `update_draft` {#update_draft}
+
+Requires `draft` + `delete`. Pass `account_name`, `email_id`, `expected_revision`,
+and the fields to change. Omit address lists to preserve them and use `[]` to
+clear them. To change rich text, read the target using `mailbox_role="drafts"`
+and `include_html=True`; supply both body variants for an existing alternative.
+Use `clear_html=True` to make a plain draft; existing related inline images
+prevent this conversion. Use `include_attachment_details=True` to obtain
+`outer:<n>` values for `remove_attachment_ids`. Add local file paths using
+`add_attachments`. Thread headers and untouched MIME parts stay in place.
+
+Use the returned `email_id` and `revision`, not the old pair. A conflict means
+read the current version before attempting another edit. If `cleanup_status`
+is `skipped_conflict`, `skipped_unverified`, `failed`, or `unknown`, reconcile
+Drafts before continuing; both copies can exist. If the provider returns no
+replacement revision, read the new draft by Message-ID.
+
+### `send_draft` {#send_draft}
+
+Requires `send` + `delete`. Pass `account_name`, `email_id`, `expected_revision`.
+This sends the verified draft as-is, with Bcc removed from the SMTP wire copy
+and present in the optional Sent copy. There are no compose overrides. Inspect
+`delivery`, `sent_copy`, and `draft_cleanup_status` separately. The Drafts copy
+is removed only after confirmed delivery to all recipients and verification
+that the original draft has not changed. Reconcile an uncertain result before
+sending anything again.
+
 ### `save_to_mailbox` {#save_to_mailbox}
 
 Composes a message and appends it to an IMAP mailbox instead of sending it. It
 works without SMTP and requires `append`, even for a draft destination. Use
 `save_draft` for draft-only permission; this general tool is useful for templates
 or explicit placements. It shares recipient,
-body, attachment, and threading fields with `send_email`, adds `mailbox` and
-`flags`, and does not support `reply_to`. For both compose tools, simple
+body, Reply-To, attachment, and threading fields with `send_email`, and adds
+`mailbox` and `flags`. For all compose tools, simple
 Message-IDs in `in_reply_to` and `references` may be supplied with or without
 angle brackets. The server adds missing brackets to each simple whitespace-separated
 ID when constructing the RFC headers and does not double-wrap bracketed IDs.
@@ -631,7 +672,7 @@ ID when constructing the RFC headers and does not double-wrap bracketed IDs.
 The default mailbox is `Drafts`. When no explicit flags are supplied, the
 message is saved with `\Draft` and `\Seen`. The response includes the RFC
 message ID. It includes an assigned IMAP `email_id` only when the server returns
-RFC 4315 `APPENDUID`; otherwise the value is `unknown`, and the target mailbox
+RFC 4315 `APPENDUID`; otherwise the value is `null`, and the target mailbox
 must be searched before a later operation can address the saved message.
 
 Drafts and other saved messages keep ASCII mailbox addresses separate from
@@ -656,7 +697,7 @@ and internationalized mailbox arguments use escaped UTF-8 rather than Modified
 UTF-7. Only a message whose headers require RFC 6532 uses the RFC 6855 UTF8
 literal form. Missing capability or incomplete ENABLE evidence fails before
 SELECT/APPEND with `utf8-append-unsupported`. A known APPEND success without
-`APPENDUID` returns `email_id: unknown`. A lost APPEND result is instead tagged
+`APPENDUID` returns `email_id: null`. A lost APPEND result is instead tagged
 `unknown`; the server does not replay it because that could create a duplicate
 draft.
 

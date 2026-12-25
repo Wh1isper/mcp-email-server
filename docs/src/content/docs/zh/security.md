@@ -48,6 +48,8 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 `allowed_mutations` 控制 `draft`、`append`、`organize`、`delete` 和 `send`。为账户显式设为 `[]` 即只读；省略账户级设置则继承策略。读取正文时保留 `mark_as_read=false`，避免尝试标已读。允许 `draft` 时，即使收件人允许列表为空，也可用 `save_draft` 保存不带收件人的草稿；保存草稿不通过 SMTP，也不发送。
 
+草稿版本标识绑定账户、文件夹及邮件版本，本身不授予权限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。仅有 `draft` 权限只能创建草稿。SMTP 部分成功或结果不明时保留原草稿，重试前先核对。
+
 ### 三种权限组合：只读、仅草稿与白名单发信 {#permission-recipes}
 
 | 目标       | SMTP | 账户权限与收件人                                                                                                                                                                                                                    |

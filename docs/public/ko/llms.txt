@@ -10,3 +10,5 @@
 - [설정 가이드](https://mcp-email-server.wh1isper.top/ko/getting-started/)
 - [메일 제공업체](https://mcp-email-server.wh1isper.top/ko/providers/)
 - [보안](https://mcp-email-server.wh1isper.top/ko/security/)
+
+`save_draft`, `update_draft`, `send_draft`. 초안 리비전은 계정, 폴더, 메시지 버전을 식별하며 권한을 부여하지 않습니다. `update_draft`에는 `draft`와 `delete`가, `send_draft`에는 `send`와 `delete`가 필요합니다. SMTP 배달이 일부만 성공하거나 결과가 불확실하면 초안을 보존합니다. 다시 시도하기 전에 배달 결과를 확인하세요.

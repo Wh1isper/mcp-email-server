@@ -820,6 +820,7 @@ async def test_eai_draft_enables_rfc6855_before_select_and_appends_once(
         mailbox=f'"{mailbox}"',
         flags=r"(\Draft \Seen)",
         mode=_ImapAppendMode(message_requires_utf8=True, session_utf8_enabled=True),
+        payload=message.as_bytes(policy=SMTPUTF8),
     )
     call_names = [call[0] for call in imap.mock_calls]
     assert call_names.index("enable") < call_names.index("select")

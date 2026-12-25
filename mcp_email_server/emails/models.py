@@ -49,6 +49,7 @@ class EmailMetadataPageResponse(BaseModel):
     before: datetime | None
     since: datetime | None
     subject: str | None
+    mailbox: str = Field(default="INBOX", description="The resolved mailbox that owns the returned UIDs.")
     emails: list[EmailMetadata]
     total: int
     warnings: list[Literal["projection_write_failed"]] = Field(
@@ -134,6 +135,12 @@ class EmailBodyResponse(EmailMetadata):
     in_reply_to: str | None = None
     references: str | None = None
     body: str
+    cc: list[str] = Field(default_factory=list)
+    bcc: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
+    reply_to: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    flags: list[str] = Field(default_factory=list)
+    has_html: bool = False
+    revision: str | None = Field(default=None, exclude_if=lambda value: value is None)
     html_body: str | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -180,6 +187,7 @@ class EmailBodyResponse(EmailMetadata):
 class EmailContentBatchResponse(BaseModel):
     """Batch content, optionally handed off as a private local JSON artifact."""
 
+    mailbox: str = Field(default="INBOX", description="The resolved mailbox that owns the returned UIDs.")
     emails: list[EmailBodyResponse]
     requested_count: int
     retrieved_count: int

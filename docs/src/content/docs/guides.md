@@ -165,6 +165,22 @@ internationalized syntax, the IMAP endpoint must support RFC 6855
 `ENABLE`/`UTF8=ACCEPT`; otherwise the save fails before mailbox selection with
 `utf8-append-unsupported` and is not retried.
 
+## Revise or send a saved draft {#revise-or-send-a-saved-draft}
+
+1. Use `list_emails_metadata(account_name="work", mailbox_role="drafts")` to
+   identify the draft. If `save_draft` returned both UID and revision, you can
+   use those directly for a simple edit.
+2. Read the draft with `get_emails_content` using the same mailbox role.
+   Request `include_html=True` if `has_html` is true and request attachment
+   details if you plan to remove an attachment. Take `revision` from that read.
+3. Call `update_draft` with that `email_id`, `expected_revision`, and the edits.
+   Plain and HTML compose fields are separate; pass both to update alternatives.
+4. After reviewing the intended draft, call `send_draft` with its new UID and
+   revision. Confirm delivery, Sent copy, and Drafts cleanup independently.
+
+A conflict calls for a re-read. An `unknown` write or a skipped cleanup calls
+for reconciliation of the provider mailbox and delivery state, not a blind retry.
+
 ## Reply with proper threading {#reply-with-proper-threading}
 
 First fetch the original message and read its RFC thread headers:

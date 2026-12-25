@@ -174,6 +174,9 @@ Jede Adresse in An, CC und BCC muss passen. Der Vergleich ignoriert Groß- und K
 Änderungen erfordern unabhängig von Absender- und Empfängerregeln eine wirksame Klasse in `allowed_mutations`. Globale Einstellungen ohne dieses Feld behalten alle fünf Klassen: `draft`, `append`, `organize`, `delete` und `send`. Fehlt die Kontoüberschreibung oder ist sie `null`, erbt das Konto die globale Liste. Eine ausdrückliche Liste ersetzt sie; `[]` setzt das Konto auf schreibgeschützt. Das blockiert auch das implizite Markieren als gelesen. Der feste Werkzeugkatalog bleibt unverändert.
 
 - `draft` erlaubt `save_draft` nur am konfigurierten oder eindeutig als Entwurfsordner gekennzeichneten Ziel mit festem `\Draft`-Flag. Der Aufrufer kann weder Ordner noch Flags frei wählen. Ein Entwurf **ohne Empfänger** ist auch bei leerer Empfängerliste möglich; jede angegebene An-, CC- oder BCC-Adresse wird vor Dateizugriff oder Speicherung geprüft. Die Ausnahme gilt weder für SMTP noch für `save_to_mailbox`.
+
+Eine Entwurfsrevision ist an Konto, Ordner und Nachrichtenversion gebunden und erteilt keine Berechtigungen. `update_draft` benötigt `draft` und `delete`, `send_draft` benötigt `send` und `delete`. Bei teilweiser oder unklarer SMTP-Zustellung bleibt der Entwurf erhalten. Prüfen Sie den Versandstatus vor einem erneuten Versuch.
+
 - `send` erlaubt nach bestätigter SMTP-Annahme die Kopie genau dieser Nachricht in „Gesendet“, aber kein allgemeines `APPEND`. Ein Entzug nach der SMTP-Annahme kann die spätere Kopie verhindern, macht die Zustellung aber nicht rückgängig und löst keinen erneuten Versand aus.
 - `organize` erlaubt nur die gezielten Operationen, nicht das endgültige Löschen fremder vorgemerkter Nachrichten. Ein neuer Ordner entsteht nur über das ausdrücklich aufgerufene `create_mailbox`, nicht durch andere Arbeitsabläufe.
 
