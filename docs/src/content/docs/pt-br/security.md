@@ -127,6 +127,8 @@ Todos os endereços em Para, Cc e Cco precisam corresponder. A comparação igno
 
 A política é a mesma nos dois modos. `list_allowed_recipients` sempre aparece no catálogo MCP, e um resultado vazio significa envio desativado. Uma lista vazia é rejeitada antes de acessar o provedor para uma operação de composição com destinatários, inclusive antes de ler a mensagem a encaminhar. A exceção é `save_draft` sem destinatários, quando a conta tem permissão de rascunho. Limpar a lista não torna a conta somente leitura.
 
+A revisão do rascunho identifica a conta, a pasta e a versão da mensagem; ela não concede permissões. `update_draft` exige `draft` e `delete`; `send_draft` exige `send` e `delete`. Em caso de entrega SMTP parcial ou incerta, o rascunho é mantido. Confira o resultado antes de tentar novamente.
+
 ### Permissões de alteração e contas somente leitura {#mutation-grants-and-read-only-accounts}
 
 `allowed_mutations` concede cinco classes independentes: `draft` (rascunhos), `organize` (organização), `delete` (exclusão), `send` (envio) e `append` (importação). Se a lista global for omitida, o padrão inclui as cinco. Uma conta sem substituição ou com valor `null` herda a lista global. Uma lista explícita a substitui por completo; use `[]` ou **Somente leitura** para impedir alterações, inclusive marcar mensagens como lidas. As permissões não escondem ferramentas no catálogo MCP.

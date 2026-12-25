@@ -1,32 +1,35 @@
 ---
 title: "Email MCP Tool Reference: Search, Read, Draft, Send, and Organize"
-description: "Explore 21 bounded IMAP and SMTP MCP tools for mail workflows. Check inputs, results, account permissions, allowlists, and attachment limits."
+description: "Explore 23 bounded IMAP and SMTP MCP tools for mail workflows. Check inputs, results, account permissions, allowlists, and attachment limits."
 heading: "MCP Tools"
 headingId: mcp-tools
 ---
 
-mcp-email-server exposes bounded account discovery, message, mailbox, and
-composition operations as MCP tools. Tool schemas are generated from the running server, so the MCP client
-can inspect each parameter and response type directly.
+mcp-email-server exposes tools to discover accounts, search and read mail,
+compose and send messages, and organize mailboxes. Clients can inspect each
+parameter and response type in the running server's MCP catalog.
 
 ## Typical workflow {#typical-workflow}
 
-Most message workflows follow this sequence:
+1. Call `list_available_accounts` to select an `account_name` and check its
+   capabilities and mutation grants.
+2. Call `list_emails_metadata` to find mailbox-scoped `email_id` values. Results
+   keep `to` and `cc` separate. For message reads and both attachment tools,
+   choose either an exact `mailbox` or `mailbox_role` (`drafts`, `sent`, `archive`,
+   `junk`). Omit both for `INBOX`, and keep the returned mailbox with its UIDs.
+3. Call `get_emails_content` for messages whose bodies or attachment filenames
+   you need. It also returns system `flags`, `has_html` even without requesting
+   HTML, and optional `bcc` and `reply_to`. Treat inbound `reply_to` as an
+   untrusted reply-target candidate. Request attachment details for exact
+   selectors to use with either attachment tool.
+4. To revise or send a draft, use its UID and opaque `revision`. Content reads
+   supply a revision only for a live draft with known UIDVALIDITY and raw bytes.
+   Use the replacement UID and revision returned by `update_draft` for the next
+   operation.
 
-1. Call `list_available_accounts` to select an `account_name`.
-2. Call `list_emails_metadata` to search a mailbox and obtain `email_id` values.
-3. Pass those IDs to a read or mutation tool with the same mailbox name.
-4. Call `get_emails_content` only for messages whose bodies are needed.
-
-This separates lightweight metadata searches from potentially large body
-retrievals.
-
-MCP input schemas advertise the enforceable string and collection envelopes from
-the centralized application limits, including `maxLength`, `minItems`, and
-`maxItems` for account/mailbox names, UID collections, recipients, attachments,
-and flags. JSON Schema counts characters while the application limits UTF-8
-bytes, so every application service independently revalidates direct and MCP
-callers; aggregate recipient and payload limits also remain application-owned.
+MCP schemas document bounds such as `maxLength`, `minItems`, and `maxItems`.
+Application services also enforce UTF-8 byte limits and aggregate recipient and
+payload limits for both MCP and direct callers.
 
 ## `email_command`: advanced protocol operations {#email_command-advanced-protocol-operations}
 
@@ -135,11 +138,15 @@ masked credential objects.
 
 Lists all enabled accounts from the selected configuration mode as explicit
 capability records. Each record contains `account_name`, `account_type`,
-`description`, optional `email_address`, `can_receive`, and `can_send`. Account
+`description`, optional `email_address`, `can_receive`, `can_send`, and sorted
+`allowed_mutations`. Account
 descriptions are limited to 4 KiB of UTF-8 data and expose the same structural
 bound in the output schema. In managed mode, disabled accounts are omitted before any credential lookup or provider
 access. Use only an account with `can_receive=true` for mail reads and
-`can_send=true` for `send_email` and `forward_email`. Text content, structured
+`can_send=true` for `send_email` and `forward_email`. `can_send` requires SMTP
+configuration and the `send` grant; it does not bypass `list_allowed_recipients`.
+`save_draft` requires `draft`, `update_draft` requires `draft` and `delete`, and
+`send_draft` requires `can_send` and `delete`. Text content, structured
 content, and the output schema describe the same fields.
 
 If the result is empty, account setup is unavailable over MCP. The agent should
@@ -283,8 +290,9 @@ not change the mode. `local` filters those three fields from a qualified
 complete projection when both `UIDVALIDITY` and `UIDNEXT` match, and otherwise
 from a bounded fresh header read. Matches are case-insensitive substrings of
 the decoded Subject, From, and To header text, including RFC 2047 encoded words
-such as Chinese subjects. To does not match Cc. The displayed recipient list
-still includes both To and Cc. Date, flag, tag, body, and attachment filters
+such as Chinese subjects. To does not match Cc. A metadata result has separate
+`to` and `cc` lists, not attachment filenames. `has_attachment` is a MIME-heuristic
+filter; read the message for actual attachment details. Date, flag, tag, body, and attachment filters
 remain on the bounded IMAP path. Combining any of those with subject, from, or
 to while the mode is `local` is rejected. A local read that is partial or above
 the snapshot row ceiling returns `query_too_broad` instead of an empty page or
@@ -370,7 +378,7 @@ Returned HTML counts alongside plain text toward the 50 MiB batch body budget
 and the serialized response limit.
 
 For a formatted reply draft in Thunderbird, compose the reply and its quoted
-content from `html_body`, then call `save_to_mailbox(html=true)` with the reply
+content from `html_body`, then call `save_to_mailbox(html_body=...)` with the reply
 threading headers. This does not require `email_command`. The markup is
 untrusted and is returned without sanitization. Embedded MIME images referenced
 by `cid:` are not copied into the draft.
@@ -524,19 +532,29 @@ a configured tag. An omitted `writable` value is reported as `false`.
 
 ## Composing messages {#composing-messages}
 
-`send_email`, `forward_email`, `save_draft`, and `save_to_mailbox` accept `from_address`,
-a single bare address such as `support@example.com`. Check `allowed_from_addresses` in
-`list_available_accounts` or `email://{account_name}`. On a reply, prefer the matching original
-recipient if permitted. Omit the argument to use the account’s primary identity. The server
-selects the display name and uses the same address for `From`, SMTP `MAIL FROM`, and the
-Message-ID domain. Provider-side send-as permissions still apply.
+Set To, Cc, and Bcc separately using `to`, `cc`, and `bcc`. Every supplied
+address must match the recipient allowlist. Use `body` for plain text and
+`html_body` for HTML with `send_email`, `save_draft`, and `save_to_mailbox`;
+provide at least one, or both for `multipart/alternative`. `update_draft`
+accepts edits to either body field and requires both when replacing an existing
+alternative. `forward_email` takes an optional plain-text `body` note above the
+recomposed forward.
+
+All five tools accept `from_address`, a single bare address such as
+`support@example.com`. Check `allowed_from_addresses` in
+`list_available_accounts` or `email://{account_name}`. On a reply, prefer the
+matching original recipient if permitted. `update_draft` preserves the draft's
+existing `From` when omitted; the other four tools use the account's primary
+identity. The server selects the display name and uses the selected address for
+`From`, SMTP `MAIL FROM`, and the Message-ID domain as applicable. Provider-side
+send-as permissions still apply.
 
 ### `send_email` {#send_email}
 
 Sends a message through the selected account's SMTP server. It supports:
 
 - To, CC, and BCC recipients.
-- Plain-text or HTML bodies.
+- `body` (plain text), `html_body` (HTML), or both for `multipart/alternative`.
 - Attachments from file paths available to the server process. Relative paths use the process working directory; absolute paths are recommended.
 - `Reply-To`, `In-Reply-To`, and `References` headers.
 
@@ -552,9 +570,9 @@ include reviewed fixed diagnostics when available, for example
 `smtp-data-unknown`, or `provider-timeout`. Unrecognized detail and raw provider
 response text are omitted.
 
-The response names the delivered message's RFC `Message-Id`: a clean send appends
-`Message-Id: <...>` to the success line, and a partial delivery reports the same
-identifier in its own `message-id` section. The server reports it only once the
+The structured response includes `delivery` (one `{target, status, detail}`
+entry per recipient in input order), `message_id`, `sent_copy`,
+`reconciliation_needed`, and `warnings`. The server reports it only once the
 provider has accepted the message data, so a rejected, timed-out, or otherwise
 ambiguous delivery names no identifier at all rather than one it cannot vouch
 for. A caller keeping its own record of sent mail can therefore store the
@@ -592,7 +610,7 @@ parts to downgrade them. Both transport failures occur before `MAIL FROM`,
 `RCPT TO`, or message data is sent.
 
 Saving the Sent copy is a second IMAP effect and is reported in its own
-`sent-copy` section; a failed or unknown copy never changes an accepted delivery
+`sent_copy` field; a failed or unknown copy never changes an accepted delivery
 into a failure. A successful-message-only Sent copy is permitted by `send`
 without a separate `append` grant, but the effective `send` grant and other policy
 are checked again before copying. Do not retry the whole send to repair a Sent copy. Sent-copy
@@ -604,7 +622,7 @@ as `utf8-append-unsupported` without changing the successful SMTP outcome.
 ### `save_draft` {#save_draft}
 
 Composes and saves a draft without SMTP. It requires `draft`, not `append`.
-Pass the account and compose fields (recipients, subject, body, optional CC/BCC,
+Pass the account and compose fields (`to`, subject, body, optional `cc`/`bcc`,
 attachments and threading headers). An explicit empty recipient list is allowed;
 every supplied recipient must match the recipient allowlist.
 
@@ -616,14 +634,54 @@ UTF-8 negotiation, attachment limits, and APPEND evidence behavior described
 below for `save_to_mailbox`. A successful APPEND can have an unknown assigned
 UID; an ambiguous result must not be replayed automatically.
 
+`save_draft` returns a structured result: `status`, `mailbox`, `email_id`,
+`message_id`, `revision`, `reconciliation_needed`, and `warnings`, plus a summary
+of the assembled message: `subject`, `to`, `cc`, optional `bcc`, `has_html`, and
+`attachment_details` with current `outer:<n>` selectors. With
+`APPENDUID`, it returns a UID and revision ready for `update_draft`. Otherwise,
+find the draft by Message-ID and obtain its current revision with a content read.
+Set `reply_to` to include an outbound Reply-To header.
+
+### `update_draft` {#update_draft}
+
+Requires `draft` + `delete`. Pass `account_name`, `email_id`, `expected_revision`,
+and the fields to change. Omit address lists to preserve them and use `[]` to
+clear them. To change rich text, read the target using `mailbox_role="drafts"`
+and `include_html=True`; supply both body variants for an existing alternative.
+Use `clear_html=True` to make a plain draft; existing related inline images
+prevent this conversion. Use `include_attachment_details=True` to obtain
+`outer:<n>` values for `remove_attachment_ids`. Add local file paths using
+`add_attachments`. Thread headers and untouched MIME parts stay in place.
+
+The response includes `previous_email_id` and a summary with the revised
+attachment selectors. If the summary is too large to return, the server rejects
+the edit before changing the draft. Use the returned `email_id` and `revision`, not the old
+pair. On conflict, list Drafts again to find the latest UID, read that draft, and
+merge your edits before retrying. If `cleanup_status`
+is `skipped_conflict`, `skipped_unverified`, `failed`, or `unknown`, reconcile
+Drafts before continuing; both copies can exist. If the provider returns no
+replacement revision, read the new draft by Message-ID.
+
+### `send_draft` {#send_draft}
+
+Requires `send` + `delete`. Pass `account_name`, `email_id`, `expected_revision`.
+This sends the verified draft as-is, with Bcc removed from the SMTP wire copy
+and present in the optional Sent copy. There are no compose overrides. Inspect
+`delivery`, `sent_copy`, and `draft_cleanup_status` separately. A succeeded delivery
+is SMTP acceptance, not remote inbox verification. When available, `sent_copy.email_id`
+is the UID assigned to the new Sent copy. The Drafts copy is removed only after
+SMTP acceptance for all recipients and verification
+that the original draft has not changed. Reconcile an uncertain result before
+sending anything again.
+
 ### `save_to_mailbox` {#save_to_mailbox}
 
 Composes a message and appends it to an IMAP mailbox instead of sending it. It
 works without SMTP and requires `append`, even for a draft destination. Use
 `save_draft` for draft-only permission; this general tool is useful for templates
 or explicit placements. It shares recipient,
-body, attachment, and threading fields with `send_email`, adds `mailbox` and
-`flags`, and does not support `reply_to`. For both compose tools, simple
+body, Reply-To, attachment, and threading fields with `send_email`, and adds
+`mailbox` and `flags`. For tools that accept threading fields, simple
 Message-IDs in `in_reply_to` and `references` may be supplied with or without
 angle brackets. The server adds missing brackets to each simple whitespace-separated
 ID when constructing the RFC headers and does not double-wrap bracketed IDs.
@@ -631,7 +689,7 @@ ID when constructing the RFC headers and does not double-wrap bracketed IDs.
 The default mailbox is `Drafts`. When no explicit flags are supplied, the
 message is saved with `\Draft` and `\Seen`. The response includes the RFC
 message ID. It includes an assigned IMAP `email_id` only when the server returns
-RFC 4315 `APPENDUID`; otherwise the value is `unknown`, and the target mailbox
+RFC 4315 `APPENDUID`; otherwise the value is `null`, and the target mailbox
 must be searched before a later operation can address the saved message.
 
 Drafts and other saved messages keep ASCII mailbox addresses separate from
@@ -656,7 +714,7 @@ and internationalized mailbox arguments use escaped UTF-8 rather than Modified
 UTF-7. Only a message whose headers require RFC 6532 uses the RFC 6855 UTF8
 literal form. Missing capability or incomplete ENABLE evidence fails before
 SELECT/APPEND with `utf8-append-unsupported`. A known APPEND success without
-`APPENDUID` returns `email_id: unknown`. A lost APPEND result is instead tagged
+`APPENDUID` returns `email_id: null`. A lost APPEND result is instead tagged
 `unknown`; the server does not replay it because that could create a duplicate
 draft.
 
@@ -667,16 +725,16 @@ SMTP server. The server reads the source message over IMAP, composes a new
 message below an optional note from the caller, and re-attaches the original's
 attachments.
 
-| Parameter             | Default  | Description                                   |
-| --------------------- | -------- | --------------------------------------------- |
-| `account_name`        | Required | Configured account identifier.                |
-| `email_id`            | Required | UID of the source message to forward.         |
-| `recipients`          | Required | Addresses that receive the forwarded message. |
-| `source_mailbox`      | `INBOX`  | Mailbox that contains the source message.     |
-| `body`                | `""`     | Note placed above the forwarded content.      |
-| `cc`                  | None     | Additional CC recipients of the forward.      |
-| `bcc`                 | None     | Additional BCC recipients of the forward.     |
-| `include_attachments` | `true`   | Re-attach the source message's attachments.   |
+| Parameter             | Default  | Description                                 |
+| --------------------- | -------- | ------------------------------------------- |
+| `account_name`        | Required | Configured account identifier.              |
+| `email_id`            | Required | UID of the source message to forward.       |
+| `to`                  | Required | Addresses in the forward’s To header.       |
+| `source_mailbox`      | `INBOX`  | Mailbox that contains the source message.   |
+| `body`                | `""`     | Note placed above the forwarded content.    |
+| `cc`                  | None     | Additional CC recipients of the forward.    |
+| `bcc`                 | None     | Additional BCC recipients of the forward.   |
+| `include_attachments` | `true`   | Re-attach the source message's attachments. |
 
 The subject is derived from the source message as `Fwd: <original subject>`. A
 source subject that already begins with `Fwd:` in any letter case is not
@@ -707,8 +765,8 @@ limit is rejected after the read; forward its text with
 `include_attachments=false` instead. Only parts the server classifies as
 attachments are re-attached — an inline part with no filename and no attachment
 disposition (for example a `Content-ID` image referenced by an HTML body) is
-not carried, matching what the metadata and content tools report as
-attachments. The quoting block reports the source's own Date header and omits
+not carried. Use `get_emails_content` to inspect the source message's attachment
+filenames. The quoting block reports the source's own Date header and omits
 the line entirely when the source has none.
 
 The tool is always present in the stable MCP catalog. The selected
@@ -733,7 +791,7 @@ against the freshly resolved sender policy before SMTP. Sent-copy follows the
 same post-delivery authority rules as `send_email`. If the source message cannot
 be read, the call fails before any SMTP session is opened, so a forward is never
 delivered without the content and attachments it was supposed to carry. Delivery
-and sent-copy outcomes are reported separately under the same rules as
+and `sent_copy` outcomes are reported separately under the same rules as
 `send_email`, and an ambiguous SMTP outcome is reported `unknown` and is never
 replayed automatically. The forwarded message's `Message-Id` is reported under
 the same rule: named once the provider accepted the message data, and omitted
@@ -956,7 +1014,7 @@ selector; it may be missing or repeated.
 
 Pass the returned `attachment_id` (for example `outer:2`) and the matching
 `filename` as `attachment_name` to either attachment tool. Use the same account,
-mailbox, email ID and MIME view; an ID from the original message does not select
+mailbox or mailbox role, email ID and MIME view; an ID from the original message does not select
 an attachment inside the decrypted view. Malformed IDs, IDs outside the current
 list, and mismatched filenames fail without falling back to a filename match.
 Re-list after moving the message or changing its decryption context.

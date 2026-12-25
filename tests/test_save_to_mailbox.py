@@ -883,9 +883,9 @@ async def test_save_to_mailbox_tool_success(monkeypatch):
     from mcp_email_server.app import save_to_mailbox
 
     result = await save_to_mailbox("test", ["r@example.com"], "Draft", "body")
-    assert "Drafts" in result
-    assert "<msg-id@example.com>" in result
-    assert "email_id: 42" in result
+    assert result.mailbox == "Drafts"
+    assert result.message_id == "<msg-id@example.com>"
+    assert result.email_id == "42"
 
 
 @pytest.mark.asyncio
@@ -899,8 +899,8 @@ async def test_save_to_mailbox_tool_imap_only_account(monkeypatch):
     from mcp_email_server.app import save_to_mailbox
 
     result = await save_to_mailbox("imap_only", ["r@example.com"], "Draft", "body")
-    assert "Drafts" in result
-    assert "email_id: 7" in result
+    assert result.mailbox == "Drafts"
+    assert result.email_id == "7"
 
 
 @pytest.mark.asyncio
@@ -920,7 +920,7 @@ async def test_save_to_mailbox_tool_custom_folder(monkeypatch):
         mailbox="INBOX.Drafts",
         flags=[r"\Draft", r"\Seen"],
     )
-    assert "INBOX.Drafts" in result
+    assert result.mailbox == "INBOX.Drafts"
     command = command_handler.await_args.args[0]
     assert command.mailbox == "INBOX.Drafts"
     assert command.flags == (r"\Draft", r"\Seen")

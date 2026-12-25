@@ -103,6 +103,9 @@ L’équivalent par variable d’environnement est `MCP_EMAIL_SERVER_ALLOWED_REC
 Les modifications exigent la catégorie effective dans `allowed_mutations`, en plus des autres contrôles. Si le réglage global est absent, les cinq catégories restent autorisées : `draft`, `append`, `organize`, `delete` et `send`. Un réglage absent ou nul sur un compte hérite de la valeur globale ; une liste explicite la remplace. Utilisez `[]` pour imposer la lecture seule, ce qui bloque aussi le marquage implicite comme lu. Ces droits ne masquent pas les outils dans le catalogue MCP. Voir la [configuration des autorisations](/fr/configuration/#mail-mutation-permissions) et les [effets par outil](/fr/tools/#mail-mutation-permissions).
 
 - `draft` permet `save_draft` dans le dossier configuré ou l’unique dossier spécial des brouillons, avec l’indicateur `\Draft`. Le client ne choisit ni dossier ni indicateurs. Ce brouillon peut rester sans destinataire même si la liste est vide. Toute adresse fournie est vérifiée avant la lecture des pièces jointes et l’écriture. Cette exception ne s’étend ni à SMTP ni à `save_to_mailbox`.
+
+La révision d’un brouillon identifie le compte, le dossier et la version du message ; elle ne confère aucun droit. `update_draft` exige `draft` et `delete`, et `send_draft` exige `send` et `delete`. En cas de remise SMTP partielle ou incertaine, le brouillon est conservé. Vérifiez le résultat avant de réessayer.
+
 - `send` autorise aussi la copie du même message dans les envois après acceptation par SMTP, mais pas les autres commandes IMAP `APPEND`. L’autorisation est revérifiée avant cette copie : la révoquer peut empêcher la copie, sans annuler l’envoi ni le relancer.
 - `organize` n’autorise pas la purge de messages sans rapport avec l’opération. La création d’un dossier exige l’appel explicite à `create_mailbox` ; les autres outils ne devinent ni ne créent de destination.
 

@@ -57,7 +57,7 @@ def _body(uid: str) -> EmailBodyResponse:
         message_id=None,
         subject="Subject",
         sender="allowed@example.test",
-        recipients=["work@example.test"],
+        to=["work@example.test"],
         date=datetime.now(UTC),
         body="body",
         attachments=[],
@@ -309,9 +309,80 @@ async def test_attachment_service_rechecks_authority_after_fetch_before_artifact
     with pytest.raises(PermissionError, match="disabled"):
         await AttachmentDownloadService(authority, factory, artifacts).execute(command)
 
-    provider.fetch_attachment.assert_awaited_once_with(command, factory.open.return_value.account)
+    provider.fetch_attachment.assert_awaited_once_with(
+        replace(command, mailbox="INBOX"), factory.open.return_value.account
+    )
     authority.resolve.assert_called_with("work", expected_mode="managed")
     artifacts.write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("download", [True, False])
+@pytest.mark.parametrize("changed_field", ["allowed_senders", "incoming_fingerprint"])
+@pytest.mark.parametrize("during_fetch", [False, True])
+async def test_attachment_role_rechecks_authority_after_discovery_and_fetch(download, changed_field, during_fetch):
+    account = _account(downloads=True, content=True)
+    updated = replace(
+        account, **{changed_field: ("new@example.test",) if changed_field == "allowed_senders" else "new"}
+    )
+    authority, factory, provider = _ports(initial=account)
+    authority.resolve.side_effect = [account, account, updated] if during_fetch else [account, updated]
+    provider.list_mailboxes = AsyncMock(return_value=[MailboxInfo(name="Drafts", delimiter="/", flags=[r"\Drafts"])])
+    provider.fetch_attachment = AsyncMock(
+        return_value=AttachmentPayload("1", "document.pdf", "application/pdf", b"content")
+    )
+    artifacts = Mock(preflight=AsyncMock(), write=AsyncMock())
+    service = (
+        AttachmentDownloadService(authority, factory, artifacts)
+        if download
+        else AttachmentContentService(authority, factory)
+    )
+    command = DownloadAttachmentCommand("work", "1", "document.pdf", mailbox_role="drafts")
+
+    with pytest.raises(PermissionError, match="Attachment authority changed"):
+        await service.execute(command)
+
+    provider.list_mailboxes.assert_awaited_once()
+    if during_fetch:
+        provider.fetch_attachment.assert_awaited_once()
+    else:
+        provider.fetch_attachment.assert_not_awaited()
+    artifacts.write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("download", [True, False])
+@pytest.mark.parametrize("configured", [True, False])
+async def test_attachment_roles_resolve_verified_folder_for_exact_uid(download, configured):
+    account = replace(_account(downloads=True, content=True), drafts_mailbox="Custom Drafts" if configured else None)
+    authority, factory, provider = _ports(initial=account)
+    provider.list_mailboxes = AsyncMock(
+        return_value=[MailboxInfo(name="Server Drafts", delimiter="/", flags=[r"\Drafts"])]
+    )
+    payload = AttachmentPayload("1", "document.pdf", "application/pdf", b"pdf")
+    provider.fetch_attachment = AsyncMock(return_value=payload)
+    artifacts = Mock(
+        preflight=AsyncMock(return_value="/out/report.pdf"), write=AsyncMock(return_value="/out/report.pdf")
+    )
+    service = (
+        AttachmentDownloadService(authority, factory, artifacts)
+        if download
+        else AttachmentContentService(authority, factory)
+    )
+    command = DownloadAttachmentCommand("work", "1", "document.pdf", mailbox_role="drafts")
+
+    result = await service.execute(command)
+
+    assert provider.list_mailboxes.await_count == int(not configured)
+    provider.fetch_attachment.assert_awaited_once_with(
+        replace(command, mailbox="Custom Drafts" if configured else "Server Drafts", mailbox_role=None), account
+    )
+    if download:
+        assert result.saved_path == "/out/report.pdf"
+        artifacts.write.assert_awaited_once_with("/out/report.pdf", payload)
+    else:
+        assert result is payload
+        artifacts.write.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -361,7 +432,9 @@ async def test_attachment_service_uses_resolved_default_path_without_exposing_it
 
     assert response.saved_path == "/home/user/Downloads/mcp-email-server/document-abcd.pdf"
     artifacts.preflight.assert_awaited_once_with(None, "document.pdf")
-    provider.fetch_attachment.assert_awaited_once_with(command, factory.open.return_value.account)
+    provider.fetch_attachment.assert_awaited_once_with(
+        replace(command, mailbox="INBOX"), factory.open.return_value.account
+    )
     artifacts.write.assert_awaited_once_with(response.saved_path, payload)
 
 
@@ -551,7 +624,8 @@ async def test_content_thread_headers_count_toward_aggregate_header_limit(
             email.message_id or "",
             email.subject,
             email.sender,
-            *email.recipients,
+            *email.to,
+            *email.cc,
             *email.attachments,
         )
     )
@@ -585,7 +659,7 @@ async def test_selected_headers_count_toward_aggregate_limit_before_marking(
     email = _body("1")
     base_header_bytes = sum(
         len(item.encode("utf-8"))
-        for item in (email.email_id, email.subject, email.sender, *email.recipients, *email.attachments)
+        for item in (email.email_id, email.subject, email.sender, *email.to, *email.cc, *email.attachments)
     )
     monkeypatch.setattr(
         reads_module,

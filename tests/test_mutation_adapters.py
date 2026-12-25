@@ -11,8 +11,10 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 
 from mcp_email_server.adapters.mutations import ClassicMutationProvider
+from mcp_email_server.application import limits as limits_module
 from mcp_email_server.application.mutations import (
     AppendMutationOutcome,
+    DraftAppendCommand,
     ForwardCommand,
     ForwardSource,
     ForwardSourcePart,
@@ -165,6 +167,8 @@ async def test_mutation_adapter_composes_and_appends_mailbox_message(
         None,
         None,
         include_bcc_header=True,
+        reply_to=None,
+        html_body=None,
         sender_override=("Primary", "primary@example.test"),
     )
     handler.incoming_client.append_to_mailbox_with_outcome.assert_awaited_once_with(
@@ -183,6 +187,25 @@ async def test_mutation_adapter_requires_distinct_archive_mailbox(archive_mailbo
 
     with pytest.raises(ValueError, match="No distinct Archive folder found"):
         await ClassicMutationProvider(handler).find_archive_mailbox("INBOX")
+
+
+@pytest.mark.asyncio
+async def test_draft_append_rejects_oversized_summary_before_append(monkeypatch):
+    monkeypatch.setattr(
+        limits_module, "APPLICATION_LIMITS", replace(limits_module.APPLICATION_LIMITS, serialized_response_bytes=10_000)
+    )
+    message = MIMEText("body")
+    message["Subject"] = "s" * 4_000
+    message["Message-ID"] = "<draft@example.test>"
+    handler = MagicMock()
+    handler.incoming_client.compose_message.return_value = message
+    handler.incoming_client.append_to_mailbox_with_outcome = AsyncMock()
+    command = DraftAppendCommand("primary", (), str(message["Subject"]), "body")
+
+    with pytest.raises(ValueError, match="draft summary is too large to return; no changes made"):
+        await ClassicMutationProvider(handler).save_to_mailbox(command, _account())
+
+    handler.incoming_client.append_to_mailbox_with_outcome.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -437,6 +460,7 @@ async def test_mutation_adapter_submits_forward_body_verbatim_with_reattached_pa
         None,
         sender_override=("Primary", "primary@example.test"),
         extra_parts=[part],
+        html_body=None,
     )
 
 

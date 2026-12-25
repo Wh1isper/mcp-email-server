@@ -472,12 +472,14 @@ def _local_header_search_rejected(query: ListEmailMetadataQuery) -> bool:
     return has_header_predicate and not _is_header_text_query(query)
 
 
-def _projection_can_answer(query: ListEmailMetadataQuery, emails: Sequence[dict[str, object]]) -> bool:
-    """Cached rows answer To only when they stored the To header separately."""
+def _has_separate_to(email: dict[str, object]) -> bool:
+    """A projection row preserves Cc as the suffix of its original To+Cc list."""
+    to, combined = email.get("to_addresses"), email.get("to")
+    return isinstance(to, list) and isinstance(combined, list) and combined[: len(to)] == to
 
-    if not query.to_address:
-        return True
-    return all("to_addresses" in email for email in emails)
+
+def _projection_can_answer(emails: Sequence[dict[str, object]]) -> bool:
+    return all(_has_separate_to(email) for email in emails)
 
 
 def _provider_epoch_observed(state: MailboxState) -> bool:
@@ -486,13 +488,8 @@ def _provider_epoch_observed(state: MailboxState) -> bool:
     return state.uidvalidity is not None and state.uidnext is not None
 
 
-def _reusable_header_rows(
-    query: ListEmailMetadataQuery,
-    rows: Sequence[dict[str, object]],
-) -> tuple[dict[str, object], ...]:
-    if not query.to_address:
-        return tuple(rows)
-    return tuple(row for row in rows if "to_addresses" in row)
+def _reusable_header_rows(rows: Sequence[dict[str, object]]) -> tuple[dict[str, object], ...]:
+    return tuple(row for row in rows if _has_separate_to(row))
 
 
 _LOCAL_HEADER_SEARCH_UNSUPPORTED = "local header search supports only subject, from, and to filters"
@@ -528,8 +525,7 @@ def _validate_metadata_response(
         + len((email.message_id or "").encode("utf-8"))
         + len(email.subject.encode("utf-8"))
         + len(email.sender.encode("utf-8"))
-        + sum(len(value.encode("utf-8")) for value in email.recipients)
-        + sum(len(value.encode("utf-8")) for value in email.attachments)
+        + sum(len(value.encode("utf-8")) for value in (*email.to, *email.cc))
         + sum(len(value.encode("utf-8")) for value in email.provider_keywords)
         + sum(len(value.encode("utf-8")) for value in email.semantic_tags)
         for email in response.emails
@@ -693,10 +689,11 @@ class MetadataQueryService:
     ) -> EmailMetadataPageResponse:
         decorated = response.model_copy(
             update={
+                "mailbox": query.mailbox,
                 "emails": [
                     email.model_copy(update={"semantic_tags": registry.semantic_names(email.provider_keywords)})
                     for email in response.emails
-                ]
+                ],
             }
         )
         return _validate_metadata_response(query, decorated)
@@ -827,7 +824,7 @@ class MetadataQueryService:
                 _log_projection_refresh_failure(exc, incremental=True)
             else:
                 merged = _merge_append_only_snapshot(query.mailbox, baseline, delta)
-                if merged is not None and _projection_can_answer(query, merged.emails):
+                if merged is not None and _projection_can_answer(merged.emails):
                     logger.info(f"Incremental metadata sync added {len(delta.emails)} UIDs")
                     return merged, True, False
         if baseline is not None:
@@ -845,7 +842,7 @@ class MetadataQueryService:
                     logger.warning("Operational metadata index read failed; using bounded provider fallback")
                     return None
             retained = partial_rows or ()
-        retained = _reusable_header_rows(query, retained)
+        retained = _reusable_header_rows(retained)
         return await self._fetch_mailbox_snapshot(
             query,
             access,
@@ -950,7 +947,7 @@ class MetadataQueryService:
                     logger.warning("Operational metadata index read failed; using bounded provider fallback")
                     response, current_account = await self._provider_fallback(query, account.mode)
                     return self._decorate(query, response, current_account.tag_registry)
-        if indexed is not None and not _projection_can_answer(current_query, indexed):
+        if indexed is not None and not _projection_can_answer(indexed):
             indexed = None
         if indexed is not None:
             cached = _page_response(
@@ -997,7 +994,7 @@ class MetadataQueryService:
                 # authority. Rebuildable projection persistence cannot erase it.
                 projection_write_failed = True
                 logger.warning("Metadata projection write failed; returning bounded provider observation")
-        answered = snapshot.complete and _projection_can_answer(current_query, snapshot.emails)
+        answered = snapshot.complete and _projection_can_answer(snapshot.emails)
         if answered:
             observed = _page_response(
                 current_query,

@@ -36,6 +36,7 @@ def _email(uid: int) -> dict[str, object]:
         "subject": f"Subject {uid}",
         "from": "allowed@example.test",
         "to": ["user@example.test"],
+        "to_addresses": ["user@example.test"],
         "date": NOW,
         "attachments": [],
         "_internal_date": NOW,

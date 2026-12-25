@@ -13,11 +13,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email import encoders
 from email.header import Header
-from email.headerregistry import Address, AddressHeader
 from email.message import EmailMessage, Message
 from email.mime.base import MIMEBase
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from email.parser import BytesParser
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
@@ -81,6 +78,18 @@ from mcp_email_server.emails import EmailHandler, charsets
 from mcp_email_server.emails.calendar import CalendarEventKey, parse_calendar_events
 from mcp_email_server.emails.content_view import read_content_view
 from mcp_email_server.emails.headers import ContentHeaderLimitError, select_content_headers
+from mcp_email_server.emails.mime_document import (
+    MAX_RAW_EMAIL_BYTES as MAX_RAW_EMAIL_BYTES,
+)
+from mcp_email_server.emails.mime_document import (
+    SmtpDataTransport,
+    _addresses_for_header,
+    _classify_mime_entity_transport,
+    _message_requires_smtputf8,
+    _related_root_parts,
+    compose_body,
+    is_attachment_part,
+)
 from mcp_email_server.emails.models import (
     AttachmentDetail,
     AttachmentDownloadResponse,
@@ -91,6 +100,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
+from mcp_email_server.emails.revision import account_fingerprint, observe_revision, selected_uidvalidity
 from mcp_email_server.log import log_safe_failure, logger
 
 # GB2312 labels decode as GB18030, including in encoded-word headers (see charsets).
@@ -109,12 +119,10 @@ _MAILBOX_STATE_NOTICES: set[str] = set()
 MAX_METADATA_UID_SEARCH_BYTES = MAX_METADATA_CANDIDATES * 11
 MAX_ATTACHMENT_BYTES = APPLICATION_LIMITS.attachment_bytes
 MAX_TOTAL_ATTACHMENT_BYTES = APPLICATION_LIMITS.total_attachment_bytes
-MAX_RAW_EMAIL_BYTES = MAX_TOTAL_ATTACHMENT_BYTES
 # One character encodes to at least one UTF-8 byte, so a parse window one wider than
 # the compose byte limit guarantees any truncated forward body already exceeds that
 # limit and is rejected by application validation instead of being sent shortened.
 FORWARD_SOURCE_BODY_WINDOW = APPLICATION_LIMITS.body_bytes + 1
-SmtpDataTransport = Literal["7bit", "8bit", "binary", "invalid"]
 _HIGH_BIT_OCTET = re.compile(rb"[\x80-\xff]")
 _METADATA_FETCH_ROW = re.compile(rb"(?:\* )?([0-9]+) FETCH\b", re.IGNORECASE)
 _FETCH_ATOM = rb'[^ ()\[\]{}"\x00-\x1f\x7f]+'
@@ -215,7 +223,7 @@ def _metadata_fetch_attributes(
     attributes: dict[bytes, bytes | bytearray] = {}
     while True:
         name, value, end = _fetch_attribute(raw, pos, error)
-        if name in (b"UID", b"INTERNALDATE", _FETCH_FROM, b"FLAGS") and name in attributes:
+        if name in (b"UID", b"INTERNALDATE", _FETCH_FROM, b"FLAGS", b"BODY[]", b"RFC822") and name in attributes:
             raise MetadataProviderObservationError(error)
         attributes[name] = literals[end - 1] if value == b"\x00" else value
         if end == len(raw) - 1 and raw[end : end + 1] == b")":
@@ -226,7 +234,7 @@ def _metadata_fetch_attributes(
 
 
 def _metadata_fetch_rows(
-    data: object, error: str, *, legacy_inventory: bool = False
+    data: object, error: str, *, legacy_inventory: bool = False, include_unsolicited_flags: bool = False
 ) -> Iterator[tuple[bytes, dict[bytes, bytes | bytearray]]]:
     """Yield FETCH rows without reading UID-like text from quotes, lists or literals."""
     if not isinstance(data, list | tuple):
@@ -241,7 +249,12 @@ def _metadata_fetch_rows(
         raw, literals, last = _frame_fetch_row(data, index, bytes(line[row.end() :]), error)
         attributes = _metadata_fetch_attributes(raw, literals, error)
         flags = attributes.get(b"FLAGS")
-        if len(attributes) == 1 and isinstance(flags, bytes) and flags.startswith(b"("):
+        if (
+            not include_unsolicited_flags
+            and len(attributes) == 1
+            and isinstance(flags, bytes)
+            and flags.startswith(b"(")
+        ):
             continue  # Unsolicited FLAGS update without UID or requested data.
         yield row[1], attributes
 
@@ -251,81 +264,6 @@ def _metadata_fetch_uid(attributes: dict[bytes, bytes | bytearray], error: str) 
     if not isinstance(uid, bytes) or _FETCH_UID_NUMBER.fullmatch(uid) is None or int(uid) > MAX_IMAP_UID:
         raise MetadataProviderObservationError(error)
     return uid.decode("ascii")
-
-
-def _addresses_for_header(message: Message, field_name: str) -> list[Address]:
-    """Parse every instance of one RFC 5322 address field structurally."""
-    addresses: list[Address] = []
-    for raw_header in message.get_all(field_name, []):
-        header = raw_header
-        if not isinstance(header, AddressHeader):
-            parsed = EmailMessage(policy=default)
-            parsed[field_name] = str(raw_header)
-            header = parsed[field_name]
-        if isinstance(header, AddressHeader):
-            addresses.extend(header.addresses)
-    return addresses
-
-
-def _message_requires_smtputf8(message: Message) -> bool:
-    """Return whether message headers require RFC 6532 UTF-8 syntax."""
-    address_fields = ("From", "Sender", "To", "Cc", "Bcc", "Reply-To")
-    if any(
-        not address.addr_spec.isascii() for name in address_fields for address in _addresses_for_header(message, name)
-    ):
-        return True
-    return any(
-        any(ord(char) > 0x7F for char in str(value))
-        for name in ("Message-Id", "In-Reply-To", "References")
-        for value in message.get_all(name, [])
-    )
-
-
-def _normalized_content_transfer_encoding(part: Message) -> str:
-    """Return one MIME transfer-encoding token with ordinary comments removed."""
-    value = str(part.get("Content-Transfer-Encoding", "7bit"))
-    while True:
-        without_comments = re.sub(r"\([^()]*\)", "", value)
-        if without_comments == value:
-            return value.strip().casefold()
-        value = without_comments
-
-
-def _leaf_payload_has_high_bit(part: Message) -> bool:
-    """Return whether one unencoded leaf payload contains non-ASCII data."""
-    payload = part.get_payload()
-    if isinstance(payload, str):
-        return not payload.isascii()
-    if isinstance(payload, bytes):
-        return not payload.isascii()
-    return False
-
-
-def _classify_mime_entity_transport(part: Message) -> SmtpDataTransport:
-    """Classify one MIME entity while enforcing its recursive CTE domain."""
-    transfer_encoding = _normalized_content_transfer_encoding(part)
-    if transfer_encoding == "binary":
-        return "binary"
-    if part.get_content_maintype() in ("multipart", "message") and transfer_encoding not in (
-        "7bit",
-        "8bit",
-        "binary",
-    ):
-        return "invalid"
-    if part.is_multipart():
-        child_transports = tuple(
-            _classify_mime_entity_transport(child) for child in part.get_payload() if isinstance(child, Message)
-        )
-        if "binary" in child_transports:
-            return "binary"
-        if "invalid" in child_transports:
-            return "invalid"
-        if "8bit" in child_transports:
-            return "8bit" if transfer_encoding == "8bit" else "invalid"
-        return "7bit"
-    if _leaf_payload_has_high_bit(part):
-        return "8bit" if transfer_encoding == "8bit" else "invalid"
-    return "7bit"
 
 
 def _classify_smtp_data_transport(message: Message, message_bytes: bytes) -> SmtpDataTransport:
@@ -463,8 +401,8 @@ def _format_forwarded_text(sender: str, recipients: Sequence[str], date: str, su
     return f"{header}\n{body}"
 
 
-class _LiteralSearchCommand(aioimaplib.Command):
-    """Drive one synchronizing UID SEARCH containing UTF-8 literals."""
+class _SynchronizingLiteralCommand(aioimaplib.Command):
+    """Supply command-specific literal data after each synchronizing continuation."""
 
     def __init__(
         self,
@@ -473,11 +411,12 @@ class _LiteralSearchCommand(aioimaplib.Command):
         continuations: Sequence[tuple[bytes, bytes]],
         *,
         writer: Callable[[bytes], None],
-        on_write_failure: Callable[["_LiteralSearchCommand"], None],
+        on_write_failure: Callable[["_SynchronizingLiteralCommand"], None],
         timeout: float,
+        command_name: str = "SEARCH",
     ) -> None:
-        super().__init__("SEARCH", tag, loop=asyncio.get_running_loop(), timeout=timeout)
-        self._initial_line = initial_line.decode("ascii")
+        super().__init__(command_name, tag, loop=asyncio.get_running_loop(), timeout=timeout)
+        self._initial_line = initial_line.decode("utf-8")
         self._continuations = iter(continuations)
         self._writer = writer
         self._on_write_failure = on_write_failure
@@ -496,7 +435,7 @@ class _LiteralSearchCommand(aioimaplib.Command):
                 self._continuations_ready += 1
                 return
             command_name, separator, payload = line.partition(b" ")
-            if command_name.upper() == b"SEARCH":
+            if self.name == "SEARCH" and command_name.upper() == b"SEARCH":
                 line = payload if separator else b""
         super().append_to_resp(line, result=result)
 
@@ -1132,48 +1071,6 @@ def _is_content_href(href: str) -> bool:
     return bool(href) and not href.startswith("#") and not normalized_href_scheme.startswith(("mailto:", "javascript:"))
 
 
-def _skip_mime_cfws(value: str, offset: int = 0) -> int:
-    """Skip folding whitespace and balanced comments at a MIME token boundary."""
-    depth = 0
-    while offset < len(value):
-        char = value[offset]
-        if depth and char == "\\":
-            offset += 2
-            continue
-        if char == "(":
-            depth += 1
-        elif depth and char == ")":
-            depth -= 1
-        elif not depth and char not in " \t\r\n":
-            break
-        offset += 1
-    return -1 if depth else offset
-
-
-def _matches_related_start(content_id: str, start: str) -> bool:
-    """Compare a MIME Content-ID to start, ignoring surrounding comments and whitespace."""
-    if not start or not content_id:
-        return False
-    offset = _skip_mime_cfws(content_id)
-    return (
-        offset >= 0
-        and content_id.startswith(start, offset)
-        and _skip_mime_cfws(content_id, offset + len(start)) == len(content_id)
-    )
-
-
-def _related_root_parts(part: Message, payload: Sequence[object]) -> list[Message]:
-    """Select the related root without falling back if an explicit start does not match."""
-    start = part.get_param("start")
-    if start is None:
-        return [first] if payload and isinstance(first := payload[0], Message) else []
-    if isinstance(start, str):
-        for child in payload:
-            if isinstance(child, Message) and _matches_related_start(str(child.get("Content-ID", "")), start):
-                return [child]
-    return []
-
-
 def _html_links(html: str) -> list[dict[str, str]]:
     """Return the content links of an HTML email body, in document order, one per target.
 
@@ -1322,7 +1219,7 @@ async def _uid_search_with_literals(  # noqa: C901 - explicit synchronizing-comm
             current += b" " + token.encode("ascii")
     segments.append(current)
     continuations = [(literal, segments[index + 1]) for index, literal in enumerate(literals)]
-    command = _LiteralSearchCommand(
+    command = _SynchronizingLiteralCommand(
         tag,
         segments[0],
         continuations,
@@ -1493,6 +1390,17 @@ def _supports_uid_expunge(imap: aioimaplib.IMAP4 | aioimaplib.IMAP4_SSL) -> bool
     return "UIDPLUS" in _imap_capabilities(imap)
 
 
+def _append_uid(response: object) -> tuple[int, str] | None:
+    if not isinstance(response, tuple) or len(response) != 2 or not isinstance(response[1], list | tuple):
+        return None
+    for item in response[1]:
+        text = item.decode("ascii", errors="replace") if isinstance(item, bytes) else str(item)
+        match = re.match(r"(?:\[|OK \[)?APPENDUID ([1-9][0-9]{0,9}) ([1-9][0-9]{0,9})(?:\]|$)", text, re.I)
+        if match is not None and all(int(value) <= MAX_IMAP_UID for value in match.groups()):
+            return int(match[1]), match[2]
+    return None
+
+
 async def _append_message(
     imap: aioimaplib.IMAP4 | aioimaplib.IMAP4_SSL,
     message: Message,
@@ -1500,9 +1408,11 @@ async def _append_message(
     mailbox: str,
     flags: str,
     mode: _ImapAppendMode,
+    payload: bytes | None = None,
 ) -> Any:
     """Append through base IMAP or the RFC 6855 UTF8 data extension."""
-    payload = _serialize_message_for_imap_append(message, utf8=mode.message_requires_utf8)
+    if payload is None:
+        payload = _serialize_message_for_imap_append(message, utf8=mode.message_requires_utf8)
     if not mode.message_requires_utf8:
         return await imap.append(payload, mailbox=mailbox, flags=flags)
     if not mode.session_utf8_enabled:
@@ -1638,11 +1548,17 @@ class EmailClient:
         sender: str | None = None,
         *,
         sender_name: str | None = None,
+        account_name: str | None = None,
         sender_address: str | None = None,
         imap_non_ascii_search: ImapNonAsciiSearchMode | None = None,
     ):
         self.mutation_guard: Callable[[], None] | None = None
         self.email_server = email_server
+        self.account_fingerprint = (
+            account_fingerprint(account_name, email_server.host, email_server.port, email_server.user_name)
+            if account_name is not None
+            else None
+        )
         self.imap_non_ascii_search: ImapNonAsciiSearchMode | None = imap_non_ascii_search
         raw_sender = sender or email_server.user_name
         if sender_name is not None and sender_address is not None:
@@ -1812,14 +1728,7 @@ class EmailClient:
         Encapsulated messages are isolated even without a filename so their child
         text cannot be promoted into the outer message body.
         """
-        content_disposition = str(part.get("Content-Disposition", "")).lower()
-        if "attachment" in content_disposition or part.get_content_type() == "message/rfc822":
-            return True
-        filename = part.get_filename()
-        # Be defensive: only trust real string filenames. (Unconfigured MagicMock
-        # instances in older tests return truthy MagicMock objects from
-        # ``get_filename`` and would otherwise misclassify text parts.)
-        return isinstance(filename, str) and bool(filename)
+        return is_attachment_part(part)
 
     def _iter_content_parts(
         self,
@@ -2075,6 +1984,15 @@ class EmailClient:
             "from": sender,
             "to": to_addresses,
             "to_addresses": header_to,
+            "cc": self._parse_address_field(email_message, "Cc"),
+            "bcc": self._parse_address_field(email_message, "Bcc"),
+            "reply_to": str(email_message.get("Reply-To", "")) or None,
+            "has_html": any(
+                not attached and part.get_content_type() == "text/html"
+                for part, attached in self._iter_content_parts(
+                    content, related_root_only=True, signed_content_only=decrypted
+                )
+            ),
             "body": body,
             "date": date,
             "attachments": attachments,
@@ -2234,8 +2152,8 @@ class EmailClient:
             # Expose Message-ID for reply threading and de-duplication on the client.
             message_id = email_message.get("Message-ID")
 
-            to_addresses = self._parse_recipients(email_message)
             header_to = self._parse_address_field(email_message, "To")
+            header_cc = self._parse_address_field(email_message, "Cc")
             date = self._parse_date(date_str)
 
             return {
@@ -2243,8 +2161,9 @@ class EmailClient:
                 "message_id": message_id,
                 "subject": subject,
                 "from": sender,
-                "to": to_addresses,
+                "to": [*header_to, *header_cc],  # Existing projection stores To+Cc in this order.
                 "to_addresses": header_to,
+                "cc": header_cc,
                 "date": date,
                 "attachments": [],
             }
@@ -3150,6 +3069,32 @@ class EmailClient:
         finally:
             await _close_metadata_imap(imap)
 
+    @staticmethod
+    def _observe_raw_message(data: object, email_id: str) -> tuple[list[str], bytes] | None:
+        """Bind the literal and flags to one UID and reject conflicting subsequent flags."""
+        error = "invalid provider FETCH observation"
+        observed: tuple[list[str], bytes] | None = None
+        sequence: bytes | None = None
+        for seq, attributes in _metadata_fetch_rows(data, error, include_unsolicited_flags=True):
+            uid = _metadata_fetch_uid(attributes, error) if b"UID" in attributes else None
+            raw = attributes.get(b"BODY[]", attributes.get(b"RFC822"))
+            flags = attributes.get(b"FLAGS")
+            if not isinstance(flags, bytes) or not flags.startswith(b"(") or not flags.endswith(b")"):
+                continue
+            decoded_flags = flags[1:-1].decode("ascii", errors="replace").split()
+            if (
+                observed is not None
+                and (uid == email_id or (uid is None and seq == sequence))
+                and (isinstance(raw, bytearray) or set(decoded_flags) != set(observed[0]))
+            ):
+                raise MetadataProviderObservationError(error)
+            if uid != email_id or not isinstance(raw, bytearray):
+                continue
+            if b"BODY[]" in attributes and b"RFC822" in attributes:
+                raise MetadataProviderObservationError(error)
+            observed, sequence = (decoded_flags, bytes(raw)), seq
+        return observed
+
     def _check_email_content(self, data: list) -> bool:
         """Check whether a FETCH response contains a full-message literal."""
         return self._extract_raw_email(data) is not None
@@ -3209,7 +3154,7 @@ class EmailClient:
 
         return None
 
-    async def get_email_body_by_id(
+    async def get_email_body_by_id(  # noqa: C901 - bounded read and revision evidence
         self,
         email_id: str,
         mailbox: str = "INBOX",
@@ -3274,7 +3219,20 @@ class EmailClient:
                 )
                 if view.pgp_status is not None:
                     email_data["pgp_status"] = view.pgp_status
-                email_data["_flags"] = self._extract_message_flags(data)
+                flags = self._extract_message_flags(data)
+                try:
+                    observed = self._observe_raw_message(data, email_id)
+                except MetadataProviderObservationError:
+                    observed = None
+                if observed is not None and observed[1] == raw_email:
+                    flags = observed[0]
+                    uidvalidity = selected_uidvalidity(select_response)
+                    revision = observe_revision(
+                        self.account_fingerprint, mailbox, uidvalidity, email_id, flags, raw_email
+                    )
+                    if revision is not None and revision.draft:
+                        email_data["revision"] = revision.token()
+                email_data["_flags"] = flags
             except ContentHeaderLimitError:
                 raise
             except Exception:
@@ -3568,54 +3526,23 @@ class EmailClient:
         logger.info(f"Attached file: {path.name} ({mime_type})")
         return attachment_part
 
-    def _create_message_with_attachments(
-        self,
-        body: str,
-        html: bool,
-        attachments: list[str] | None,
-        extra_parts: list[Message] | None = None,
-    ) -> MIMEMultipart:
-        """Create multipart message with attachments and already-built MIME parts."""
-        msg = MIMEMultipart()
-        content_type = "html" if html else "plain"
-        text_part = MIMEText(body, content_type, "utf-8")
-        msg.attach(text_part)
-
+    def load_attachment_parts(self, attachments: Sequence[str]) -> list[Message]:
+        """Load bounded files before passing their MIME parts to the pure composer."""
+        parts: list[Message] = []
         total_attachment_bytes = 0
-        for file_path in attachments or []:
-            try:
-                path = self._validate_attachment(file_path)
-                file_data = self._read_attachment(path)
-                total_attachment_bytes += len(file_data)
-                self._validate_total_attachment_bytes(total_attachment_bytes)
-                attachment_part = self._create_attachment_part(path, file_data)
-                msg.attach(attachment_part)
-            except Exception as e:
-                logger.error(f"Failed to attach file {file_path}: {e}")
-                raise
-
-        # Forwarded parts arrive already bounded by the source-read size limit and
-        # already normalized for re-attachment, so they are attached verbatim after
-        # the caller's own files.
-        for part in extra_parts or []:
-            msg.attach(part)
-        if any(_classify_mime_entity_transport(part) == "8bit" for part in extra_parts or []):
-            # RFC 2045 §6.4: a composite entity whose contents include raw 8-bit
-            # octets must itself declare the 8bit domain. Everything composed here
-            # is base64/quoted-printable, so only a verbatim forwarded part can
-            # widen the domain; without this label the shared transport classifier
-            # would refuse the message as mislabeled instead of using BODY=8BITMIME.
-            # Deriving the label from that same classifier keeps the two rules
-            # from ever disagreeing, without re-serializing any part.
-            msg["Content-Transfer-Encoding"] = "8bit"
-
-        return msg
+        for file_path in attachments:
+            path = self._validate_attachment(file_path)
+            file_data = self._read_attachment(path)
+            total_attachment_bytes += len(file_data)
+            self._validate_total_attachment_bytes(total_attachment_bytes)
+            parts.append(self._create_attachment_part(path, file_data))
+        return parts
 
     def compose_message(
         self,
         recipients: list[str],
         subject: str,
-        body: str,
+        body: str | None,
         cc: list[str] | None = None,
         bcc: list[str] | None = None,
         html: bool = False,
@@ -3625,9 +3552,10 @@ class EmailClient:
         include_bcc_header: bool = False,
         reply_to: str | None = None,
         *,
+        html_body: str | None = None,
         extra_parts: list[Message] | None = None,
         sender_override: tuple[str, str] | None = None,
-    ) -> MIMEText | MIMEMultipart:
+    ) -> Message:
         """Compose an email message without sending it.
 
         Builds MIME structure, sets headers (Subject, From, To, Cc, Date,
@@ -3645,11 +3573,9 @@ class EmailClient:
         """
         envelope_sender = self.envelope_sender if sender_override is None else sender_override[1]
 
-        if attachments or extra_parts:
-            msg = self._create_message_with_attachments(body, html, attachments, extra_parts)
-        else:
-            content_type = "html" if html else "plain"
-            msg = MIMEText(body, content_type, "utf-8")
+        if html:  # Compatibility wrapper; MCP only accepts the independent fields.
+            body, html_body = None, body
+        msg = compose_body(body, html_body, [*self.load_attachment_parts(attachments or []), *(extra_parts or [])])
 
         # Handle subject with special characters
         if any(ord(c) > 127 for c in subject):
@@ -3700,11 +3626,11 @@ class EmailClient:
 
         return msg
 
-    async def send_email_with_outcome(  # noqa: C901 - explicit SMTP phase evidence
+    async def send_email_with_outcome(
         self,
         recipients: list[str],
         subject: str,
-        body: str,
+        body: str | None,
         cc: list[str] | None = None,
         bcc: list[str] | None = None,
         html: bool = False,
@@ -3713,6 +3639,7 @@ class EmailClient:
         references: str | None = None,
         reply_to: str | None = None,
         *,
+        html_body: str | None = None,
         extra_parts: list[Message] | None = None,
         sender_override: tuple[str, str] | None = None,
     ) -> DeliveryMutationOutcome:
@@ -3730,16 +3657,30 @@ class EmailClient:
             False,
             reply_to,
             extra_parts=extra_parts,
+            html_body=html_body,
             sender_override=sender_override,
         )
         all_recipients = [*recipients, *(cc or []), *(bcc or [])]
         envelope_recipients = [email.utils.parseaddr(recipient)[1] for recipient in all_recipients]
-        # RFC 5321 reverse-path is an addr-spec, not an RFC 5322 name-addr.
         envelope_sender = self.envelope_sender if sender_override is None else sender_override[1]
+        return await self.submit_message_with_outcome(msg, envelope_sender, all_recipients, envelope_recipients)
+
+    async def submit_message_with_outcome(  # noqa: C901 - explicit SMTP phase evidence
+        self,
+        msg: Message,
+        envelope_sender: str,
+        all_recipients: list[str],
+        envelope_recipients: list[str],
+        *,
+        wire_bytes: bytes | None = None,
+        reported_message_id: str | None = None,
+    ) -> DeliveryMutationOutcome:
+        """Submit a composed or exact previously verified message through the same SMTP phases."""
 
         async def submit(smtp: aiosmtplib.SMTP) -> DeliveryMutationOutcome:  # noqa: C901
             utf8_required = (
                 _message_requires_smtputf8(msg)
+                or (wire_bytes is not None and not wire_bytes.split(b"\r\n\r\n", 1)[0].isascii())
                 or not envelope_sender.isascii()
                 or any(not recipient.isascii() for recipient in envelope_recipients)
             )
@@ -3756,7 +3697,7 @@ class EmailClient:
                     )
                 mail_options.append("SMTPUTF8")
             policy = SMTPUTF8_POLICY if utf8_required else SMTP_POLICY
-            message_bytes = msg.as_bytes(policy=policy)
+            message_bytes = msg.as_bytes(policy=policy) if wire_bytes is None else wire_bytes
             data_transport = _classify_smtp_data_transport(msg, message_bytes)
             if data_transport in ("binary", "invalid"):
                 detail = "smtp-binarymime-unsupported" if data_transport == "binary" else "smtp-mime-transport-invalid"
@@ -3895,7 +3836,11 @@ class EmailClient:
             accepted_message = msg if accepted_status == "succeeded" else None
             # Only an accepted DATA phase proves which message the provider took,
             # so a rejected or ambiguous submission reports no Message-Id at all.
-            accepted_message_id = accepted_message["Message-Id"] if accepted_message is not None else None
+            accepted_message_id = (
+                (reported_message_id if wire_bytes is not None else accepted_message["Message-Id"])
+                if accepted_message is not None
+                else None
+            )
             return DeliveryMutationOutcome(
                 delivery_outcomes,
                 accepted_message,
@@ -3962,7 +3907,7 @@ class EmailClient:
         in_reply_to: str | None = None,
         references: str | None = None,
         reply_to: str | None = None,
-    ) -> MIMEText | MIMEMultipart:
+    ) -> Message:
         msg = self.compose_message(
             recipients, subject, body, cc, bcc, html, attachments, in_reply_to, references, False, reply_to
         )
@@ -4050,7 +3995,7 @@ class EmailClient:
 
     async def append_to_sent_with_outcome(  # noqa: C901 - mailbox discovery plus APPEND evidence
         self,
-        msg: MIMEText | MIMEMultipart,
+        msg: Message,
         incoming_server: EmailServer,
         sent_folder_name: str | None = None,
     ) -> SentCopyMutationOutcome:
@@ -4120,7 +4065,8 @@ class EmailClient:
                     return SentCopyMutationOutcome("unknown", folder, "append-unknown")
                 append_status = _imap_effect_status(append_result)
                 if append_status == "succeeded":
-                    return SentCopyMutationOutcome("succeeded", folder)
+                    mapping = _append_uid(append_result)
+                    return SentCopyMutationOutcome("succeeded", folder, email_id=mapping[1] if mapping else None)
                 return SentCopyMutationOutcome(
                     append_status,
                     folder,
@@ -4132,7 +4078,7 @@ class EmailClient:
 
     async def append_to_sent(
         self,
-        msg: MIMEText | MIMEMultipart,
+        msg: Message,
         incoming_server: EmailServer,
         sent_folder_name: str | None = None,
     ) -> bool:
@@ -4142,7 +4088,7 @@ class EmailClient:
 
     async def append_to_mailbox_with_outcome(
         self,
-        msg: MIMEText | MIMEMultipart,
+        msg: Message,
         incoming_server: EmailServer,
         mailbox: str,
         flags: str = r"(\Draft \Seen)",
@@ -4160,6 +4106,9 @@ class EmailClient:
             select_result = await imap.select(_quote_mailbox(mailbox, utf8=append_mode.session_utf8_enabled))
             if _imap_status(select_result) != "OK":
                 return AppendMutationOutcome("failed", message_id, mailbox=mailbox, detail="mailbox-unavailable")
+            payload = _serialize_message_for_imap_append(msg, utf8=append_mode.message_requires_utf8)
+            if len(payload) > MAX_RAW_EMAIL_BYTES:
+                raise ValueError(f"limit_exceeded: message exceeds {MAX_RAW_EMAIL_BYTES} raw bytes")
             self._check_mutation_authority()
             try:
                 append_result = await _append_message(
@@ -4168,6 +4117,7 @@ class EmailClient:
                     mailbox=_quote_mailbox(mailbox, utf8=append_mode.session_utf8_enabled),
                     flags=flags,
                     mode=append_mode,
+                    payload=payload,
                 )
             except asyncio.CancelledError:
                 return AppendMutationOutcome("unknown", message_id, mailbox=mailbox, detail="append-unknown")
@@ -4181,25 +4131,22 @@ class EmailClient:
                     mailbox=mailbox,
                     detail="append-rejected" if append_status == "failed" else "append-unknown",
                 )
-            uid: str | None = None
-            if isinstance(append_result, tuple) and len(append_result) > 1:
-                for part in append_result[1]:
-                    part_text = part.decode("utf-8", errors="replace") if isinstance(part, bytes) else str(part)
-                    match = re.search(
-                        r"APPENDUID\s+[1-9][0-9]*\s+([1-9][0-9]*)(?=\s|\]|$)",
-                        part_text,
-                        re.IGNORECASE,
-                    )
-                    if match is not None and int(match.group(1)) <= MAX_IMAP_UID:
-                        uid = match.group(1)
-                        break
-            return AppendMutationOutcome("succeeded", message_id, uid=uid, mailbox=mailbox)
+            mapping = _append_uid(append_result)
+            uid = mapping[1] if mapping else None
+            revision = (
+                observe_revision(self.account_fingerprint, mailbox, mapping[0], mapping[1], [r"\Draft"], payload)
+                if mapping and flags.casefold() == r"(\draft)"
+                else None
+            )
+            return AppendMutationOutcome(
+                "succeeded", message_id, uid=uid, mailbox=mailbox, revision=revision.token() if revision else None
+            )
         finally:
             await _best_effort_imap_logout(imap)
 
     async def append_to_mailbox(
         self,
-        msg: MIMEText | MIMEMultipart,
+        msg: Message,
         incoming_server: EmailServer,
         mailbox: str,
         flags: str = r"(\Draft \Seen)",
@@ -4932,6 +4879,7 @@ class ClassicEmailHandler(EmailHandler):
         # formatter quotes them. Keep the RFC 5321 envelope address separate.
         self.incoming_client = EmailClient(
             email_settings.incoming,
+            account_name=email_settings.account_name,
             sender_name=email_settings.full_name,
             sender_address=email_settings.email_address,
             imap_non_ascii_search=email_settings.imap_non_ascii_search,
@@ -5036,7 +4984,8 @@ class ClassicEmailHandler(EmailHandler):
                         references=email_data.get("references"),
                         subject=email_data["subject"],
                         sender=email_data["from"],
-                        recipients=email_data["to"],
+                        to=email_data["to_addresses"],
+                        cc=email_data["cc"],
                         date=email_data["date"],
                         body=email_data["body"],
                         attachments=email_data["attachments"],

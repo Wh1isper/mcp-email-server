@@ -23,7 +23,7 @@ Set mutation grants per account in **Permissions & tags** in the local UI. SMTP 
 For draft-only, try this tool call on a test account:
 
 ```python
-save_draft(account_name="work", recipients=[], subject="Status update", body="Draft for review.")
+save_draft(account_name="work", to=[], subject="Status update", body="Draft for review.")
 ```
 
 The server appends the draft over IMAP. Open it in your regular mail client, review it, add recipients, and send it yourself. Any To, CC, or BCC address supplied to `save_draft` must match `allowed_recipients`; a draft without any recipients works even if the list is empty.
@@ -143,7 +143,7 @@ and a second IMAP append would create duplicates.
 Call `save_draft` with the account and compose fields. It requires `draft` and
 uses the configured `drafts_mailbox` or the unique special-use `\Drafts`
 mailbox, with only the `\Draft` flag. There is no mailbox or flags parameter.
-Use `recipients=[]` for an unfinished recipientless draft; any supplied To/CC/BCC
+Use `to=[]` for an unfinished recipientless draft; any supplied To/CC/BCC
 recipient must match the allowlist. For explicit placement and flags, use
 `save_to_mailbox` with `append` permission instead.
 
@@ -152,7 +152,7 @@ Conceptual MCP call:
 ```python
 await save_draft(
     account_name="work",
-    recipients=["alice@example.com"],
+    to=["alice@example.com"],
     subject="Project update",
     body="Draft content",
 )
@@ -164,6 +164,27 @@ the account; the draft tool never guesses or creates a mailbox. If any address o
 internationalized syntax, the IMAP endpoint must support RFC 6855
 `ENABLE`/`UTF8=ACCEPT`; otherwise the save fails before mailbox selection with
 `utf8-append-unsupported` and is not retried.
+
+## Revise or send a saved draft {#revise-or-send-a-saved-draft}
+
+1. Create the draft with `save_draft`. Set `subject`, `body` or `html_body`, and
+   any `to`, `cc`, or `bcc` addresses. Use the returned `email_id` and `revision`
+   for a simple edit. If either is missing, list `mailbox_role="drafts"` with
+   `list_emails_metadata` and read the matching draft with `get_emails_content`.
+2. For rich-text or attachment edits, read the draft with
+   `get_emails_content(mailbox_role="drafts")`. Request `include_html=True` if
+   `has_html` is true, and `include_attachment_details=True` when removing
+   attachments. Use the read's `revision` as `expected_revision`.
+3. Call `update_draft` with the UID, revision, and changed fields. Pass both
+   `body` and `html_body` when editing an existing text/HTML alternative. Review
+   the returned subject, address lists, and attachment selectors.
+4. Call `send_draft` with the replacement UID and revision. Read the replacement
+   draft first if the update did not return both. Check `delivery`, `sent_copy`,
+   and `draft_cleanup_status` independently.
+
+On a conflict, list Drafts again, read the latest UID, and merge your edits.
+Reconcile the mailbox and SMTP state before retrying an `unknown` outcome or
+continuing after skipped cleanup.
 
 ## Reply with proper threading {#reply-with-proper-threading}
 
@@ -185,7 +206,7 @@ references = " ".join(value for value in (original.references, original.message_
 
 await send_email(
     account_name="work",
-    recipients=[original.sender],
+    to=[original.sender],
     subject=f"Re: {original.subject}",
     body="Thank you for your email.",
     in_reply_to=original.message_id,
@@ -213,7 +234,7 @@ await forward_email(
     account_name="work",
     email_id="123",
     source_mailbox="INBOX",
-    recipients=["alice@example.com"],
+    to=["alice@example.com"],
     body="Forwarding this for your records; the signed contract is attached.",
 )
 ```

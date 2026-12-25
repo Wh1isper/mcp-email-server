@@ -35,6 +35,7 @@ def _email(uid: int, sender: str = "allowed@example.test") -> dict[str, object]:
         "subject": f"Subject {uid}",
         "from": sender,
         "to": ["user@example.test"],
+        "to_addresses": ["user@example.test"],
         "date": date,
         "attachments": [],
         "_internal_date": date,
@@ -489,8 +490,7 @@ async def test_metadata_aggregate_header_limit_boundaries(
         + len((item.message_id or "").encode("utf-8"))
         + len(item.subject.encode("utf-8"))
         + len(item.sender.encode("utf-8"))
-        + sum(len(value.encode("utf-8")) for value in item.recipients)
-        + sum(len(value.encode("utf-8")) for value in item.attachments)
+        + sum(len(value.encode("utf-8")) for value in (*item.to, *item.cc))
         + sum(len(value.encode("utf-8")) for value in item.provider_keywords)
         + sum(len(value.encode("utf-8")) for value in item.semantic_tags)
     )

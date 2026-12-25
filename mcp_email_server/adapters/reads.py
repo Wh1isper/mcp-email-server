@@ -33,6 +33,7 @@ from mcp_email_server.emails.models import (
     EmailContentBatchResponse,
     MailboxInfo,
 )
+from mcp_email_server.emails.revision import account_fingerprint
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 from mcp_email_server.windows_security import (
     WindowsSecurityError,
@@ -90,7 +91,13 @@ class ClassicReadProvider:
                     references=email_data.get("references"),
                     subject=email_data["subject"],
                     sender=email_data["from"],
-                    recipients=email_data["to"],
+                    to=email_data.get("to_addresses", []),
+                    cc=email_data.get("cc", []),
+                    bcc=email_data.get("bcc", []),
+                    reply_to=email_data.get("reply_to"),
+                    has_html=email_data.get("has_html", False),
+                    revision=email_data.get("revision"),
+                    flags=[flag for flag in email_data.get("_flags", []) if flag.startswith("\\")],
                     date=email_data["date"],
                     body=email_data["body"],
                     html_body=email_data.get("html_body"),
@@ -142,7 +149,7 @@ class ClassicReadProvider:
                 + len((email.references or "").encode("utf-8"))
                 + len(email.subject.encode("utf-8"))
                 + len(email.sender.encode("utf-8"))
-                + sum(len(value.encode("utf-8")) for value in email.recipients)
+                + sum(len(value.encode("utf-8")) for value in (*email.to, *email.cc))
                 + email.attachment_metadata_size()
             )
             if aggregate_header_bytes > APPLICATION_LIMITS.aggregate_header_bytes:
@@ -157,6 +164,7 @@ class ClassicReadProvider:
                 )
             emails.append(email)
         return EmailContentBatchResponse(
+            mailbox=query.mailbox,
             emails=emails,
             requested_count=len(query.email_ids),
             retrieved_count=len(emails),
@@ -172,7 +180,7 @@ class ClassicReadProvider:
             result = await self._handler.incoming_client.fetch_attachment(
                 command.email_id,
                 command.attachment_name,
-                command.mailbox,
+                command.mailbox or "INBOX",
                 allowed_senders=list(account.allowed_senders),
                 attachment_id=command.attachment_id,
                 enable_pgp_decryption=account.enable_pgp_decryption and local_stdio_read.get(),
@@ -492,6 +500,13 @@ class LocalReadBackend:
                 enable_attachment_content=resolved.settings.enable_attachment_content,
                 enable_pgp_decryption=resolved.settings.enable_pgp_decryption,
                 tag_registry=ImapKeywordRegistry.from_tags(resolved.account.tags),
+                drafts_mailbox=resolved.account.drafts_mailbox,
+                incoming_fingerprint=account_fingerprint(
+                    resolved.account.account_name,
+                    resolved.account.incoming.host,
+                    resolved.account.incoming.port,
+                    resolved.account.incoming.user_name,
+                ),
             ),
         )
 

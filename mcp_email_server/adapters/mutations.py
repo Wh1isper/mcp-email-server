@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from email.message import Message
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
 from pathlib import Path
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 from mcp_email_server.adapters.authority import resolve_local_account
 from mcp_email_server.application.management import BindingRole
 from mcp_email_server.application.metadata import RuntimeMode
-from mcp_email_server.application.mutation_policy import MutationClass, require_append_permissions, require_mutation
+from mcp_email_server.application.mutation_policy import (
+    MutationClass,
+    require_append_permissions,
+    require_draft_permissions,
+    require_mutation,
+)
 from mcp_email_server.application.mutations import (
     AppendMutationOutcome,
     BatchMutationOutcome,
@@ -23,6 +28,7 @@ from mcp_email_server.application.mutations import (
     DeleteCommand,
     DeliveryMutationOutcome,
     DraftAppendCommand,
+    DraftTarget,
     ForwardCommand,
     ForwardSource,
     ForwardSourcePart,
@@ -39,11 +45,27 @@ from mcp_email_server.application.mutations import (
     SentCopyMutationOutcome,
     SetEmailFlagsCommand,
     SetEmailTagsCommand,
+    UpdateDraftCommand,
     _validate_compose_policy,
+    validate_draft_result_budget,
 )
 from mcp_email_server.application.senders import SenderPolicyDeniedError
 from mcp_email_server.config import EmailSettings, Settings
-from mcp_email_server.emails.classic import ClassicEmailHandler, _validate_flags
+from mcp_email_server.emails.classic import ClassicEmailHandler, _format_sender, _validate_flags
+from mcp_email_server.emails.draft_imap import clean_original, read_draft, write_revision
+from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
+from mcp_email_server.emails.mime_document import (
+    DraftEdits,
+    DraftWriteEvidence,
+    RevisedDraft,
+    draft_summary,
+    parse_document,
+    revise_draft,
+    submission_bytes,
+    submission_message_id,
+)
+from mcp_email_server.emails.mutation_results import DraftCleanupStatus
+from mcp_email_server.emails.revision import DraftConflictError, account_fingerprint
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 from mcp_email_server.metadata_index import MetadataIndex, MetadataIndexError
 
@@ -84,27 +106,42 @@ class ClassicMutationProvider:
         self._handler = handler
         self._fresh_authority = fresh_authority
 
-    def _guard(
+    def _guard(  # noqa: C901 - explicit grant, binding, and message policy checks
         self,
         account: MutationAccountSnapshot,
         grant: MutationClass,
         command: ComposeCommand | None = None,
         *,
         check_tags: bool = False,
+        draft_target: bool = False,
+        require_delete: bool = False,
     ) -> None:
+        draft_action: Literal["update", "send", "save"] | None = None
+        if require_delete:
+            draft_action = "update" if grant == "draft" else "send"
+        elif isinstance(command, DraftAppendCommand):
+            draft_action = "save"
+
         def check() -> None:
             try:
                 current = self._fresh_authority() if self._fresh_authority is not None else account
             except (ValueError, RuntimeError) as exc:
                 raise PermissionError("Mutation account authority is unavailable; retry") from exc
-            if grant == "append" and isinstance(command, SaveToMailboxCommand):
+            if draft_action is not None:
+                require_draft_permissions(current.allowed_mutations, draft_action)
+            elif grant == "append" and isinstance(command, SaveToMailboxCommand):
                 require_append_permissions(current.allowed_mutations, command.flags)
             else:
                 require_mutation(current.allowed_mutations, grant)
             if (
-                grant in ("organize", "delete") or isinstance(command, ForwardCommand)
+                grant in ("organize", "delete") or draft_target or isinstance(command, ForwardCommand)
             ) and current.allowed_senders != account.allowed_senders:
                 raise PermissionError("Mutation sender policy changed; retry")
+            if draft_target and (current.drafts_mailbox, current.incoming_fingerprint) != (
+                account.drafts_mailbox,
+                account.incoming_fingerprint,
+            ):
+                raise DraftConflictError()
             if check_tags and current.tag_registry != account.tag_registry:
                 raise PermissionError("Mutation tag policy changed; retry")
             if command is not None and self._fresh_authority is not None:
@@ -172,17 +209,30 @@ class ClassicMutationProvider:
             command.in_reply_to,
             command.references,
             include_bcc_header=True,
+            reply_to=command.reply_to,
+            html_body=command.html_body,
             sender_override=account.sender(command.from_address),
         )
         flags = r"(\Draft \Seen)" if command.flags is None else _validate_flags(list(command.flags))
-        return await _bounded_mutation_call(
-            self._handler.incoming_client.append_to_mailbox_with_outcome(
-                message,
-                self._handler.email_settings.incoming,
-                command.mailbox,
-                flags,
+        summary = draft_summary(message) if isinstance(command, DraftAppendCommand) else None
+        if summary is not None:
+            validate_draft_result_budget(summary, mailbox=command.mailbox, message_id=str(message["Message-ID"]))
+        try:
+            outcome = await _bounded_mutation_call(
+                self._handler.incoming_client.append_to_mailbox_with_outcome(
+                    message,
+                    self._handler.email_settings.incoming,
+                    command.mailbox,
+                    flags,
+                )
             )
-        )
+        except asyncio.CancelledError:
+            if summary is None:
+                raise
+            outcome = AppendMutationOutcome(
+                "unknown", str(message["Message-Id"]), mailbox=command.mailbox, detail="provider-timeout"
+            )
+        return replace(outcome, draft_summary=summary) if summary is not None else outcome
 
     async def delete(
         self,
@@ -225,17 +275,83 @@ class ClassicMutationProvider:
         self._guard(account, "organize")
         return await _bounded_mutation_call(self._handler.incoming_client.create_mailbox(command.mailbox))
 
+    async def read_draft(self, target: DraftTarget, mailbox: str, account: MutationAccountSnapshot) -> bytes:
+        return await _bounded_mutation_call(
+            read_draft(
+                self._handler.incoming_client,
+                mailbox,
+                target.email_id,
+                target.expected_revision,
+                account.allowed_senders,
+            )
+        )
+
+    def revise_draft(
+        self, raw: bytes, edits: DraftEdits, command: UpdateDraftCommand, account: MutationAccountSnapshot
+    ) -> RevisedDraft:
+        if command.from_address is not None:
+            edits = replace(edits, from_header=_format_sender(*account.sender(command.from_address)))
+        edits = replace(edits, attachments=self._handler.incoming_client.load_attachment_parts(command.add_attachments))
+        return revise_draft(raw, edits, now=datetime.now(UTC), message_id=secrets.token_hex(16))
+
+    async def write_draft(
+        self,
+        target: DraftTarget,
+        mailbox: str,
+        revised: RevisedDraft,
+        policy: ComposeCommand,
+        account: MutationAccountSnapshot,
+    ) -> DraftWriteEvidence:
+        self._guard(account, "draft", policy, draft_target=True, require_delete=True)
+        return await _bounded_mutation_call(
+            write_revision(
+                self._handler.incoming_client,
+                mailbox,
+                target.email_id,
+                target.expected_revision,
+                revised.message,
+                account.allowed_senders,
+            )
+        )
+
+    async def cleanup_draft(
+        self, target: DraftTarget, mailbox: str, account: MutationAccountSnapshot
+    ) -> DraftCleanupStatus:
+        self._guard(account, "delete", draft_target=True)
+        return await _bounded_mutation_call(
+            clean_original(
+                self._handler.incoming_client,
+                mailbox,
+                target.email_id,
+                target.expected_revision,
+                account.allowed_senders,
+            )
+        )
+
+    async def submit_draft(
+        self, raw: bytes, policy: ComposeCommand, account: MutationAccountSnapshot
+    ) -> DeliveryMutationOutcome:
+        self._guard(account, "send", policy, draft_target=True, require_delete=True)
+        client = self._handler.outgoing_client
+        if client is None:
+            raise MutationProviderError("capability_unavailable: SMTP is not configured for this account")
+        wire = submission_bytes(raw)
+        message = parse_document(raw, for_revision=False)
+        recipients = [*policy.recipients, *policy.cc, *policy.bcc]
+        return await _bounded_mutation_call(
+            client.submit_message_with_outcome(
+                message,
+                account.sender(policy.from_address)[1],
+                recipients,
+                recipients,
+                wire_bytes=wire,
+                reported_message_id=submission_message_id(message),
+            )
+        )
+
     async def find_drafts_mailbox(self) -> str:
         mailboxes = await _bounded_mutation_call(self._handler.incoming_client.list_mailboxes())
-        drafts = [
-            mailbox.name
-            for mailbox in mailboxes
-            if any(flag.casefold() == r"\drafts" for flag in mailbox.flags)
-            and not any(flag.casefold() == r"\noselect" for flag in mailbox.flags)
-        ]
-        if len(drafts) != 1:
-            raise ValueError("Configure drafts_mailbox or provide exactly one special-use Drafts mailbox")
-        return drafts[0]
+        return resolve_mailbox_role("drafts", mailboxes)
 
     async def find_junk_mailbox(self) -> str:
         junk_mailbox = await _bounded_mutation_call(self._handler._find_junk_folder())
@@ -280,6 +396,7 @@ class ClassicMutationProvider:
                 command.references,
                 reply_to,
                 extra_parts=extra_parts,
+                html_body=command.html_body,
                 sender_override=account.sender(command.from_address),
             )
         )
@@ -353,7 +470,7 @@ class ClassicMutationProvider:
     ) -> SentCopyMutationOutcome:
         if not self._handler.save_to_sent:
             return SentCopyMutationOutcome("skipped")
-        if not isinstance(sent_message, (MIMEText, MIMEMultipart)):
+        if not isinstance(sent_message, Message):
             raise MutationProviderError("provider_failure: sent message evidence is invalid")
         self._guard(account, "send", command)
         bcc = command.bcc
@@ -418,6 +535,12 @@ class LocalMutationBackend:
                     else resolved.account.allowed_mutations
                 ),
                 drafts_mailbox=resolved.account.drafts_mailbox,
+                incoming_fingerprint=account_fingerprint(
+                    resolved.account.account_name,
+                    resolved.account.incoming.host,
+                    resolved.account.incoming.port,
+                    resolved.account.incoming.user_name,
+                ),
             ),
         )
 

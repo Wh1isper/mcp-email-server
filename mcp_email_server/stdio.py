@@ -153,11 +153,17 @@ async def _stdout_writer(
     receive_stream: ObjectReceiveStream[SessionMessage],
     file_descriptor: int,
     use_readiness: bool,
+    done: anyio.Event,
 ) -> None:
-    async with receive_stream:
-        async for session_message in receive_stream:
-            payload = session_message.message.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8") + b"\n"
-            await _write_payload(file_descriptor, payload, use_readiness=use_readiness)
+    try:
+        async with receive_stream:
+            async for session_message in receive_stream:
+                payload = (
+                    session_message.message.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8") + b"\n"
+                )
+                await _write_payload(file_descriptor, payload, use_readiness=use_readiness)
+    finally:
+        done.set()
 
 
 async def _run_server(
@@ -197,15 +203,21 @@ async def run_bounded_stdio_async(server: FastMCP) -> None:
     outgoing_send, outgoing_receive = anyio.create_memory_object_stream[SessionMessage](0)
     eof = anyio.Event()
     server_done = anyio.Event()
+    writer_done = anyio.Event()
 
     try:
         async with anyio.create_task_group() as task_group:
             task_group.start_soon(_stdin_reader, incoming_send, eof, stdin_descriptor, stdin_readiness)
-            task_group.start_soon(_stdout_writer, outgoing_receive, stdout_descriptor, stdout_readiness)
+            task_group.start_soon(_stdout_writer, outgoing_receive, stdout_descriptor, stdout_readiness, writer_done)
             task_group.start_soon(_run_server, server, incoming_receive, outgoing_send, server_done)
             await eof.wait()
             with anyio.move_on_after(0.25):
                 await server_done.wait()
+            # MCP can close the outgoing channel before its lifespan cleanup finishes.
+            # The writer may still be blocked on a frame that has already been handed off.
+            if server_done.is_set() or outgoing_send.statistics().open_send_streams == 0:
+                with anyio.move_on_after(5.0):
+                    await writer_done.wait()
             task_group.cancel_scope.cancel()
     finally:
         if original_blocking[0] is not None:

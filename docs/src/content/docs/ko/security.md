@@ -128,6 +128,8 @@ allowed_recipients = ["alice@example.com", "*@company.example"]
 
 **빈 목록은 발신 허용이 아니라 차단입니다.** 관리 모드와 레거시 모드에서 모두 `send_email`, `forward_email`, `save_to_mailbox`를 차단합니다. 처음부터 비어 있으면 제공업체에 접속하기 전에 검사하며, 전달할 원본도 읽지 않습니다. `list_allowed_recipients`는 목록이 비어 있어도 MCP 도구 목록에 표시됩니다. 수신자 제한은 읽기 전용 설정이 아니며, 수신자 없는 `save_draft`에는 아래 예외가 적용됩니다. 예전에 빈 목록을 무제한으로 해석하던 동작에 의존했다면 업그레이드 전에 의도한 주소나 패턴을 명시하고 기존 패턴도 검토하세요. [수신자 제한 문제 해결](/ko/troubleshooting/#recipient-allowlist-errors)을 참고하세요.
 
+초안 리비전은 계정, 폴더, 메시지 버전을 식별하며 권한을 부여하지 않습니다. `update_draft`에는 `draft`와 `delete`가, `send_draft`에는 `send`와 `delete`가 필요합니다. SMTP 배달이 일부만 성공하거나 결과가 불확실하면 초안을 보존합니다. 다시 시도하기 전에 배달 결과를 확인하세요.
+
 ### 작업 권한과 읽기 전용 계정 {#mutation-grants-and-read-only-accounts}
 
 메일을 변경하려면 수신자·발신자 제한과 별도로 유효한 `allowed_mutations` 권한이 필요합니다. 기본 설정에서 항목을 생략하면 새 설정과 기존 설정 모두 `draft`, `organize`, `delete`, `send`, `append` 다섯 권한이 유지됩니다. 계정별 값이 없거나 `null`이면 기본 권한을 상속하고, 목록을 지정하면 기본값을 대체합니다. **읽기 전용은 `[]`로 명시하세요.** 자동 읽음 표시도 변경이므로 읽기 전용에서는 읽음 표시 없이 읽으세요. 권한은 MCP 도구 목록에서 도구를 숨기지 않습니다.

@@ -47,7 +47,7 @@ def test_effective_account_query_service_uses_injected_source() -> None:
 def test_effective_account_discovery_projects_stable_non_secret_capabilities() -> None:
     source = MagicMock()
     account = _account().model_copy(update={"outgoing": _account().incoming})
-    source.list_effective_accounts.return_value = [account]
+    source.effective_configuration.return_value = EffectiveConfiguration((account,), (), ())
     service = EffectiveAccountQueryService(source)
 
     discovered = service.discover()
@@ -62,6 +62,7 @@ def test_effective_account_discovery_projects_stable_non_secret_capabilities() -
         "allowed_from_addresses": [],
         "can_receive": True,
         "can_send": True,
+        "allowed_mutations": ["append", "delete", "draft", "organize", "send"],
     }
     assert "incoming" not in discovered[0].model_dump()
     assert "updated_at" not in discovered[0].model_dump()
@@ -69,7 +70,9 @@ def test_effective_account_discovery_projects_stable_non_secret_capabilities() -
 
 def test_effective_account_discovery_rejects_oversized_description(monkeypatch) -> None:
     source = MagicMock()
-    source.list_effective_accounts.return_value = [_account().model_copy(update={"description": "éé"})]
+    source.effective_configuration.return_value = EffectiveConfiguration(
+        (_account().model_copy(update={"description": "éé"}),), (), ()
+    )
     monkeypatch.setattr(
         accounts_module,
         "APPLICATION_LIMITS",
@@ -152,7 +155,7 @@ def test_sender_entries_count_towards_single_and_list_discovery_byte_budget(monk
         update={"allowed_from_addresses": (AllowedFromAddress(address="alias@example.test", full_name="A" * 2000),)}
     )
     source = MagicMock()
-    source.list_effective_accounts.return_value = [account]
+    source.effective_configuration.return_value = EffectiveConfiguration((account,), (), ())
     service = EffectiveAccountQueryService(source)
     monkeypatch.setattr(
         limits, "APPLICATION_LIMITS", replace(limits.APPLICATION_LIMITS, serialized_response_bytes=1000)
@@ -161,3 +164,20 @@ def test_sender_entries_count_towards_single_and_list_discovery_byte_budget(monk
         service.discover_one(account.account_name)
     with pytest.raises(EffectiveConfigurationLimitError, match="discovery result"):
         service.discover()
+
+
+def test_public_discovery_distinguishes_global_grants_account_grants_and_smtp():
+    incoming_only = _account()
+    smtp = incoming_only.model_copy(update={"outgoing": incoming_only.incoming})
+    source = MagicMock()
+    source.effective_configuration.return_value = EffectiveConfiguration((smtp,), (), (), ("draft",))
+    service = EffectiveAccountQueryService(source)
+    [draft_only] = service.discover()
+    assert draft_only.allowed_mutations == ["draft"] and not draft_only.can_send
+    account_override = smtp.model_copy(update={"allowed_mutations": ["send", "delete"]})
+    source.effective_configuration.return_value = EffectiveConfiguration((account_override,), (), (), ())
+    [allowed] = service.discover()
+    assert allowed.allowed_mutations == ["delete", "send"] and allowed.can_send
+    source.effective_configuration.return_value = EffectiveConfiguration((incoming_only,), (), (), ("send",))
+    [no_smtp] = service.discover()
+    assert no_smtp.allowed_mutations == ["send"] and not no_smtp.can_send

@@ -322,6 +322,7 @@ class LocalMetadataBackend:
             accounts=tuple(account.masked() for account in settings.get_accounts()),
             allowed_recipients=tuple(settings.allowed_recipients),
             allowed_senders=tuple(settings.allowed_senders),
+            allowed_mutations=tuple(settings.allowed_mutations),
         )
 
 

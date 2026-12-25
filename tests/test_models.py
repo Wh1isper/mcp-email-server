@@ -15,16 +15,15 @@ class TestEmailMetadata:
             message_id=None,
             subject="Test Subject",
             sender="test@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=datetime.now(UTC),
-            attachments=["file1.txt", "file2.pdf"],
         )
 
         assert email_data.subject == "Test Subject"
         assert email_data.sender == "test@example.com"
-        assert email_data.recipients == ["recipient@example.com"]
+        assert email_data.to == ["recipient@example.com"]
         assert isinstance(email_data.date, datetime)
-        assert email_data.attachments == ["file1.txt", "file2.pdf"]
+        assert "attachments" not in email_data.model_dump()
 
     def test_from_email(self):
         """Test from_email class method."""
@@ -33,7 +32,8 @@ class TestEmailMetadata:
             "email_id": "123",
             "subject": "Test Subject",
             "from": "test@example.com",
-            "to": ["recipient@example.com"],
+            "to": ["recipient@example.com", "copy@example.com"],
+            "to_addresses": ["recipient@example.com"],
             "date": now,
             "attachments": ["file1.txt", "file2.pdf"],
         }
@@ -42,9 +42,10 @@ class TestEmailMetadata:
 
         assert email_data.subject == "Test Subject"
         assert email_data.sender == "test@example.com"
-        assert email_data.recipients == ["recipient@example.com"]
+        assert email_data.to == ["recipient@example.com"]
+        assert email_data.cc == ["copy@example.com"]
         assert email_data.date == now
-        assert email_data.attachments == ["file1.txt", "file2.pdf"]
+        assert "attachments" not in email_data.model_dump()
 
     def test_from_email_with_message_id(self):
         """Test from_email extracts message_id when present."""
@@ -85,9 +86,8 @@ class TestEmailMetadataPageResponse:
             message_id=None,
             subject="Test Subject",
             sender="test@example.com",
-            recipients=["recipient@example.com"],
+            to=["recipient@example.com"],
             date=now,
-            attachments=[],
         )
 
         response = EmailMetadataPageResponse(
@@ -134,9 +134,8 @@ def test_email_metadata_includes_message_id():
         message_id="<abc123@example.com>",
         subject="Test",
         sender="sender@example.com",
-        recipients=["recipient@example.com"],
+        to=["recipient@example.com"],
         date=datetime.now(UTC),
-        attachments=[],
     )
     assert metadata.message_id == "<abc123@example.com>"
 
@@ -148,9 +147,8 @@ def test_email_metadata_message_id_optional():
         message_id=None,
         subject="Test",
         sender="sender@example.com",
-        recipients=["recipient@example.com"],
+        to=["recipient@example.com"],
         date=datetime.now(UTC),
-        attachments=[],
     )
     assert metadata.message_id is None
 
@@ -163,7 +161,7 @@ def test_email_body_response_includes_thread_headers_without_expanding_metadata(
         references="<root@example.com> <parent@example.com>",
         subject="Test",
         sender="sender@example.com",
-        recipients=["recipient@example.com"],
+        to=["recipient@example.com"],
         date=datetime.now(UTC),
         body="Test body",
         attachments=[],
@@ -181,7 +179,7 @@ def test_email_body_response_thread_headers_default_to_none():
         email_id="123",
         subject="Test",
         sender="sender@example.com",
-        recipients=["recipient@example.com"],
+        to=["recipient@example.com"],
         date=datetime.now(UTC),
         body="Test body",
         attachments=[],

@@ -117,11 +117,14 @@ source contracts in `tests/test_docs.py`. The fixture in
 `docs/scripts/published-headings.json` protects previously published fragments.
 
 `make test` combines coverage from the main pytest process and Python
-subprocesses, then enforces the 80% aggregate project baseline. Codecov also
-requires 80% coverage for changed lines. A focused diagnostic run may use
-`--cov-fail-under=0`, but the complete suite must pass the configured threshold
-before submission. Add tests for meaningful behavior and failure or security
-boundaries rather than percentage-only execution.
+subprocesses, then enforces the 80% aggregate project baseline. Codecov combines
+the `unittests` and `e2e` uploads and requires 80% coverage for changed lines.
+Use `MCP_EMAIL_SERVER_E2E_COVERAGE=1 make test-e2e` to reproduce the separate
+`coverage-e2e.xml` report locally, including coverage from the stdio server
+subprocesses. The E2E report does not enforce a standalone threshold. The
+complete unit suite must pass its configured threshold before submission.
+Add tests for meaningful behavior and failure or security boundaries rather
+than percentage-only execution.
 
 Frontend changes require Node 22.12 or later. Rebuild and stage the locked React
 assets before the Python checks:
