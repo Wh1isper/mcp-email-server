@@ -1,44 +1,35 @@
 ---
 title: "Email MCP Tool Reference: Search, Read, Draft, Send, and Organize"
-description: "Explore 21 bounded IMAP and SMTP MCP tools for mail workflows. Check inputs, results, account permissions, allowlists, and attachment limits."
+description: "Explore 23 bounded IMAP and SMTP MCP tools for mail workflows. Check inputs, results, account permissions, allowlists, and attachment limits."
 heading: "MCP Tools"
 headingId: mcp-tools
 ---
 
-mcp-email-server exposes bounded account discovery, message, mailbox, and
-composition operations as MCP tools. Tool schemas are generated from the running server, so the MCP client
-can inspect each parameter and response type directly.
+mcp-email-server exposes tools to discover accounts, search and read mail,
+compose and send messages, and organize mailboxes. Clients can inspect each
+parameter and response type in the running server's MCP catalog.
 
 ## Typical workflow {#typical-workflow}
 
-Most message workflows follow this sequence:
+1. Call `list_available_accounts` to select an `account_name` and check its
+   capabilities and mutation grants.
+2. Call `list_emails_metadata` to find mailbox-scoped `email_id` values. Results
+   keep `to` and `cc` separate. For message reads and both attachment tools,
+   choose either an exact `mailbox` or `mailbox_role` (`drafts`, `sent`, `archive`,
+   `junk`). Omit both for `INBOX`, and keep the returned mailbox with its UIDs.
+3. Call `get_emails_content` for messages whose bodies or attachment filenames
+   you need. It also returns system `flags`, `has_html` even without requesting
+   HTML, and optional `bcc` and `reply_to`. Treat inbound `reply_to` as an
+   untrusted reply-target candidate. Request attachment details for exact
+   selectors to use with either attachment tool.
+4. To revise or send a draft, use its UID and opaque `revision`. Content reads
+   supply a revision only for a live draft with known UIDVALIDITY and raw bytes.
+   Use the replacement UID and revision returned by `update_draft` for the next
+   operation.
 
-1. Call `list_available_accounts` to select an `account_name`.
-2. Call `list_emails_metadata` to search a mailbox and obtain `email_id` values.
-3. Pass those IDs to a read or mutation tool with the same mailbox name.
-4. Call `get_emails_content` only for messages whose bodies are needed.
-
-This separates lightweight metadata searches from potentially large body
-retrievals.
-
-MCP input schemas advertise the enforceable string and collection envelopes from
-the centralized application limits, including `maxLength`, `minItems`, and
-`maxItems` for account/mailbox names, UID collections, recipients, attachments,
-and flags. JSON Schema counts characters while the application limits UTF-8
-bytes, so every application service independently revalidates direct and MCP
-callers; aggregate recipient and payload limits also remain application-owned.
-
-Metadata listing, content retrieval, and both attachment tools accept
-`mailbox_role` (`drafts`, `sent`, `archive`, `junk`) instead of `mailbox`. When
-neither is supplied, the server uses `INBOX`. The `mailbox` returned by a read
-owns the returned UIDs. Read results separate `to` and `cc`. Only content
-returns attachment filenames, optional `bcc` and untrusted `reply_to`, system
-`flags`, and `has_html`, even when HTML was not requested. A `revision` is opaque
-and only returned for an observed live draft with known UIDVALIDITY and raw bytes.
-
-Compose tools use `to` for To, `cc` for Cc, and `bcc` for Bcc. Old `recipients`
-arguments (even alongside `to`) and the old `html` boolean are rejected before
-any changes; use `to` and `html_body` instead.
+MCP schemas document bounds such as `maxLength`, `minItems`, and `maxItems`.
+Application services also enforce UTF-8 byte limits and aggregate recipient and
+payload limits for both MCP and direct callers.
 
 ## `email_command`: advanced protocol operations {#email_command-advanced-protocol-operations}
 
@@ -541,19 +532,29 @@ a configured tag. An omitted `writable` value is reported as `false`.
 
 ## Composing messages {#composing-messages}
 
-`send_email`, `forward_email`, `save_draft`, and `save_to_mailbox` accept `from_address`,
-a single bare address such as `support@example.com`. Check `allowed_from_addresses` in
-`list_available_accounts` or `email://{account_name}`. On a reply, prefer the matching original
-recipient if permitted. Omit the argument to use the account’s primary identity. The server
-selects the display name and uses the same address for `From`, SMTP `MAIL FROM`, and the
-Message-ID domain. Provider-side send-as permissions still apply.
+Set To, Cc, and Bcc separately using `to`, `cc`, and `bcc`. Every supplied
+address must match the recipient allowlist. Use `body` for plain text and
+`html_body` for HTML with `send_email`, `save_draft`, and `save_to_mailbox`;
+provide at least one, or both for `multipart/alternative`. `update_draft`
+accepts edits to either body field and requires both when replacing an existing
+alternative. `forward_email` takes an optional plain-text `body` note above the
+recomposed forward.
+
+All five tools accept `from_address`, a single bare address such as
+`support@example.com`. Check `allowed_from_addresses` in
+`list_available_accounts` or `email://{account_name}`. On a reply, prefer the
+matching original recipient if permitted. `update_draft` preserves the draft's
+existing `From` when omitted; the other four tools use the account's primary
+identity. The server selects the display name and uses the selected address for
+`From`, SMTP `MAIL FROM`, and the Message-ID domain as applicable. Provider-side
+send-as permissions still apply.
 
 ### `send_email` {#send_email}
 
 Sends a message through the selected account's SMTP server. It supports:
 
 - To, CC, and BCC recipients.
-- `body` (plain text), `html_body` (HTML), or both for `multipart/alternative`. The former `html` switch is removed.
+- `body` (plain text), `html_body` (HTML), or both for `multipart/alternative`.
 - Attachments from file paths available to the server process. Relative paths use the process working directory; absolute paths are recommended.
 - `Reply-To`, `In-Reply-To`, and `References` headers.
 
@@ -609,7 +610,7 @@ parts to downgrade them. Both transport failures occur before `MAIL FROM`,
 `RCPT TO`, or message data is sent.
 
 Saving the Sent copy is a second IMAP effect and is reported in its own
-`sent-copy` section; a failed or unknown copy never changes an accepted delivery
+`sent_copy` field; a failed or unknown copy never changes an accepted delivery
 into a failure. A successful-message-only Sent copy is permitted by `send`
 without a separate `append` grant, but the effective `send` grant and other policy
 are checked again before copying. Do not retry the whole send to repair a Sent copy. Sent-copy
@@ -639,8 +640,7 @@ of the assembled message: `subject`, `to`, `cc`, optional `bcc`, `has_html`, and
 `attachment_details` with current `outer:<n>` selectors. With
 `APPENDUID`, it returns a UID and revision ready for `update_draft`. Otherwise,
 find the draft by Message-ID and obtain its current revision with a content read.
-All compose tools support `body` and `html_body` independently and a `reply_to`
-header. At least one body field is required on create/send.
+Set `reply_to` to include an outbound Reply-To header.
 
 ### `update_draft` {#update_draft}
 
@@ -681,7 +681,7 @@ works without SMTP and requires `append`, even for a draft destination. Use
 `save_draft` for draft-only permission; this general tool is useful for templates
 or explicit placements. It shares recipient,
 body, Reply-To, attachment, and threading fields with `send_email`, and adds
-`mailbox` and `flags`. For all compose tools, simple
+`mailbox` and `flags`. For tools that accept threading fields, simple
 Message-IDs in `in_reply_to` and `references` may be supplied with or without
 angle brackets. The server adds missing brackets to each simple whitespace-separated
 ID when constructing the RFC headers and does not double-wrap bracketed IDs.
@@ -765,8 +765,8 @@ limit is rejected after the read; forward its text with
 `include_attachments=false` instead. Only parts the server classifies as
 attachments are re-attached — an inline part with no filename and no attachment
 disposition (for example a `Content-ID` image referenced by an HTML body) is
-not carried, matching what the metadata and content tools report as
-attachments. The quoting block reports the source's own Date header and omits
+not carried. Use `get_emails_content` to inspect the source message's attachment
+filenames. The quoting block reports the source's own Date header and omits
 the line entirely when the source has none.
 
 The tool is always present in the stable MCP catalog. The selected
@@ -791,7 +791,7 @@ against the freshly resolved sender policy before SMTP. Sent-copy follows the
 same post-delivery authority rules as `send_email`. If the source message cannot
 be read, the call fails before any SMTP session is opened, so a forward is never
 delivered without the content and attachments it was supposed to carry. Delivery
-and sent-copy outcomes are reported separately under the same rules as
+and `sent_copy` outcomes are reported separately under the same rules as
 `send_email`, and an ambiguous SMTP outcome is reported `unknown` and is never
 replayed automatically. The forwarded message's `Message-Id` is reported under
 the same rule: named once the provider accepted the message data, and omitted

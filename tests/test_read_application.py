@@ -351,6 +351,41 @@ async def test_attachment_role_rechecks_authority_after_discovery_and_fetch(down
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("download", [True, False])
+@pytest.mark.parametrize("configured", [True, False])
+async def test_attachment_roles_resolve_verified_folder_for_exact_uid(download, configured):
+    account = replace(_account(downloads=True, content=True), drafts_mailbox="Custom Drafts" if configured else None)
+    authority, factory, provider = _ports(initial=account)
+    provider.list_mailboxes = AsyncMock(
+        return_value=[MailboxInfo(name="Server Drafts", delimiter="/", flags=[r"\Drafts"])]
+    )
+    payload = AttachmentPayload("1", "document.pdf", "application/pdf", b"pdf")
+    provider.fetch_attachment = AsyncMock(return_value=payload)
+    artifacts = Mock(
+        preflight=AsyncMock(return_value="/out/report.pdf"), write=AsyncMock(return_value="/out/report.pdf")
+    )
+    service = (
+        AttachmentDownloadService(authority, factory, artifacts)
+        if download
+        else AttachmentContentService(authority, factory)
+    )
+    command = DownloadAttachmentCommand("work", "1", "document.pdf", mailbox_role="drafts")
+
+    result = await service.execute(command)
+
+    assert provider.list_mailboxes.await_count == int(not configured)
+    provider.fetch_attachment.assert_awaited_once_with(
+        replace(command, mailbox="Custom Drafts" if configured else "Server Drafts", mailbox_role=None), account
+    )
+    if download:
+        assert result.saved_path == "/out/report.pdf"
+        artifacts.write.assert_awaited_once_with("/out/report.pdf", payload)
+    else:
+        assert result is payload
+        artifacts.write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_attachment_service_denies_cached_disabled_policy_before_open() -> None:
     authority, factory, _provider = _ports(initial=_account(downloads=False))
 

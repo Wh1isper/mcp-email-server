@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import BlobResourceContents, CallToolResult, EmbeddedResource, TextContent
 
 from mcp_email_server import app as app_module
@@ -54,6 +55,7 @@ from mcp_email_server.emails.models import (
     MailboxInfo,
 )
 from mcp_email_server.emails.mutation_results import DraftMutationResult
+from mcp_email_server.emails.revision import DraftConflictError
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
 # RFC 5322 msg-id shape, as an external journal would look for it in the response.
@@ -1493,6 +1495,93 @@ async def test_attachment_tools_preserve_exact_mailbox_and_reject_role_with_it(t
         handler.assert_not_awaited()
         await app_module.mcp.call_tool(tool, arguments)
     assert handler.await_args.args[0].mailbox == mailbox
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["get_attachment_content", "download_attachment"])
+async def test_attachment_mcp_passes_mailbox_role_to_application(tool):
+    arguments = {"account_name": "work", "email_id": "7", "attachment_name": "report.pdf", "mailbox_role": "drafts"}
+    with patch.object(app_module, "get_application_runtime") as runtime:
+        service = (
+            runtime.return_value.reads.attachment_content
+            if tool == "get_attachment_content"
+            else runtime.return_value.reads.attachments
+        )
+        service.execute = AsyncMock(
+            return_value=(
+                AttachmentPayload("7", "report.pdf", "application/pdf", b"pdf")
+                if tool == "get_attachment_content"
+                else AttachmentDownloadResponse(
+                    email_id="7",
+                    attachment_name="report.pdf",
+                    mime_type="application/pdf",
+                    size=3,
+                    saved_path="/out/report.pdf",
+                )
+            )
+        )
+        await app_module.mcp.call_tool(tool, arguments)
+    service.execute.assert_awaited_once()
+    command = service.execute.await_args.args[0]
+    assert command.mailbox_role == "drafts" and command.mailbox is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "extra", "error"),
+    [
+        ("update_draft", {"mailbox": "INBOX"}, "resolved Drafts mailbox"),
+        ("update_draft", {"mailbox_role": "sent"}, "resolved Drafts mailbox"),
+        ("update_draft", {"flags": []}, "fixed Draft flag"),
+        ("update_draft", {"remove_attachment_ids": ["decrypted:1"]}, "outer"),
+        ("update_draft", {"remove_attachment_ids": ["outer:0"]}, "outer"),
+        ("send_draft", {"body": "do not override"}, "accepts only"),
+    ],
+)
+async def test_draft_mcp_rejects_unsupported_overrides_before_running_service(tool, extra, error):
+    with patch.object(app_module, "get_application_runtime") as runtime:
+        exception = ToolError if "remove_attachment_ids" in extra else ValueError
+        with pytest.raises(exception, match=error):
+            await app_module.mcp.call_tool(
+                tool, {"account_name": "work", "email_id": "7", "expected_revision": "rev1_original", **extra}
+            )
+        runtime.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("tool", "service"), [("update_draft", "update"), ("send_draft", "send")])
+async def test_draft_mcp_conflict_reports_original_uid_and_how_to_recover(tool, service):
+    invoke = AsyncMock(side_effect=DraftConflictError())
+    options = {"body": "Edited"} if tool == "update_draft" else {}
+    with patch.object(app_module, "get_application_runtime") as runtime:
+        setattr(runtime.return_value.mutations.draft_lifecycle, service, invoke)
+        with pytest.raises(DraftConflictError, match="conflict: draft UID 7") as error:
+            await getattr(app_module, tool)("work", "7", "rev1_original", **options)
+    assert "no changes made" in str(error.value)
+    assert "get_emails_content(mailbox_role='drafts', include_html=true)" in str(error.value)
+    invoke.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "unknown"])
+async def test_save_draft_returns_only_authoritative_effect_evidence(status):
+    outcome = AppendMutationOutcome(
+        status, "", mailbox="Drafts", detail="provider-timeout" if status == "unknown" else "rejected"
+    )
+    with patch.object(app_module, "get_application_runtime") as runtime:
+        runtime.return_value.mutations.save_draft.execute = AsyncMock(return_value=outcome)
+        if status == "failed":
+            with pytest.raises(ValueError, match="draft_save_failed: rejected"):
+                await app_module.save_draft("work", "New draft", body="text")
+        else:
+            result = await app_module.save_draft("work", "New draft", body="text")
+            assert (result.status, result.email_id, result.revision, result.reconciliation_needed) == (
+                "unknown",
+                None,
+                None,
+                True,
+            )
+            assert result.subject == "New draft" and result.warnings
 
 
 @pytest.mark.asyncio

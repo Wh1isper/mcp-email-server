@@ -8,6 +8,7 @@ from mcp_email_server.application.limits import APPLICATION_LIMITS
 # The raw message byte ceiling is smaller than the largest supported ordinal.
 ATTACHMENT_ID_PATTERN = r"^(?:outer|decrypted):[1-9][0-9]{0,7}$"
 AttachmentID = Annotated[str, Field(max_length=18, pattern=ATTACHMENT_ID_PATTERN)]
+OuterAttachmentID = Annotated[str, Field(max_length=14, pattern=r"^outer:[1-9][0-9]{0,7}$")]
 EmailTag = Annotated[str, Field(max_length=APPLICATION_LIMITS.flag_bytes)]
 _CalendarScalar = Annotated[str, Field(max_length=APPLICATION_LIMITS.calendar_scalar_chars)]
 

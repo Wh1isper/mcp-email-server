@@ -147,8 +147,15 @@ jobs:
       - name: Set up the environment
         uses: ./.github/actions/setup-python-env
 
-      - name: Run GreenMail E2E baseline
-        run: make test-e2e
+      - name: Run GreenMail E2E with subprocess coverage
+        run: MCP_EMAIL_SERVER_E2E_COVERAGE=1 make test-e2e
+
+      - name: Upload GreenMail coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage-e2e.xml
+          flags: e2e
+          disable_search: true
 
   windows-native:
     name: ${{ matrix.python-version == '3.13' && 'Native Windows NTFS security and full runtime' || 'Native Windows NTFS security and full runtime (3.15)' }}
@@ -277,3 +284,5 @@ jobs:
       - name: Upload coverage reports to Codecov with GitHub Action on Python 3.13
         uses: codecov/codecov-action@v4
         if: ${{ matrix.python-version == '3.13' }}
+        with:
+          flags: unittests

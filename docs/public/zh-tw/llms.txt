@@ -11,4 +11,4 @@
 - [電子郵件供應商](https://mcp-email-server.wh1isper.top/zh-tw/providers/)
 - [安全性](https://mcp-email-server.wh1isper.top/zh-tw/security/)
 
-`save_draft`, `update_draft`, `send_draft`. 草稿版本識別碼綁定帳戶、資料夾及郵件版本，本身不授予權限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。只有 `draft` 權限時只能建立草稿。SMTP 部分成功或結果不明時會保留原草稿，重試前請先核對。 撰寫郵件時請使用 `to`、`cc` 和 `bcc`；舊參數 `recipients` 會被拒絕。只有具備完整版本證據的有效草稿才會傳回 `revision`。
+`save_draft`, `update_draft`, `send_draft`. 草稿版本識別碼綁定帳戶、資料夾及郵件版本，本身不授予權限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。只有 `draft` 權限時只能建立草稿。SMTP 部分成功或結果不明時會保留原草稿，重試前請先核對。 撰寫郵件時請使用 `to`、`cc` 和 `bcc`。只有具備完整版本證據的有效草稿才會傳回 `revision`。

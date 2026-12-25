@@ -559,9 +559,9 @@ free-form rejection explanation is required.
 
 ## SMTP delivery succeeds but saving to Sent fails {#smtp-delivery-succeeds-but-saving-to-sent-fails}
 
-SMTP delivery and the IMAP append are separate operations. A tagged result can
-therefore show accepted recipients together with `sent-copy: failed` or
-`sent-copy: unknown`. Do not resend the message to repair the copy. List the
+SMTP delivery and the IMAP append are separate operations. A result can show
+accepted recipients while `sent_copy.status` is `failed` or `unknown`. Do not
+resend the message to repair the copy. List the
 provider's folders with `list_mailboxes`, then configure the exact folder:
 
 ```toml

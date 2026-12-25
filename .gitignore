@@ -45,9 +45,12 @@ htmlcov/
 .nox/
 .coverage
 .coverage.*
+/.coverage-e2e
+/.coverage-e2e.*
 .cache
 nosetests.xml
 coverage.xml
+/coverage-e2e.xml
 *.cover
 *.py,cover
 .hypothesis/

@@ -68,6 +68,7 @@ from mcp_email_server.emails.models import (
     EmailContentBatchResponse,
     EmailMetadataPageResponse,
     MailboxInfo,
+    OuterAttachmentID,
 )
 from mcp_email_server.emails.mutation_results import (
     AppendMutationResult,
@@ -905,8 +906,8 @@ async def forward_email(
 
 @mcp.tool(
     description="Compose an email and save it to an IMAP folder (e.g., Drafts). "
-    "Shares recipient, body, attachment, and threading parameters with send_email; "
-    "adds mailbox and flags, and does not support reply_to. "
+    "Shares recipient, body, attachment, reply_to, and threading parameters with send_email; "
+    "adds mailbox and flags. "
     "Default folder is Drafts with \\Draft and \\Seen flags. "
     "Pure IMAP operation — works without SMTP configuration. An ambiguous APPEND is reported as unknown "
     "and is not retried automatically.",
@@ -1189,7 +1190,7 @@ async def update_draft(
         Field(max_length=APPLICATION_LIMITS.attachments, description="Local file paths on the server host to attach."),
     ] = None,
     remove_attachment_ids: Annotated[
-        list[AttachmentID] | None,
+        list[OuterAttachmentID] | None,
         Field(
             max_length=APPLICATION_LIMITS.attachments, description="outer:<n> attachment IDs from the current draft."
         ),

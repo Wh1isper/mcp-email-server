@@ -130,8 +130,10 @@ and output.
 Do not write unrelated output to stdout when wrapping a stdio server process,
 because stdout carries newline-delimited UTF-8 MCP JSON-RPC frames. Local Email
 App V2 rejects malformed UTF-8/JSON and frames larger than 2 MiB with bounded,
-redacted diagnostics, remains usable after a rejected frame, propagates MCP
-cancellation, and cancels in-flight work before cleanup on EOF.
+redacted diagnostics, remains usable after a rejected frame, and propagates MCP
+cancellation. On input EOF, it gives completed responses a bounded window to
+flush to stdout before shutdown; unfinished requests are canceled after a short
+grace period.
 
 The process resolves the bootstrap mode at startup. An explicitly selected
 managed mode loads only the exact supported catalog schema and its active secret

@@ -1984,7 +1984,7 @@
         },
         {
             "name": "save_to_mailbox",
-            "description": "Compose an email and save it to an IMAP folder (e.g., Drafts). Shares recipient, body, attachment, and threading parameters with send_email; adds mailbox and flags, and does not support reply_to. Default folder is Drafts with \\Draft and \\Seen flags. Pure IMAP operation — works without SMTP configuration. An ambiguous APPEND is reported as unknown and is not retried automatically.",
+            "description": "Compose an email and save it to an IMAP folder (e.g., Drafts). Shares recipient, body, attachment, reply_to, and threading parameters with send_email; adds mailbox and flags. Default folder is Drafts with \\Draft and \\Seen flags. Pure IMAP operation — works without SMTP configuration. An ambiguous APPEND is reported as unknown and is not retried automatically.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -2772,8 +2772,8 @@
                         "anyOf": [
                             {
                                 "items": {
-                                    "maxLength": 18,
-                                    "pattern": "^(?:outer|decrypted):[1-9][0-9]{0,7}$",
+                                    "maxLength": 14,
+                                    "pattern": "^outer:[1-9][0-9]{0,7}$",
                                     "type": "string"
                                 },
                                 "maxItems": 20,

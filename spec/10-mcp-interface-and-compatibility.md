@@ -246,6 +246,8 @@ In stdio mode:
 - malformed UTF-8/JSON and frames above the production-owned 2 MiB stdio
   ceiling produce bounded, redacted handling without echoing input;
 - request cancellation is propagated to application checkpoints;
+- on input EOF, cancel unfinished requests after a short grace period; if the
+  server has finished handing off responses, allow a bounded drain for stdout;
 - EOF, cancellation, initialization failure, and normal shutdown close all
   constructed resources;
 - no browser UI, bootstrap token, HTTP route, or management server starts.

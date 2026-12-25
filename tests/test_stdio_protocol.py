@@ -11,7 +11,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
+from mcp import types
+from mcp.shared.message import SessionMessage
 
 from mcp_email_server import stdio as stdio_module
 from mcp_email_server.application.limits import APPLICATION_LIMITS
@@ -181,6 +184,55 @@ async def test_raw_stdio_initialization_catalog_stdout_purity_and_idle_eof(tmp_p
         await server.close_stdin()
         assert await server.wait() == 0
         assert all(frame["jsonrpc"] == "2.0" for frame in server.frames)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slow_teardown", [False, True])
+async def test_stdio_drains_a_large_response_after_immediate_input_eof(tmp_path, monkeypatch, slow_teardown):
+    result = {"data": "x" * (128 * 1024)}
+    message = SessionMessage(types.JSONRPCMessage(types.JSONRPCResponse(jsonrpc="2.0", id=2, result=result)))
+    waiting_for_stdout = anyio.Event()
+    resume_stdout = anyio.Event()
+    written = bytearray()
+
+    async def stdin_reader(stream, eof, _descriptor, _readiness):
+        async with stream:
+            await waiting_for_stdout.wait()
+        eof.set()
+
+    async def run_server(_server, incoming, outgoing, done):
+        async with incoming, outgoing:
+            await outgoing.send(message)
+        if slow_teardown:
+            # A session can close its outgoing stream before its lifespan exits.
+            with anyio.CancelScope(shield=True):
+                await resume_stdout.wait()
+        done.set()
+
+    async def write_payload(_descriptor, payload, *, use_readiness):
+        written.extend(payload[: 64 * 1024])
+        waiting_for_stdout.set()
+        await resume_stdout.wait()
+        written.extend(payload[64 * 1024 :])
+
+    monkeypatch.setattr(stdio_module, "_stdin_reader", stdin_reader)
+    monkeypatch.setattr(stdio_module, "_run_server", run_server)
+    monkeypatch.setattr(stdio_module, "_write_payload", write_payload)
+    with (tmp_path / "stdio-fd").open("w+b") as stdio:
+        with monkeypatch.context() as scoped:
+            scoped.setattr(stdio_module, "sys", type("Stdio", (), {"stdin": stdio, "stdout": stdio}))
+            with anyio.fail_after(2):
+                async with anyio.create_task_group() as tasks:
+                    tasks.start_soon(stdio_module.run_bounded_stdio_async, None)
+                    await waiting_for_stdout.wait()
+                    # Leave stdout blocked until the completed response has been handed off.
+                    await anyio.wait_all_tasks_blocked()
+                    if slow_teardown:
+                        await anyio.sleep(0.30)  # Exceed the short grace period while the lifespan is still open.
+                    resume_stdout.set()
+
+    assert written.endswith(b"\n")
+    assert json.loads(written) == {"jsonrpc": "2.0", "id": 2, "result": result}
 
 
 @pytest.mark.asyncio

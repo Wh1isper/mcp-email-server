@@ -9,6 +9,7 @@ from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.policy import SMTP
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -16,12 +17,16 @@ import aioimaplib
 import pytest
 from aioimaplib.aioimaplib import SELECTED, IMAP4ClientProtocol, Response
 
+from mcp_email_server.adapters import mutations as adapter_module
 from mcp_email_server.application import limits as limits_module
 from mcp_email_server.application.mutations import (
+    DeliveryMutationOutcome,
     DraftLifecycleService,
     DraftTarget,
     MutationAccountSnapshot,
     MutationProviderAccess,
+    SentCopyMutationOutcome,
+    TargetMutationOutcome,
     UpdateDraftCommand,
 )
 from mcp_email_server.emails import draft_imap, mime_document
@@ -29,7 +34,9 @@ from mcp_email_server.emails.classic import EmailClient, MetadataProviderObserva
 from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
 from mcp_email_server.emails.mime_document import (
     DraftEdits,
+    DraftWriteEvidence,
     compose_body,
+    draft_addresses,
     draft_summary,
     parse_document,
     revise_draft,
@@ -119,6 +126,8 @@ def test_revision_preserves_webmail_topologies(topology):
         ("alt", {"body": "changed"}, "include_html=true"),
         ("alt", {"html_body": "changed"}, "include_html=true"),
         ("html", {"body": "changed"}, "clear_html=true"),
+        ("html", {"clear_html": True}, "pass body with clear_html"),
+        ("plain", {"clear_html": True, "html_body": "changed"}, "mutually exclusive"),
         ("plain", {"html_body": "changed"}, "pass body"),
         ("related", {"clear_html": True}, "inline media"),
         ("nested", {"clear_html": True}, "inline media"),
@@ -161,6 +170,45 @@ def test_revision_clear_html_and_replace_attachment_or_recipient():
 def test_protected_or_defective_mime_rejected(raw):
     with pytest.raises(ValueError, match="unsupported_draft"):
         _revise(raw, subject="updated")
+
+
+@pytest.mark.parametrize(
+    ("headers", "error"),
+    [
+        ({"To": "incomplete"}, "To must contain complete email addresses"),
+        ({"From": "one@example.test, two@example.test"}, "exactly one sender address"),
+        ({"From": "one@example.test", "Sender": "two@example.test"}, "Sender must match"),
+    ],
+)
+def test_draft_address_parsing_rejects_ambiguous_or_incomplete_envelope(headers, error):
+    message = EmailMessage()
+    if "From" not in headers:
+        message["From"] = "one@example.test"
+    for field, value in headers.items():
+        message[field] = value
+    with pytest.raises(ValueError, match=error):
+        draft_addresses(message)
+
+
+def test_draft_body_converts_plain_and_html_without_losing_the_requested_variant():
+    plain = _revise(_raw(_webmail("html")), clear_html=True, body="Plain now")
+    alternative = _revise(_raw(_webmail("plain")), body="new plain", html_body="<p>new HTML</p>")
+    assert parse_document(plain.raw).get_payload(decode=True) == b"Plain now"
+    assert [part.get_content_type() for part in parse_document(alternative.raw).walk()] == [
+        "multipart/alternative",
+        "text/plain",
+        "text/html",
+    ]
+
+
+def test_exact_draft_submission_rejects_unreportable_headers():
+    with pytest.raises(ValueError, match="CRLF framing"):
+        submission_bytes(b"Subject: bad framing\n\nbody")
+    message = EmailMessage()
+    assert submission_message_id(message) is None
+    message["Message-ID"] = "not a message-id"
+    with pytest.raises(ValueError, match="Message-ID cannot be reported"):
+        submission_message_id(message)
 
 
 def test_body_composition_and_rfc2045_container():
@@ -357,6 +405,192 @@ async def test_send_draft_rechecks_authority_and_never_cleans_up_after_smtp_time
     provider.cleanup_draft.assert_not_awaited()
     assert providers.open.call_count == 2
     projections.open.assert_not_called()
+
+
+@pytest.fixture
+def lifecycle_ports(monkeypatch):
+    account = MutationAccountSnapshot(
+        "primary",
+        "managed",
+        (),
+        ("*@example.test",),
+        False,
+        can_send=True,
+        email_address="original@example.test",
+        full_name="Original",
+        drafts_mailbox="Drafts",
+        allowed_mutations=("draft", "send", "delete"),
+    )
+    raw = _raw(_webmail("plain"))
+    read = AsyncMock(return_value=raw)
+    write = AsyncMock(return_value=DraftWriteEvidence("succeeded", "18", "rev1_new"))
+    cleanup = AsyncMock(return_value="deleted")
+    monkeypatch.setattr(adapter_module, "read_draft", read)
+    monkeypatch.setattr(adapter_module, "write_revision", write)
+    monkeypatch.setattr(adapter_module, "clean_original", cleanup)
+    handler = MagicMock(save_to_sent=True, sent_folder_name="Sent")
+    handler.incoming_client.load_attachment_parts.return_value = ()
+    sent_copy = AsyncMock(return_value=SentCopyMutationOutcome("succeeded", "Sent", email_id="30"))
+    handler.incoming_client.append_to_sent_with_outcome = sent_copy
+    submit = AsyncMock()
+    handler.outgoing_client.submit_message_with_outcome = submit
+    accounts = MagicMock()
+    accounts.resolve.return_value = account
+    provider = adapter_module.ClassicMutationProvider(handler)
+    providers = MagicMock()
+    providers.open.return_value = MutationProviderAccess(account, provider)
+    invalidate = AsyncMock()
+    projections = MagicMock(open=AsyncMock(return_value=SimpleNamespace(invalidate=invalidate)))
+    return SimpleNamespace(
+        raw=raw,
+        account=account,
+        providers=providers,
+        provider=provider,
+        handler=handler,
+        service=DraftLifecycleService(accounts, providers, projections),
+        read=read,
+        write=write,
+        cleanup=cleanup,
+        invalidate=invalidate,
+        submit=submit,
+        sent_copy=sent_copy,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scenario", "cleanup_status", "reconcile"),
+    [
+        ("replace", "replaced", False),
+        ("unverified", "skipped_unverified", True),
+        ("append", "deleted", False),
+        ("unknown", None, True),
+        ("write-timeout", None, True),
+        ("cleanup-timeout", "unknown", True),
+        ("cleanup-conflict", "skipped_conflict", True),
+        ("revoked-delete", "failed", True),
+        ("projection-error", "deleted", True),
+    ],
+)
+async def test_update_draft_reports_independent_write_cleanup_and_projection_outcomes(
+    lifecycle_ports, monkeypatch, scenario, cleanup_status, reconcile
+):
+    ports = lifecycle_ports
+    if scenario == "replace":
+        ports.write.return_value = DraftWriteEvidence("succeeded", "18", "rev1_new", replaced=True)
+    elif scenario == "unverified":
+        ports.write.return_value = DraftWriteEvidence("succeeded")
+    elif scenario == "unknown":
+        ports.write.return_value = DraftWriteEvidence("unknown")
+    elif scenario in {"write-timeout", "cleanup-timeout"}:
+        # Inject the timeout at the application port; the adapter handles provider-side ambiguity separately.
+        name = "write_draft" if scenario == "write-timeout" else "cleanup_draft"
+        monkeypatch.setattr(ports.provider, name, AsyncMock(side_effect=TimeoutError))
+    elif scenario == "cleanup-conflict":
+        ports.cleanup.side_effect = DraftConflictError()
+    elif scenario == "revoked-delete":
+        access = ports.providers.open.return_value
+        changed = replace(ports.account, allowed_mutations=("draft", "send"))
+        ports.providers.open.side_effect = [access, access, MutationProviderAccess(changed, ports.provider)]
+    elif scenario == "projection-error":
+        ports.invalidate.side_effect = RuntimeError("unavailable")
+    command = UpdateDraftCommand(
+        "primary", "17", "rev1_original", subject="Edited", from_address="original@example.test"
+    )
+
+    result = await ports.service.update(command)
+
+    assert (result.status, result.cleanup_status, result.reconciliation_needed) == (
+        "unknown" if scenario in {"unknown", "write-timeout"} else "succeeded",
+        cleanup_status,
+        reconcile,
+    )
+    assert result.subject == "Edited" and result.previous_email_id == "17"
+    assert result.to == ["old@example.test"] and result.bcc == ["hidden@example.test"]
+    ports.read.assert_awaited_once_with(ports.handler.incoming_client, "Drafts", "17", "rev1_original", ())
+    ports.invalidate.assert_awaited_once_with(("Drafts",))
+    assert ports.write.await_count == int(scenario != "write-timeout")
+    assert ports.cleanup.await_count == int(scenario in {"append", "cleanup-conflict", "projection-error"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("scenario", "exception"),
+    [
+        ("read-conflict", DraftConflictError),
+        ("changed-binding", DraftConflictError),
+        ("revoked-delete", PermissionError),
+        ("busy", ValueError),
+    ],
+)
+async def test_update_draft_stops_before_write_on_conflict_or_changed_authority(lifecycle_ports, scenario, exception):
+    ports = lifecycle_ports
+    command = UpdateDraftCommand("primary", "17", "rev1_original", subject="Edited")
+    if scenario == "read-conflict":
+        ports.read.side_effect = DraftConflictError()
+    elif scenario in {"changed-binding", "revoked-delete"}:
+        access = ports.providers.open.return_value
+        changed = (
+            replace(ports.account, incoming_fingerprint="different")
+            if scenario == "changed-binding"
+            else replace(ports.account, allowed_mutations=("draft",))
+        )
+        ports.providers.open.side_effect = [access, MutationProviderAccess(changed, ports.provider)]
+    if scenario == "busy":
+        async with ports.service._lock(command):
+            with pytest.raises(exception, match="draft_busy"):
+                await ports.service.update(command)
+    else:
+        with pytest.raises(exception):
+            await ports.service.update(command)
+
+    ports.write.assert_not_awaited()
+    ports.cleanup.assert_not_awaited()
+    ports.invalidate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("deliveries", "sent_status", "cleanup_outcome"),
+    [
+        (("succeeded", "succeeded"), "succeeded", "deleted"),
+        (("succeeded", "succeeded"), "unknown", "skipped_conflict"),
+        (("succeeded", "failed"), "succeeded", None),
+        (("failed", "failed"), "skipped", None),
+    ],
+)
+async def test_send_draft_keeps_bcc_off_wire_and_reports_delivery_copy_and_cleanup_separately(
+    lifecycle_ports, deliveries, sent_status, cleanup_outcome
+):
+    ports = lifecycle_ports
+    addresses = ["old@example.test", "hidden@example.test"]
+    accepted = "succeeded" in deliveries
+    ports.submit.return_value = DeliveryMutationOutcome(
+        tuple(TargetMutationOutcome(target, status) for target, status in zip(addresses, deliveries, strict=True)),
+        parse_document(ports.raw) if accepted else None,
+        "<original@example.test>" if accepted else None,
+    )
+    if sent_status == "unknown":
+        ports.sent_copy.return_value = SentCopyMutationOutcome("unknown", "Sent")
+    ports.cleanup.return_value = cleanup_outcome
+
+    result = await ports.service.send(DraftTarget("primary", "17", "rev1_original"))
+
+    assert [entry.status for entry in result.delivery] == list(deliveries)
+    assert (result.sent_copy.status, result.draft_cleanup_status) == (sent_status, cleanup_outcome)
+    assert result.reconciliation_needed is (accepted and cleanup_outcome != "deleted")
+    args, kwargs = ports.submit.await_args
+    assert args[1:] == ("original@example.test", addresses, addresses)
+    assert b"Bcc:" not in kwargs["wire_bytes"]
+    assert ports.sent_copy.await_count == int(accepted)
+    if accepted:
+        assert ports.sent_copy.await_args.args[0]["Bcc"] == addresses[1]
+    if sent_status == "succeeded":
+        assert result.sent_copy.email_id == "30"
+    assert ports.cleanup.await_count == int(cleanup_outcome is not None)
+    assert [call.args[0] for call in ports.invalidate.await_args_list] == (
+        [("Sent",)] * int(accepted) + [("Drafts",)] * int(cleanup_outcome is not None)
+    )
 
 
 @pytest.mark.asyncio

@@ -41,6 +41,12 @@ IMAP_PORT = int(os.environ.get("MCP_EMAIL_SERVER_E2E_IMAP_PORT", "3143"))
 ALICE = ("alice@example.test", "alice-password")
 BOB = ("bob@example.test", "bob-password")
 
+
+def _server_environment() -> dict[str, str]:
+    # Isolate application settings while inheriting coverage.py and pytest-cov's subprocess environment.
+    return {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+
+
 CONFIG_TEMPLATE = f"""credential_storage = "plaintext"
 enable_attachment_download = true
 enable_attachment_content = true
@@ -370,7 +376,7 @@ async def test_managed_cli_setup_restart_and_stdio_list_mailboxes_against_greenm
     keyring_path = app_dir / "e2e-keyring.sqlite3"
     console_script = Path(sys.executable).with_name("mcp-email-server")
     assert console_script.is_file()
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_E2E_KEYRING_PATH": str(keyring_path),
@@ -694,7 +700,7 @@ async def test_explicit_legacy_import_preview_apply_and_managed_stdio_against_gr
     database = app_dir / "catalog.sqlite3"
     keyring_path = app_dir / "e2e-keyring.sqlite3"
     console_script = Path(sys.executable).with_name("mcp-email-server")
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_E2E_KEYRING_PATH": str(keyring_path),
@@ -771,7 +777,7 @@ async def test_managed_stdio_missing_database_fails_closed_without_legacy_fallba
     database = app_dir / "catalog.sqlite3"
     keyring_path = app_dir / "e2e-keyring.sqlite3"
     console_script = Path(sys.executable).with_name("mcp-email-server")
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_E2E_KEYRING_PATH": str(keyring_path),
@@ -856,7 +862,7 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
     )
     config_path.write_text(config, encoding="utf-8")
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config_path)
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=server_env, cwd=Path.cwd()
@@ -916,7 +922,7 @@ async def test_read_duplicate_attachments_by_id_over_stdio(tmp_path: Path) -> No
     config_path = tmp_path / "config.toml"
     config_path.write_text(CONFIG_TEMPLATE, encoding="utf-8")
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config_path)
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=server_env, cwd=Path.cwd()
@@ -1010,7 +1016,7 @@ async def test_content_headers_and_calendar_over_stdio_against_greenmail(tmp_pat
     config_path = tmp_path / "config.toml"
     config_path.write_text(CONFIG_TEMPLATE)
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_CREDENTIAL_STORAGE": "plaintext",
@@ -1074,7 +1080,7 @@ async def test_local_to_search_cache_restart_and_append_against_greenmail(tmp_pa
     config_path.write_text(CONFIG_TEMPLATE)
     config_path.chmod(0o600)
     database = tmp_path / "db.sqlite3"
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_CREDENTIAL_STORAGE": "plaintext",
@@ -1150,7 +1156,7 @@ async def test_metadata_index_paging_fallback_and_restart_reuse_against_greenmai
     config_path.write_text(CONFIG_TEMPLATE)
     config_path.chmod(0o600)
     database = tmp_path / "db.sqlite3"
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_CREDENTIAL_STORAGE": "plaintext",
@@ -1276,7 +1282,7 @@ async def test_legacy_empty_recipient_policy_against_greenmail(tmp_path: Path, p
     config_path = tmp_path / "config.toml"
     config_path.write_text(config)
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING",
@@ -1310,7 +1316,7 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
         CONFIG_TEMPLATE.replace('allowed_recipients = ["bob@example.test"]', f'allowed_recipients = ["{pattern}"]')
     )
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING"})
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")),
@@ -1400,7 +1406,7 @@ async def test_account_mutation_grants_against_greenmail(tmp_path: Path, grants:
     config_path = tmp_path / "config.toml"
     config_path.write_text(config)
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING",
@@ -1606,7 +1612,7 @@ async def test_current_stdio_server_against_greenmail(tmp_path: Path) -> None:
     config_path = tmp_path / "config.toml"
     config_path.write_text(CONFIG_TEMPLATE)
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_CREDENTIAL_STORAGE": "plaintext",
@@ -2186,7 +2192,7 @@ async def test_protocol_primitives_over_stdio_against_greenmail(tmp_path: Path) 
     config_path = tmp_path / "config.toml"
     config_path.write_text(config)
     config_path.chmod(0o600)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env = _server_environment()
     env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "DEBUG"})
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=env, cwd=Path.cwd()
@@ -2286,7 +2292,7 @@ async def test_pgp_read_and_ciphertext_forward_over_stdio(tmp_path: Path, mode, 
     catalog = tmp_path / "catalog.sqlite3"
     temp_area = tmp_path / "temp-results"
     temp_area.mkdir(mode=0o700)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env = _server_environment()
     env.update({
         "MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path),
         "MCP_EMAIL_SERVER_LOG_LEVEL": "DEBUG",
@@ -2433,7 +2439,7 @@ async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> No
         )
     )
     config_path.chmod(0o600)
-    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env = _server_environment()
     server_env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING"})
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")),
@@ -2475,7 +2481,7 @@ async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     config.chmod(0o600)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env = _server_environment()
     env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config)
     server = StdioServerParameters(
         command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=env
@@ -2651,7 +2657,7 @@ async def test_concurrent_webmail_edit_survives_fallback_cleanup_over_stdio(tmp_
         encoding="utf-8",
     )
     config.chmod(0o600)
-    env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    env = _server_environment()
     env["MCP_EMAIL_SERVER_CONFIG_PATH"] = str(config)
     # Hook exactly between proved APPEND and cleanup in the isolated stdio child.
     # Both the injected edit and the lifecycle's verification/cleanup use real GreenMail.

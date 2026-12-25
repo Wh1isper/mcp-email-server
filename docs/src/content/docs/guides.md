@@ -167,21 +167,24 @@ internationalized syntax, the IMAP endpoint must support RFC 6855
 
 ## Revise or send a saved draft {#revise-or-send-a-saved-draft}
 
-1. Use `list_emails_metadata(account_name="work", mailbox_role="drafts")` to
-   identify the draft. If `save_draft` returned both UID and revision, you can
-   use those directly for a simple edit.
-2. Read the draft with `get_emails_content` using the same mailbox role.
-   Request `include_html=True` if `has_html` is true and request attachment
-   details if you plan to remove an attachment. Take `revision` from that read.
-3. Call `update_draft` with that `email_id`, `expected_revision`, and the edits.
-   Plain and HTML compose fields are separate; pass both to update alternatives.
-4. Use the revised summary to review the new subject, To/Cc/Bcc and attachment
-   selectors. Then call `send_draft` with the new UID and revision. Check SMTP
-   acceptance, the Sent copy, and Drafts cleanup independently.
+1. Create the draft with `save_draft`. Set `subject`, `body` or `html_body`, and
+   any `to`, `cc`, or `bcc` addresses. Use the returned `email_id` and `revision`
+   for a simple edit. If either is missing, list `mailbox_role="drafts"` with
+   `list_emails_metadata` and read the matching draft with `get_emails_content`.
+2. For rich-text or attachment edits, read the draft with
+   `get_emails_content(mailbox_role="drafts")`. Request `include_html=True` if
+   `has_html` is true, and `include_attachment_details=True` when removing
+   attachments. Use the read's `revision` as `expected_revision`.
+3. Call `update_draft` with the UID, revision, and changed fields. Pass both
+   `body` and `html_body` when editing an existing text/HTML alternative. Review
+   the returned subject, address lists, and attachment selectors.
+4. Call `send_draft` with the replacement UID and revision. Read the replacement
+   draft first if the update did not return both. Check `delivery`, `sent_copy`,
+   and `draft_cleanup_status` independently.
 
-A conflict calls for listing Drafts again, reading the latest UID and merging
-your edits. An `unknown` write or a skipped cleanup calls
-for reconciliation of the provider mailbox and delivery state, not a blind retry.
+On a conflict, list Drafts again, read the latest UID, and merge your edits.
+Reconcile the mailbox and SMTP state before retrying an `unknown` outcome or
+continuing after skipped cleanup.
 
 ## Reply with proper threading {#reply-with-proper-threading}
 
