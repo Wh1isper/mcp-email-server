@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 _VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
@@ -29,7 +30,34 @@ def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def _skip_json_whitespace(text: str, offset: int) -> int:
+    while offset < len(text) and text[offset] in " \t\r\n":
+        offset += 1
+    return offset
+
+
+def _json_value_spans(text: str, start: int) -> Iterator[tuple[str | None, tuple[int, int]]]:
+    """Yield direct value spans in a validated container, with keys for object members."""
+    decoder = json.JSONDecoder()
+    is_object = text[start] == "{"
+    closer = "}" if is_object else "]"
+    offset = _skip_json_whitespace(text, start + 1)
+    while text[offset] != closer:
+        key = None
+        if is_object:
+            key, key_end = decoder.raw_decode(text, offset)
+            colon = _skip_json_whitespace(text, key_end)
+            offset = _skip_json_whitespace(text, colon + 1)
+        _, end = decoder.raw_decode(text, offset)
+        yield key, (offset, end)
+        offset = _skip_json_whitespace(text, end)
+        if text[offset] == closer:
+            break
+        offset = _skip_json_whitespace(text, offset + 1)
+
+
 def _stamp_registry_manifest(manifest: str, current: str, version: str) -> str:
+    """Change only the Registry version tokens, keeping the checked-in JSON formatting."""
     registry = json.loads(manifest, object_pairs_hook=_unique_json_object)
     if not isinstance(registry, dict) or registry.get("version") != current:
         raise RuntimeError("server.json version does not match pyproject.toml")
@@ -40,10 +68,23 @@ def _stamp_registry_manifest(manifest: str, current: str, version: str) -> str:
         if not isinstance(package, dict) or package.get("version") != current:
             raise RuntimeError(f"server.json packages[{index}] version does not match pyproject.toml")
 
+    root_spans = dict(_json_value_spans(manifest, _skip_json_whitespace(manifest, 0)))
+    packages_start, _ = root_spans["packages"]
+    version_spans = [root_spans["version"]]
+    for _, (package_start, _) in _json_value_spans(manifest, packages_start):
+        version_spans.append(dict(_json_value_spans(manifest, package_start))["version"])
+
+    replacement = json.dumps(version, ensure_ascii=False)
+    updated = manifest
+    for start, end in sorted(version_spans, reverse=True):
+        updated = updated[:start] + replacement + updated[end:]
+
     registry["version"] = version
     for package in packages:
         package["version"] = version
-    return json.dumps(registry, ensure_ascii=False, indent=4) + "\n"
+    if json.loads(updated, object_pairs_hook=_unique_json_object) != registry:
+        raise RuntimeError("server.json stamping changed unexpected fields")
+    return updated
 
 
 def update_release_version(root: Path, release: str) -> str:
@@ -72,11 +113,11 @@ def update_release_version(root: Path, release: str) -> str:
 
     updated_project = project[: project_match.start("version")] + version + project[project_match.end("version") :]
     updated_lock = lock[: lock_match.start("version")] + version + lock[lock_match.end("version") :]
-    updated_registry = _stamp_registry_manifest(registry_path.read_text(encoding="utf-8"), current, version)
+    updated_registry = _stamp_registry_manifest(registry_path.read_bytes().decode("utf-8"), current, version)
 
     project_path.write_text(updated_project, encoding="utf-8")
     lock_path.write_text(updated_lock, encoding="utf-8")
-    registry_path.write_text(updated_registry, encoding="utf-8")
+    registry_path.write_bytes(updated_registry.encode("utf-8"))
     return version
 
 
