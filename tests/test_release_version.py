@@ -59,6 +59,59 @@ def test_release_version_updates_only_application_package_metadata(tmp_path: Pat
     assert staged_plugin.read_bytes() == plugin_before
 
 
+@pytest.mark.parametrize("use_crlf", [False, True], ids=["as-checked-out", "crlf"])
+def test_release_version_preserves_registry_formatting(tmp_path: Path, use_crlf: bool) -> None:
+    root = _version_tree(tmp_path)
+    registry_path = root / "server.json"
+    original = registry_path.read_bytes()
+    if use_crlf:
+        original = original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        registry_path.write_bytes(original)
+    assert b'"sizes": ["512x512"]' in original
+    assert b'"sizes": ["any"]' in original
+
+    current = _application_versions(root)[0]
+    updated = "123.456.789"
+    old_field = f'"version": "{current}"'.encode()
+    new_field = f'"version": "{updated}"'.encode()
+    assert original.count(old_field) == 1 + len(json.loads(original)["packages"])
+
+    update_release_version(root, updated)
+    assert registry_path.read_bytes() == original.replace(old_field, new_field)
+
+    update_release_version(root, current)
+    assert registry_path.read_bytes() == original
+
+
+@pytest.mark.parametrize("indent", [None, 4])
+def test_release_version_leaves_nested_registry_versions_untouched(tmp_path: Path, indent: int | None) -> None:
+    root = _version_tree(tmp_path)
+    registry_path = root / "server.json"
+    current = _application_versions(root)[0]
+    updated = "123.456.789"
+
+    def render(direct_version: str) -> str:
+        # Put packages before the root version and include matching versions at unrelated paths.
+        package = {"metadata": {"version": current}, "version": direct_version}
+        registry = {
+            "metadata": {"packages": [{"version": current}], "text": f'café {{ "version": "{current}" }}'},
+            "packages": [package, {"version": direct_version, "metadata": [{"version": current}]}],
+            "version": direct_version,
+        }
+        # Escaped keys must be matched by their decoded names without rewriting the key tokens.
+        return json.dumps(
+            registry, indent=indent, separators=None if indent else (",", ":"), ensure_ascii=False
+        ).replace('"packages"', r'"pack\u0061ges"')
+
+    original = render(current).encode()
+    registry_path.write_bytes(original)
+    update_release_version(root, updated)
+    assert registry_path.read_bytes() == render(updated).encode()
+
+    update_release_version(root, current)
+    assert registry_path.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     "version", ["", "v1", "1.2", "01.2.3", "1.02.3", "1.2.03", "1.2.3.dev1", "1\N{FULLWIDTH DIGIT TWO}.2.3"]
 )
