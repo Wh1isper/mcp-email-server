@@ -307,6 +307,11 @@ its unfiltered `INTERNALDATE` fetch despite a positive `SELECT EXISTS` count.
 An incomplete final page also fails. Retry after the mailbox is stable or report
 the provider issue.
 
+If Yandex Mail lists messages without filters but returns `provider_failure`
+with `since` or `before`, upgrade to a version that sends title-case IMAP month
+abbreviations (such as `Dec`). Yandex Mail rejects uppercase abbreviations in
+these date filters. Keep using timezone-aware timestamps in tool calls.
+
 Some IMAP servers, including NetEase (`imap.163.com`, `imap.126.com`, and
 `imap.yeah.net`), accept `UID SEARCH` and then return no matches, including for
 ASCII text that is present in the mailbox. Their `STATUS` and `SELECT`

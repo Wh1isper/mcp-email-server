@@ -844,11 +844,11 @@ class TestEmailClient:
         # Date-only IMAP criteria are widened before exact INTERNALDATE filtering.
         before_date = datetime(2023, 1, 1, tzinfo=UTC)
         criteria = EmailClient._build_search_criteria(before=before_date)
-        assert criteria == ["BEFORE", "03-JAN-2023"]
+        assert criteria == ["BEFORE", "03-Jan-2023"]
 
         since_date = datetime(2023, 1, 1, tzinfo=UTC)
         criteria = EmailClient._build_search_criteria(since=since_date)
-        assert criteria == ["SINCE", "31-DEC-2022"]
+        assert criteria == ["SINCE", "31-Dec-2022"]
 
         # Test with subject
         criteria = EmailClient._build_search_criteria(subject="Test")
@@ -874,7 +874,7 @@ class TestEmailClient:
         criteria = EmailClient._build_search_criteria(
             subject="Test", from_address="test@example.com", since=datetime(2023, 1, 1, tzinfo=UTC)
         )
-        assert criteria == ["SINCE", "31-DEC-2022", "SUBJECT", "Test", "FROM", "test@example.com"]
+        assert criteria == ["SINCE", "31-Dec-2022", "SUBJECT", "Test", "FROM", "test@example.com"]
 
         # Test with seen=True (read emails)
         criteria = EmailClient._build_search_criteria(seen=True)
@@ -1115,12 +1115,12 @@ class TestEmailClient:
         mock_imap.logout = AsyncMock()
 
         with patch.object(email_client, "imap_class", return_value=mock_imap):
-            with patch.object(EmailClient, "_build_search_criteria", return_value=["SINCE", "01-MAR-2026"]):
+            with patch.object(EmailClient, "_build_search_criteria", return_value=["SINCE", "01-Mar-2026"]):
                 await email_client.get_emails_metadata(mailbox="INBOX")
 
         mock_imap.uid_search.assert_called_once()
         assert mock_imap.uid_search.call_args.kwargs.get("charset") is None
-        assert mock_imap.uid_search.call_args.args == ("SINCE", "01-MAR-2026")
+        assert mock_imap.uid_search.call_args.args == ("SINCE", "01-Mar-2026")
 
     @pytest.mark.asyncio
     async def test_get_emails_metadata_rejects_missing_internaldate_ordering_evidence(self, email_client):
@@ -2089,9 +2089,9 @@ def test_datetime_search_criteria_are_conservative_utc_supersets() -> None:
 
     assert EmailClient._build_search_criteria(before=before, since=since) == [
         "BEFORE",
-        "05-SEP-2026",
+        "05-Sep-2026",
         "SINCE",
-        "31-AUG-2026",
+        "31-Aug-2026",
     ]
     assert EmailClient._build_search_criteria(since=datetime.min.replace(tzinfo=UTC)) == ["ALL"]
     assert EmailClient._build_search_criteria(before=datetime.max.replace(tzinfo=UTC)) == ["ALL"]
@@ -2149,9 +2149,9 @@ async def test_get_emails_metadata_filters_exact_internaldate_before_total_and_p
     assert all(email["date"].year == 1999 for email in first_page + second_page)
     imap.uid_search.assert_awaited_with(
         "BEFORE",
-        "04-SEP-2026",
+        "04-Sep-2026",
         "SINCE",
-        "01-SEP-2026",
+        "01-Sep-2026",
         charset=None,
     )
 

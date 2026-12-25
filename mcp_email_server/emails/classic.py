@@ -528,7 +528,9 @@ _JUNK_FOLDER_CANDIDATES = ("Junk", "Spam", "[Gmail]/Spam", "Junk E-mail", "Junk 
 
 # RFC 3501 atoms exclude controls and these protocol-special characters.
 _IMAP_ATOM_SPECIALS = frozenset('(){%*]\\"')
-_IMAP_MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+# Use the canonical RFC 3501 §9 date-month spellings regardless of locale;
+# case-sensitive servers such as Yandex Mail reject uppercase abbreviations.
+_IMAP_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _IMAP_LITERAL_MARKER = re.compile(rb"(?P<prefix>.*?)(?:~)?\{(?P<size>[0-9]+)\}$")
 
 
