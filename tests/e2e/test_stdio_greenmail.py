@@ -2476,16 +2476,23 @@ async def test_local_attachment_source_policy_over_stdio(tmp_path: Path, mode: s
     _wait_until_ready()
     _ensure_empty_mailboxes(ALICE, ["Drafts", "Sent", "Imported"])
     _ensure_empty_mailboxes(BOB, ["INBOX"])
-    root = tmp_path / "outbox"
-    root.mkdir()
+    directories = [tmp_path / f"department-{number:02d}" for number in range(20)]
+    account_directories = [path / "outbox" for path in directories]
+    root = account_directories[-1]
+    root.mkdir(parents=True)
     source = root / "report.bin"
     source.write_bytes(b"attachment bytes\x00\xff")
     outside = tmp_path / "outside.bin"
     outside.write_bytes(b"must not leave the host")
     config = tmp_path / "source-policy.toml"
     config.write_text(
-        f'local_attachment_access = "{mode}"\nattachment_source_directories = {json.dumps([str(root)])}\n'
-        + CONFIG_TEMPLATE.replace('account_name = "alice"', 'account_name = "alice"\ndrafts_mailbox = "Drafts"'),
+        f'local_attachment_access = "{mode}"\n'
+        f"attachment_source_directories = {json.dumps([str(path) for path in directories])}\n"
+        + CONFIG_TEMPLATE.replace(
+            'account_name = "alice"',
+            'account_name = "alice"\ndrafts_mailbox = "Drafts"\n'
+            f"attachment_source_directories = {json.dumps([str(path) for path in account_directories])}",
+        ),
         encoding="utf-8",
     )
     config.chmod(0o600)
@@ -2521,10 +2528,14 @@ async def test_local_attachment_source_policy_over_stdio(tmp_path: Path, mode: s
             ] == "succeeded"
             return
 
+        relative = await session.call_tool(
+            "send_email", {"account_name": "alice", **compose, "to": [BOB[0]], "attachments": [source.name]}
+        )
+        assert relative.isError and "require an absolute path" in _text_content(relative)
         results = {}
         for name, arguments, field in calls:
             results[name] = await _call_tool(
-                session, name, {"account_name": "alice", **arguments, field: [source.name]}
+                session, name, {"account_name": "alice", **arguments, field: [str(source)]}
             )
         assert results["send_email"]["delivery"] == [{"status": "succeeded", "target": BOB[0], "detail": None}]
         for credentials, mailbox in ((BOB, "INBOX"), (ALICE, "Imported")):

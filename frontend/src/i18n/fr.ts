@@ -156,7 +156,7 @@ export const fr: Messages = {
   localAttachmentsRestricted: "Répertoires autorisés uniquement",
   localAttachmentsUnrestricted: "Chemins serveur sans restriction de répertoire",
   attachmentSourceDirectories: "Répertoires sources des pièces jointes",
-  sourceDirectoriesHelp: "Choisissez de 1 à 16 répertoires absolus sur ce serveur. Si plusieurs répertoires sont définis, fournissez le chemin absolu du fichier.",
+  sourceDirectoriesHelp: "Choisissez un ou plusieurs répertoires absolus sur ce serveur. Si plusieurs répertoires sont définis, fournissez le chemin absolu du fichier.",
   accountSourceDirectoriesHelp: "Ce compte peut restreindre l’accès global, mais pas l’élargir.",
   attachmentDirectory: "Répertoire source",
   addAttachmentDirectory: "Ajouter un répertoire",

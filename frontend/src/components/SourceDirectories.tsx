@@ -34,9 +34,8 @@ export function AttachmentSourceMode({ id, value, onChange, globalAccess }: {
 
 type ChooseDirectory = ManagementApi['chooseAttachmentDirectory']
 
-function DirectoryActions({ add, disabled, choose, suggestions }: {
+function DirectoryActions({ add, choose, suggestions }: {
   add: (path?: string) => void
-  disabled: boolean
   choose?: ChooseDirectory
   suggestions: string[]
 }) {
@@ -79,13 +78,13 @@ function DirectoryActions({ add, disabled, choose, suggestions }: {
   return <div className="directory-actions" ref={controls}>
     <div className="button-row">
       {native ? <>
-        <button className="secondary with-icon" type="button" disabled={disabled} aria-disabled={state === 'pending'}
+        <button className="secondary with-icon" type="button" aria-disabled={state === 'pending'}
           onClick={() => void openPicker()}><FolderOpen size={16} aria-hidden="true" />{m.chooseAttachmentDirectory}</button>
-        <button className="text-button" type="button" disabled={disabled} onClick={enter}>{m.enterAttachmentDirectory}</button>
-      </> : <button className="secondary with-icon" type="button" disabled={disabled}
+        <button className="text-button" type="button" onClick={enter}>{m.enterAttachmentDirectory}</button>
+      </> : <button className="secondary with-icon" type="button"
         onClick={enter}><Plus size={16} aria-hidden="true" />{m.addAttachmentDirectory}</button>}
     </div>
-    {suggestions.length ? <select className="directory-suggestions" aria-label={m.useGlobalAttachmentDirectory} value="" disabled={disabled}
+    {suggestions.length ? <select className="directory-suggestions" aria-label={m.useGlobalAttachmentDirectory} value=""
       onChange={(event) => { if (event.target.value) { if (active.current) { cancel(); setState('idle') }; add(event.target.value) } }}>
       <option value="">{m.useGlobalAttachmentDirectory}</option>
       {suggestions.map((directory) => <option key={directory} value={directory}>{directory}</option>)}
@@ -102,8 +101,10 @@ export function SourceDirectories({ id, value, onChange, choose, allowedDirector
   allowedDirectories?: string[]
 }) {
   const m = useMessages()
+  const configuredDirectories = new Set(value)
+  const suggestions = allowedDirectories.filter((directory) => !configuredDirectories.has(directory))
   return <ItemEditor id={id} title={m.attachmentSourceDirectories} help={m.sourceDirectoriesHelp}
     itemLabel={(index) => `${m.attachmentDirectory} ${index}`} removeLabel={(index) => `${m.remove} ${m.attachmentDirectory} ${index}`}
-    addLabel={m.addAttachmentDirectory} values={value} onChange={onChange} pathInput minimum={1} maximum={16}
-    renderAdd={(props) => <DirectoryActions {...props} choose={choose} suggestions={allowedDirectories.filter((directory) => !value.includes(directory))} />} />
+    addLabel={m.addAttachmentDirectory} values={value} onChange={onChange} pathInput minimum={1}
+    renderAdd={(add) => <DirectoryActions add={add} choose={choose} suggestions={suggestions} />} />
 }

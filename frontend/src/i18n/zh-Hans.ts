@@ -156,7 +156,7 @@ export const zhHans: Messages = {
   localAttachmentsRestricted: "仅允许指定目录",
   localAttachmentsUnrestricted: "不限制服务器路径",
   attachmentSourceDirectories: "附件来源目录",
-  sourceDirectoriesHelp: "指定 1–16 个此服务器上的绝对目录。存在多个目录时，调用者必须使用文件的绝对路径。",
+  sourceDirectoriesHelp: "指定此服务器上的一个或多个绝对目录。存在多个目录时，调用者必须使用文件的绝对路径。",
   accountSourceDirectoriesHelp: "此账户只能缩小全局设置允许的范围，不能扩大。",
   attachmentDirectory: "来源目录",
   addAttachmentDirectory: "添加目录",

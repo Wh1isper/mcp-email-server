@@ -156,7 +156,7 @@ export const ja: Messages = {
   localAttachmentsRestricted: "指定ディレクトリのみ",
   localAttachmentsUnrestricted: "サーバーパスを制限しない",
   attachmentSourceDirectories: "添付ファイルの参照元ディレクトリ",
-  sourceDirectoriesHelp: "サーバー上の絶対ディレクトリを 1〜16 個指定します。複数ある場合は呼び出し元がファイルの絶対パスを指定します。",
+  sourceDirectoriesHelp: "サーバー上の絶対ディレクトリを 1 個以上指定します。複数ある場合は呼び出し元がファイルの絶対パスを指定します。",
   accountSourceDirectoriesHelp: "アカウント設定で全体のアクセス範囲を狭めることはできますが、広げることはできません。",
   attachmentDirectory: "参照元ディレクトリ",
   addAttachmentDirectory: "ディレクトリを追加",

@@ -156,7 +156,7 @@ export const ko: Messages = {
   localAttachmentsRestricted: "허용된 디렉터리만",
   localAttachmentsUnrestricted: "서버 경로 제한 없음",
   attachmentSourceDirectories: "첨부 파일 원본 디렉터리",
-  sourceDirectoriesHelp: "이 서버의 절대 디렉터리를 1~16개 지정하세요. 여러 디렉터리를 사용하면 호출자가 파일의 절대 경로를 지정해야 합니다.",
+  sourceDirectoriesHelp: "이 서버의 절대 디렉터리를 하나 이상 지정하세요. 여러 디렉터리를 사용하면 호출자가 파일의 절대 경로를 지정해야 합니다.",
   accountSourceDirectoriesHelp: "이 계정은 전역 접근 범위를 줄일 수 있지만 늘릴 수는 없습니다.",
   attachmentDirectory: "원본 디렉터리",
   addAttachmentDirectory: "디렉터리 추가",

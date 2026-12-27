@@ -156,7 +156,7 @@ export const es: Messages = {
   localAttachmentsRestricted: "Solo directorios autorizados",
   localAttachmentsUnrestricted: "Rutas del servidor sin restricción de directorio",
   attachmentSourceDirectories: "Directorios de origen de adjuntos",
-  sourceDirectoriesHelp: "Elige entre 1 y 16 directorios absolutos de este servidor. Con varios directorios se debe indicar la ruta absoluta del archivo.",
+  sourceDirectoriesHelp: "Elige uno o más directorios absolutos de este servidor. Con varios directorios se debe indicar la ruta absoluta del archivo.",
   accountSourceDirectoriesHelp: "Esta cuenta puede limitar el acceso global, pero no ampliarlo.",
   attachmentDirectory: "Directorio de origen",
   addAttachmentDirectory: "Añadir directorio",

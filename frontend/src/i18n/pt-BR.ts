@@ -156,7 +156,7 @@ export const ptBR: Messages = {
   localAttachmentsRestricted: "Apenas diretórios permitidos",
   localAttachmentsUnrestricted: "Caminhos do servidor sem restrição de diretório",
   attachmentSourceDirectories: "Diretórios de origem dos anexos",
-  sourceDirectoriesHelp: "Escolha de 1 a 16 diretórios absolutos neste servidor. Com vários diretórios, é necessário informar o caminho absoluto do arquivo.",
+  sourceDirectoriesHelp: "Escolha um ou mais diretórios absolutos neste servidor. Com vários diretórios, é necessário informar o caminho absoluto do arquivo.",
   accountSourceDirectoriesHelp: "Esta conta pode restringir o acesso global, mas não ampliá-lo.",
   attachmentDirectory: "Diretório de origem",
   addAttachmentDirectory: "Adicionar diretório",

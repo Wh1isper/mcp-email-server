@@ -5,7 +5,7 @@ import os
 import stat
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, cast
 
@@ -17,7 +17,6 @@ from mcp_email_server.windows_security import (
 )
 
 LocalAttachmentAccess = Literal["disabled", "restricted", "unrestricted"]
-MAX_ATTACHMENT_SOURCE_DIRECTORIES = 16
 
 
 def parse_local_attachment_access(value: object) -> LocalAttachmentAccess:
@@ -44,20 +43,21 @@ def _attachment_path(value: str) -> Path:
     return path
 
 
-def _relative_parts(path: Path, root: Path) -> tuple[str, ...] | None:
-    # Honor exact directory-component spelling below the Windows drive: an NTFS
-    # directory can opt into case-sensitive lookup. A drive letter is not a name.
-    if path.anchor.casefold() != root.anchor.casefold() or path.parts[1 : len(root.parts)] != root.parts[1:]:
-        return None
-    return path.parts[len(root.parts) :]
+def _path_key(path: Path) -> tuple[str, ...]:
+    # NTFS directories can opt into case-sensitive lookup; fold only the drive.
+    return (path.anchor.upper(), *path.parts[1:])
+
+
+def _under_source_root(path: tuple[str, ...], roots: frozenset[tuple[str, ...]], *, include_self: bool = False) -> bool:
+    # Check component prefixes against the index, not each configured directory.
+    stop = len(path) + int(include_self)
+    return any(path[:length] in roots for length in range(1, stop))
 
 
 def normalize_source_directories(values: object) -> tuple[str, ...]:
-    if not isinstance(values, (tuple, list)) or len(values) > MAX_ATTACHMENT_SOURCE_DIRECTORIES:
-        raise ValueError(
-            f"attachment_source_directories must be a list of at most {MAX_ATTACHMENT_SOURCE_DIRECTORIES} paths"
-        )
-    roots: list[str] = []
+    if not isinstance(values, (tuple, list)):
+        raise ValueError("attachment_source_directories must be a list of absolute server paths")  # noqa: TRY004 - validation contract
+    roots: dict[str, None] = {}
     for value in values:
         if not isinstance(value, str):
             raise ValueError("Attachment source directories must be absolute server paths")  # noqa: TRY004 - validation contract
@@ -66,9 +66,7 @@ def normalize_source_directories(values: object) -> tuple[str, ...]:
             raise ValueError("Attachment source directories must be absolute server directories")
         if os.name == "nt":
             path = Path(path.anchor.upper(), *path.parts[1:])
-        normalized = os.fspath(path)
-        if normalized not in roots:
-            roots.append(normalized)
+        roots[os.fspath(path)] = None
     return tuple(roots)
 
 
@@ -85,6 +83,7 @@ class AttachmentSourcePolicy:
     access: LocalAttachmentAccess = "unrestricted"
     directories: tuple[str, ...] = ()
     account_directories: tuple[str, ...] | None = None
+    _effective_roots: frozenset[tuple[str, ...]] | None = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         parse_local_attachment_access(self.access)
@@ -95,27 +94,26 @@ class AttachmentSourcePolicy:
             raise ValueError("Unrestricted local attachment access cannot specify global source directories")
         if self.access == "restricted" and not self.directories:
             raise ValueError("Restricted local attachment access requires at least one source directory")
+        object.__setattr__(self, "_effective_roots", self._index_roots())
 
-    def _roots(self) -> tuple[Path, ...] | None:
+    def _index_roots(self) -> frozenset[tuple[str, ...]] | None:
         if self.access == "disabled":
-            return ()
-        global_roots = tuple(map(Path, self.directories))
+            return frozenset()
+        global_roots = frozenset(_path_key(Path(root)) for root in self.directories)
         if self.account_directories is None:
             return global_roots if self.access == "restricted" else None
-        account_roots = tuple(map(Path, self.account_directories))
+        account_roots = (_path_key(Path(root)) for root in self.account_directories)
         if self.access == "unrestricted":
-            return account_roots
-        return tuple(
-            path for path in account_roots if any(_relative_parts(path, root) is not None for root in global_roots)
-        )
+            return frozenset(account_roots)
+        return frozenset(root for root in account_roots if _under_source_root(root, global_roots, include_self=True))
 
     def require_enabled(self) -> None:
-        if self._roots() == ():
+        if self._effective_roots is not None and not self._effective_roots:
             raise PermissionError("Local attachment files are disabled by policy")
 
     def resolve(self, value: str) -> Path:
         self.require_enabled()
-        roots = self._roots()
+        roots = self._effective_roots
         path = _attachment_path(value)
         if not path.is_absolute():
             if roots is None:
@@ -124,13 +122,9 @@ class AttachmentSourcePolicy:
                 raise PermissionError(
                     "Local attachments require an absolute path when multiple source directories apply"
                 )
-            path = roots[0] / path
-        if roots is None:
+            return Path(*next(iter(roots)), *path.parts)
+        if roots is None or _under_source_root(_path_key(path), roots):
             return path
-        for root in roots:
-            relative = _relative_parts(path, root)
-            if relative:
-                return root.joinpath(*relative)
         raise PermissionError("Local attachment path is outside the allowed source directories")
 
 
@@ -140,16 +134,16 @@ class LoadedAttachment:
     content: bytes
 
 
-_POSIX_READS_SUPPORTED = all(hasattr(os, flag) for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK")) and {
-    os.open,
-    os.stat,
-}.issubset(os.supports_dir_fd)
+_O_DIRECTORY: int | None = getattr(os, "O_DIRECTORY", None)
+_O_NOFOLLOW: int | None = getattr(os, "O_NOFOLLOW", None)
+_O_NONBLOCK: int | None = getattr(os, "O_NONBLOCK", None)
+_POSIX_DIR_FD_SUPPORTED = {os.open, os.stat}.issubset(os.supports_dir_fd)
 
 
 def _read_posix_file(path: Path, maximum: int) -> bytes:
-    if not _POSIX_READS_SUPPORTED:
+    if not _POSIX_DIR_FD_SUPPORTED or _O_DIRECTORY is None or _O_NOFOLLOW is None or _O_NONBLOCK is None:
         raise PermissionError("Secure local attachment reads are unavailable on this platform")
-    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    directory_flags = os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW
     parent = os.open(path.anchor, directory_flags)
     try:
         for part in path.parts[1:-1]:
@@ -161,7 +155,7 @@ def _read_posix_file(path: Path, maximum: int) -> bytes:
             raise ValueError("Attachment path is not a file")
         if before.st_nlink != 1:
             raise PermissionError("Local attachment has an unsafe file identity")
-        descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        descriptor = os.open(path.name, os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK, dir_fd=parent)
         with os.fdopen(descriptor, "rb") as source:
             opened = os.fstat(source.fileno())
             if (

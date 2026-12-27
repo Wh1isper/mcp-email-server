@@ -156,7 +156,7 @@ export const zhHant: Messages = {
   localAttachmentsRestricted: "僅允許指定目錄",
   localAttachmentsUnrestricted: "不限制伺服器路徑",
   attachmentSourceDirectories: "附件來源目錄",
-  sourceDirectoriesHelp: "指定 1–16 個此伺服器上的絕對目錄。有多個目錄時，呼叫端必須使用檔案的絕對路徑。",
+  sourceDirectoriesHelp: "指定此伺服器上的一個或多個絕對目錄。有多個目錄時，呼叫端必須使用檔案的絕對路徑。",
   accountSourceDirectoriesHelp: "此帳戶只能縮小全域存取範圍，不能擴大。",
   attachmentDirectory: "來源目錄",
   addAttachmentDirectory: "新增目錄",

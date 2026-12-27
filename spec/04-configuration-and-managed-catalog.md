@@ -212,9 +212,10 @@ owns the catalog migration.
 The global `local_attachment_access` is `disabled`, `restricted`, or
 `unrestricted`. Fresh managed catalogs default to `disabled`; upgraded catalogs
 and legacy configuration without an explicit mode retain `unrestricted`.
-`attachment_source_directories` is a bounded list of absolute ordinary paths
-on the server. `restricted` requires at least one directory; invalid policy
-MUST fail closed. Imports preview and preserve the effective legacy policy.
+`attachment_source_directories` is a list of absolute ordinary paths on the
+server. `restricted` requires at least one directory; invalid policy MUST fail
+closed. There is no per-list directory count limit; request and individual
+path limits still apply. Imports preview and preserve the effective legacy policy.
 Legacy mode supports `MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS` and
 `MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES` (JSON array). An environment
 account can supply a JSON array via

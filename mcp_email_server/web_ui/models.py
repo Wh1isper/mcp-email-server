@@ -12,7 +12,7 @@ from mcp_email_server.application.management import (
 )
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass
 from mcp_email_server.application.senders import SenderEntries
-from mcp_email_server.attachment_sources import MAX_ATTACHMENT_SOURCE_DIRECTORIES, LocalAttachmentAccess
+from mcp_email_server.attachment_sources import LocalAttachmentAccess
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
 
@@ -86,9 +86,7 @@ class CreateAccountRequest(CatalogTargetRequest):
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = Field(default=None, max_length=65535)
-    attachment_source_directories: tuple[str, ...] | None = Field(
-        default=None, max_length=MAX_ATTACHMENT_SOURCE_DIRECTORIES
-    )
+    attachment_source_directories: tuple[str, ...] | None = None
     allow_protocol_commands: bool = False
 
     @model_validator(mode="after")
@@ -115,9 +113,7 @@ class UpdateAccountRequest(CatalogTargetRequest):
     allowed_from_addresses: SenderEntries | None = None
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = Field(default=None, max_length=65535)
-    attachment_source_directories: tuple[str, ...] | None = Field(
-        default=None, max_length=MAX_ATTACHMENT_SOURCE_DIRECTORIES
-    )
+    attachment_source_directories: tuple[str, ...] | None = None
     allow_protocol_commands: bool | None = None
 
     def command(self, current_name: str, *, had_outgoing: bool) -> UpdateAccountCommand:
@@ -172,9 +168,7 @@ class UpdatePolicyRequest(CatalogTargetRequest):
     enable_attachment_download: bool
     enable_attachment_content: bool
     local_attachment_access: LocalAttachmentAccess | None = None
-    attachment_source_directories: tuple[str, ...] | None = Field(
-        default=None, max_length=MAX_ATTACHMENT_SOURCE_DIRECTORIES
-    )
+    attachment_source_directories: tuple[str, ...] | None = None
     enable_pgp_decryption: bool
     allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS
     allowed_recipients: tuple[str, ...]

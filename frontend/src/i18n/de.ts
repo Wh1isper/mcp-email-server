@@ -156,7 +156,7 @@ export const de: Messages = {
   localAttachmentsRestricted: "Nur erlaubte Verzeichnisse",
   localAttachmentsUnrestricted: "Serverpfade ohne Verzeichnisbeschränkung",
   attachmentSourceDirectories: "Quellverzeichnisse für Anhänge",
-  sourceDirectoriesHelp: "Wähle 1–16 absolute Verzeichnisse auf diesem Server. Bei mehreren Verzeichnissen müssen Aufrufe einen absoluten Dateipfad angeben.",
+  sourceDirectoriesHelp: "Wähle ein oder mehrere absolute Verzeichnisse auf diesem Server. Bei mehreren Verzeichnissen müssen Aufrufe einen absoluten Dateipfad angeben.",
   accountSourceDirectoriesHelp: "Dieses Konto kann den globalen Zugriff nur einschränken, nicht erweitern.",
   attachmentDirectory: "Quellverzeichnis",
   addAttachmentDirectory: "Verzeichnis hinzufügen",

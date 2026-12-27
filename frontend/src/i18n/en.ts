@@ -154,7 +154,7 @@ export const en = {
   localAttachmentsRestricted: "Allowed directories only",
   localAttachmentsUnrestricted: "Unrestricted server paths",
   attachmentSourceDirectories: "Attachment source directories",
-  sourceDirectoriesHelp: "Choose 1–16 absolute directories on this server. With multiple directories, callers must supply an absolute file path.",
+  sourceDirectoriesHelp: "Choose one or more absolute directories on this server. With multiple directories, callers must supply an absolute file path.",
   accountSourceDirectoriesHelp: "This account can narrow global access, never expand it.",
   attachmentDirectory: "Source directory",
   addAttachmentDirectory: "Add directory",

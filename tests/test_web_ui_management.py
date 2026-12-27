@@ -19,6 +19,7 @@ from mcp_email_server.application.management import (
     ManagedPolicy,
     ManagementError,
     ManagementFailureReason,
+    PolicyManagementService,
     RevisionConflictError,
 )
 from mcp_email_server.attachment_sources import normalize_source_directories
@@ -235,6 +236,9 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
     # Use the real service/catalog behind the HTTP adapter: request-only frontend
     # assertions cannot detect fields dropped while building the create command.
     management.accounts = ManagedAccountService(backend)
+    management.policy = PolicyManagementService(backend)
+    roots = normalize_source_directories([str(tmp_path / f"source-{index}") for index in range(20)])
+    account_roots = normalize_source_directories([str(Path(root) / "outbound") for root in roots])
     try:
         response = await client.post(
             f"{state.route_prefix}/api/accounts/create",
@@ -258,6 +262,7 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
                 outgoing=None,
                 credentials={"incoming": "synthetic-password", "outgoing": None},
                 allowed_mutations=grants,
+                attachment_source_directories=list(account_roots),
                 drafts_mailbox="Localized Drafts",
                 allow_protocol_commands=True,
             ),
@@ -265,13 +270,34 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
         assert response.status_code == 200, response.text
         readback = await client.get(f"{state.route_prefix}/api/accounts/alice")
         assert readback.status_code == 200, readback.text
+        policy_response = await client.post(
+            f"{state.route_prefix}/api/policy/update",
+            headers=_mutation_headers(state, csrf),
+            json=_target_payload(
+                expected_catalog=catalog.path.as_posix(),
+                expected_revision=catalog.policy().revision,
+                enable_attachment_download=False,
+                enable_attachment_content=False,
+                enable_pgp_decryption=False,
+                allowed_recipients=[],
+                allowed_senders=[],
+                report_blocked_mutations=False,
+                local_attachment_access="restricted",
+                attachment_source_directories=list(roots),
+            ),
+        )
+        assert policy_response.status_code == 200, policy_response.text
     finally:
         await client.aclose()
     assert readback.json()["allowed_mutations"] == grants
+    assert readback.json()["attachment_source_directories"] == list(account_roots)
+    assert policy_response.json()["attachment_source_directories"] == list(roots)
+    assert catalog.policy().attachment_source_directories == roots
     assert readback.json()["drafts_mailbox"] == "Localized Drafts"
     assert readback.json()["allow_protocol_commands"] is True
     persisted = catalog.show_account("alice")
     assert persisted.allowed_mutations == (tuple(grants) if grants is not None else None)
+    assert persisted.attachment_source_directories == account_roots
     assert persisted.drafts_mailbox == "Localized Drafts"
     assert persisted.allow_protocol_commands is True
 

@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event'
 import type { ManagementApi, DirectorySelection } from '../api'
 import { SourceDirectories } from './SourceDirectories'
 
-function Editor({ choose }: { choose?: ManagementApi['chooseAttachmentDirectory'] }) {
-  const [values, setValues] = useState<string[]>([])
+function Editor({ choose, initial = [] }: { choose?: ManagementApi['chooseAttachmentDirectory']; initial?: string[] }) {
+  const [values, setValues] = useState(initial)
   const [restricted, setRestricted] = useState(true)
   return <>
     <button onClick={() => setRestricted(!restricted)}>Toggle mode</button>
@@ -17,6 +17,17 @@ function Editor({ choose }: { choose?: ManagementApi['chooseAttachmentDirectory'
     </details>
   </>
 }
+
+test('can add a directory after the sixteenth row', async () => {
+  const user = userEvent.setup()
+  render(<Editor initial={Array.from({ length: 16 }, (_, index) => `/srv/source-${index}`)} />)
+  await user.click(screen.getByRole('button', { name: 'Add directory' }))
+  const row = screen.getByRole('textbox', { name: 'Source directory 17' })
+  expect(row).toHaveFocus()
+  await user.type(row, '/srv/late-source')
+  expect(row).toHaveValue('/srv/late-source')
+  expect(screen.getAllByRole('textbox')).toHaveLength(17)
+})
 
 test('a picker selection fills the blank row, avoids duplicate entries and does not change a cancelled choice', async () => {
   const user = userEvent.setup()

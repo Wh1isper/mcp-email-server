@@ -15,7 +15,6 @@ export function ItemEditor({
   onChange,
   pathInput = false,
   minimum = 0,
-  maximum,
   renderAdd,
 }: {
   id: string
@@ -28,8 +27,7 @@ export function ItemEditor({
   onChange: (values: string[]) => void
   pathInput?: boolean
   minimum?: number
-  maximum?: number
-  renderAdd?: (props: { add: (value?: string) => void; disabled: boolean }) => ReactNode
+  renderAdd?: (add: (value?: string) => void) => ReactNode
 }) {
   const m = useMessages()
   const inputs = useRef<Array<HTMLInputElement | null>>([])
@@ -57,11 +55,9 @@ export function ItemEditor({
       else change(current.map((item, index) => index === empty ? value : item))
       return
     }
-    if (maximum !== undefined && current.length >= maximum) return
     if (value === undefined) pendingFocus.current = current.length
     change([...current, value ?? ''])
   }
-  const addDisabled = maximum !== undefined && rows.length >= maximum && emptyRow(rows) === -1
 
   return (
     <fieldset className={pathInput ? 'item-editor path-editor' : 'item-editor'} aria-describedby={`${id}-help`}>
@@ -104,8 +100,8 @@ export function ItemEditor({
           })}
         </div>
       ) : null}
-      {renderAdd ? renderAdd({ add, disabled: addDisabled }) : (
-        <button type="button" className="secondary with-icon item-add" ref={addButton} disabled={addDisabled} onClick={() => add()}><Plus size={16} aria-hidden="true" />{addLabel}</button>
+      {renderAdd ? renderAdd(add) : (
+        <button type="button" className="secondary with-icon item-add" ref={addButton} onClick={() => add()}><Plus size={16} aria-hidden="true" />{addLabel}</button>
       )}
     </fieldset>
   )

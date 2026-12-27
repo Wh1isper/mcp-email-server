@@ -34,7 +34,7 @@ def test_source_policy_intersection_and_no_filesystem_probe_on_denial(tmp_path, 
     with pytest.raises(PermissionError, match="absolute path"):
         load_local_attachments(["file.txt"], AttachmentSourcePolicy("restricted", (str(root), str(child))))
     policy = AttachmentSourcePolicy("restricted", (str(root),), (str(child), str(sibling)))
-    assert policy.resolve("file.txt") == Path(policy.account_directories[0]) / "file.txt"
+    assert policy.resolve("file.txt") == Path(sources.normalize_source_directories([str(child)])[0]) / "file.txt"
     for candidate in (str(root / "too-broad.txt"), str(sibling / "outside.txt"), str(child)):
         with pytest.raises(PermissionError, match="outside"):
             load_local_attachments([candidate], policy)
@@ -51,19 +51,36 @@ def test_source_policy_intersection_and_no_filesystem_probe_on_denial(tmp_path, 
     read.assert_not_called()
 
 
-def test_configured_source_roots_fail_closed_for_missing_relative_empty_or_excess(tmp_path):
+def test_configured_source_roots_fail_closed_for_missing_relative_or_empty_roots(tmp_path):
     with pytest.raises(ValueError, match="requires at least one"):
         AttachmentSourcePolicy("restricted")
     with pytest.raises(ValueError, match="absolute"):
         AttachmentSourcePolicy("restricted", ("relative",))
-    with pytest.raises(ValueError, match="at most 16"):
-        AttachmentSourcePolicy("restricted", (str(tmp_path),) * 17)
     with pytest.raises(ValueError, match="cannot specify"):
         AttachmentSourcePolicy("unrestricted", (str(tmp_path),))
     with pytest.raises(PermissionError, match="outside"):
         load_local_attachments(
             [str(tmp_path / "available")], AttachmentSourcePolicy("restricted", (str(tmp_path / "missing"),))
         )
+
+
+def test_many_source_roots_deduplicate_and_read_from_the_last_account_directory(tmp_path):
+    global_roots = tuple(str(tmp_path / f"folder-{index:02d}") for index in range(24))
+    account_roots = tuple(str(Path(root) / "outbound") for root in global_roots)
+    last = Path(account_roots[-1])
+    last.mkdir(parents=True)
+    source = last / "report.bin"
+    source.write_bytes(b"tail directory")
+    policy = AttachmentSourcePolicy("restricted", global_roots + global_roots, account_roots + account_roots)
+
+    assert policy.directories == sources.normalize_source_directories(global_roots)
+    assert policy.account_directories == sources.normalize_source_directories(account_roots)
+    assert len(policy.directories) == 24
+    assert load_local_attachments([str(source)], policy) == (LoadedAttachment(source.name, b"tail directory"),)
+    with pytest.raises(PermissionError, match="absolute path"):
+        policy.resolve(source.name)
+    with pytest.raises(PermissionError, match="outside"):
+        policy.resolve(str(last.with_name("outbound-other") / source.name))
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Requires POSIX symlinks and FIFO")

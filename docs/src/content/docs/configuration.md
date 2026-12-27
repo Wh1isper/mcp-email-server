@@ -835,7 +835,7 @@ In **Settings → Access & safety**, use **Attach files from this server** to ch
 | Mode           | Effect                                                                                                                                                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `disabled`     | Block new server-file attachments for every account. Default for newly initialized managed catalogs.                                                                                                                                       |
-| `restricted`   | Allow files within 1–16 absolute directories on the server host, including their descendants. This is the recommended mode when attachments are needed.                                                                                    |
+| `restricted`   | Allow files within one or more absolute directories on the server host, including their descendants. This is the recommended mode when attachments are needed.                                                                             |
 | `unrestricted` | Allow any server path that passes filesystem checks and is readable by the process. Upgraded catalogs and legacy TOML/environment configurations without a policy retain this path scope for compatibility. Use only with trusted clients. |
 
 Use absolute file paths when more than one effective directory applies. With one
