@@ -34,6 +34,7 @@ from mcp_email_server.application.management import (
 )
 from mcp_email_server.log import logger
 from mcp_email_server.runtime import close_application_runtime, get_application_runtime
+from mcp_email_server.web_ui.directory_picker import DirectorySelection, LocalDirectoryPicker
 from mcp_email_server.web_ui.models import (
     AccountLifecycleRequest,
     ApplyImportRequest,
@@ -101,6 +102,7 @@ class LocalUiState:
         self.bootstrap_token = bootstrap_token or secrets.token_urlsafe(32)
         self.bootstrap_expires_at = now() + _BOOTSTRAP_TTL_SECONDS
         self.management = management or get_application_runtime().management
+        self.directory_picker = LocalDirectoryPicker()
         self._now = now
         self._sessions: dict[str, _Session] = {}
         self._attempts: list[float] = []
@@ -166,6 +168,7 @@ class LocalUiState:
             self.bootstrap_token = None
             self._sessions.clear()
             self._attempts.clear()
+        await self.directory_picker.close()
 
 
 def _json(data: object, *, status_code: int = 200) -> JSONResponse:
@@ -346,7 +349,30 @@ async def _logout(request: Request, state: LocalUiState, _payload: EmptyRequest)
 async def _status(request: Request) -> Response:
     state: LocalUiState = request.app.state.local_ui
     await _require_session(request, state)
-    return _json(_asdict(await run_in_threadpool(state.management.catalog.status)))
+    result = _asdict(await run_in_threadpool(state.management.catalog.status))
+    return _json({**result, "directory_picker_available": state.directory_picker.available})
+
+
+@_mutation(EmptyRequest)
+async def _choose_attachment_directory(request: Request, state: LocalUiState, _payload: EmptyRequest) -> object:
+    if request.scope.get("query_string"):
+        raise ValueError("This operation does not accept parameters")
+
+    async def wait_for_disconnect() -> None:
+        await request.receive()
+
+    async with asyncio.TaskGroup() as tasks:
+        chooser = tasks.create_task(state.directory_picker.choose())
+        disconnected = tasks.create_task(wait_for_disconnect())
+        ready, _ = await asyncio.wait((chooser, disconnected), return_when=asyncio.FIRST_COMPLETED)
+        if disconnected in ready:
+            chooser.cancel()
+        else:
+            disconnected.cancel()
+    if chooser.cancelled():
+        return _asdict(DirectorySelection("cancelled"))
+    await _require_session(request, state)
+    return _asdict(chooser.result())
 
 
 @_mutation(InitializeDefaultCatalogRequest)
@@ -415,6 +441,7 @@ async def _create_account(_request: Request, state: LocalUiState, payload: Creat
             sent_folder_name=payload.sent_folder_name,
             allowed_mutations=payload.allowed_mutations,
             drafts_mailbox=payload.drafts_mailbox,
+            attachment_source_directories=payload.attachment_source_directories,
             allow_protocol_commands=payload.allow_protocol_commands,
             tags=payload.tags,
             allowed_from_addresses=payload.allowed_from_addresses,
@@ -525,7 +552,8 @@ async def _policy(request: Request) -> Response:
 @_mutation(UpdatePolicyRequest)
 async def _update_policy(_request: Request, state: LocalUiState, payload: UpdatePolicyRequest) -> object:
     policy = _bound_service(state.management.policy, payload)
-    return _asdict(await run_in_threadpool(policy.update, payload.policy()))
+    current = await run_in_threadpool(policy.get)
+    return _asdict(await run_in_threadpool(policy.update, payload.policy(current)))
 
 
 @_mutation(EmptyRequest)
@@ -713,6 +741,12 @@ def create_local_ui_app(state: LocalUiState) -> Starlette:  # noqa: C901 - expli
             name="management.credentials.cleanup",
         ),
         Route(f"{prefix}/api/policy", _policy, methods=["GET"], name="management.policy.get"),
+        Route(
+            f"{prefix}/api/policy/choose-attachment-directory",
+            _choose_attachment_directory,
+            methods=["POST"],
+            name="management.policy.choose_attachment_directory",
+        ),
         Route(
             f"{prefix}/api/policy/update",
             _update_policy,

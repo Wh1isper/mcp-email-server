@@ -36,6 +36,11 @@ addresses or glob patterns. Quote patterns, for example `--allowed-recipients
 for sending, forwarding, and draft saves; an empty value denies all three.
 Supply the current `--expected-revision` from `config policy`.
 
+For server-local files, `config update-policy` accepts `--local-attachment-access`
+and `--attachment-source-directories`. `account add` and `account update` can
+narrow the global scope with `--attachment-source-directories`. See [file source
+options and examples](/configuration/#local-attachment-sources).
+
 ### Mutation grants and draft destination {#mutation-grants-and-draft-destination}
 
 `config update-policy --allowed-mutations` accepts a comma-separated list of

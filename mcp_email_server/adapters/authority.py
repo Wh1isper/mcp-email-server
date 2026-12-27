@@ -63,6 +63,8 @@ def resolve_local_account(  # noqa: C901 - managed/legacy selected-role resoluti
             db_location=catalog.path.as_posix(),
             enable_attachment_download=policy.enable_attachment_download,
             enable_attachment_content=policy.enable_attachment_content,
+            local_attachment_access=policy.local_attachment_access,
+            attachment_source_directories=policy.attachment_source_directories,
             enable_pgp_decryption=policy.enable_pgp_decryption,
             allowed_recipients=list(policy.allowed_recipients),
             allowed_senders=list(policy.allowed_senders),

@@ -48,6 +48,8 @@ export class RevisionConflictError extends ApiError {
   }
 }
 
+export type DirectorySelection = { status: 'selected'; path: string } | { status: 'cancelled' | 'unavailable' | 'busy'; path: null }
+
 export interface ManagementApi {
   exchangeBootstrap(token: string): Promise<void>
   session(): Promise<void>
@@ -75,6 +77,7 @@ export interface ManagementApi {
   removeCredential(name: string, role: BindingRole, expectedRevision: number, target: CatalogTarget): Promise<CredentialRemovalResult>
   cleanupCredentials(limit: number, expectedCatalogRevision: number, target: CatalogTarget): Promise<CleanupReport>
   policy(): Promise<ManagedPolicy>
+  chooseAttachmentDirectory: (signal: AbortSignal) => Promise<DirectorySelection>
   updatePolicy(policy: ManagedPolicy, target: CatalogTarget): Promise<ManagedPolicy>
   previewImport(): Promise<LegacyImportPlan>
   applyImport(plan: LegacyImportPlan, confirmation: string): Promise<LegacyImportReport>
@@ -204,10 +207,13 @@ export const createApi = (fetcher: typeof fetch = window.fetch.bind(window)): Ma
       }, target),
     cleanupCredentials: (limit, expectedCatalogRevision, target) => catalogMutate('credentials/cleanup', { limit, expected_revision: expectedCatalogRevision }, target),
     policy: () => request('policy'),
+    chooseAttachmentDirectory: (signal) => request('policy/choose-attachment-directory', { method: 'POST', body: '{}', signal }, true),
     updatePolicy: (policy, target) => catalogMutate('policy/update', {
       expected_revision: policy.revision,
       enable_attachment_download: policy.enable_attachment_download,
       enable_attachment_content: policy.enable_attachment_content,
+      local_attachment_access: policy.local_attachment_access,
+      attachment_source_directories: policy.attachment_source_directories,
       enable_pgp_decryption: policy.enable_pgp_decryption,
       allowed_mutations: policy.allowed_mutations,
       allowed_recipients: policy.allowed_recipients,

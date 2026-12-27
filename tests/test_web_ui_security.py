@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import cast
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -13,6 +13,7 @@ from starlette.types import Scope
 from mcp_email_server.application.limits import APPLICATION_LIMITS
 from mcp_email_server.application.management import CredentialMutationResult
 from mcp_email_server.web_ui.app import LocalUiState, _matched_management_operation, create_local_ui_app
+from mcp_email_server.web_ui.directory_picker import DirectorySelection
 
 
 class Clock:
@@ -327,12 +328,44 @@ def test_process_route_cookie_and_bootstrap_are_unique() -> None:
     assert first.bootstrap_token != second.bootstrap_token
 
 
+@pytest.mark.asyncio
+async def test_directory_picker_launch_requires_authorized_empty_post_and_does_not_touch_authority(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = LocalUiState(port=8776, management=MagicMock(), bootstrap_token="valid-token")
+    cast(MagicMock, state.management).reset_mock()
+    route = f"{state.route_prefix}/api/policy/choose-attachment-directory"
+    path = "synthetic directory path"
+    choose = AsyncMock(return_value=DirectorySelection("selected", path))
+    monkeypatch.setattr(state.directory_picker, "choose", choose)
+    async with await _client(state) as client:
+        assert (await client.post(route, json={}, headers={"Origin": state.origin})).status_code == 401
+        csrf, _ = await _exchange(client, state, "valid-token")
+        headers = {"Origin": state.origin, "X-CSRF-Token": csrf, "Sec-Fetch-Site": "same-origin"}
+        assert (await client.get(route)).status_code in (404, 405)
+        assert (await client.post(route, json={}, headers={**headers, "Host": "localhost:8776"})).status_code == 400
+        assert (await client.post(route, json={}, headers={**headers, "Origin": "null"})).status_code == 403
+        assert (await client.post(route, json={}, headers={**headers, "X-CSRF-Token": "wrong"})).status_code == 403
+        assert (
+            await client.post(route, json={}, headers={**headers, "Sec-Fetch-Site": "cross-site"})
+        ).status_code == 403
+        assert (await client.post(route, json={"initial_path": path}, headers=headers)).status_code == 422
+        assert (await client.post(route, params={"path": path}, json={}, headers=headers)).status_code == 422
+        choose.assert_not_awaited()
+        result = await client.post(route, json={}, headers=headers)
+        assert result.json() == {"status": "selected", "path": path}
+        assert result.headers["cache-control"] == "no-store"
+        choose.assert_awaited_once_with()
+    assert cast(MagicMock, state.management).mock_calls == []
+
+
 def test_route_inventory_has_no_mail_rpc_debug_openapi_or_filesystem_surface() -> None:
     state = LocalUiState(port=8775, management=MagicMock())
     app = create_local_ui_app(state)
     paths = {getattr(route, "path", "") for route in app.routes}
 
-    assert len(paths) == 24
+    assert len(paths) == 25
+    assert f"{state.route_prefix}/api/policy/choose-attachment-directory" in paths
     assert f"{state.route_prefix}/api/catalog/initialize-default" in paths
     assert f"{state.route_prefix}/api/catalog/activate" not in paths
     assert not any(path.endswith("/repair") for path in paths)

@@ -18,6 +18,7 @@ from pydantic import BaseModel, SecretStr
 from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_controlled_string
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass, validate_mutations
 from mcp_email_server.application.senders import SenderEntries
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy, LocalAttachmentAccess
 from mcp_email_server.config import EmailServer, EmailSettings, normalize_pattern_list, normalize_recipient_patterns
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 
@@ -125,6 +126,7 @@ class AccountDetails:
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
+    attachment_source_directories: tuple[str, ...] | None = None
     allow_protocol_commands: bool = False
 
 
@@ -181,6 +183,8 @@ class ManagedPolicy:
     enable_attachment_content: bool = False
     enable_pgp_decryption: bool = False
     allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS
+    local_attachment_access: LocalAttachmentAccess = "disabled"
+    attachment_source_directories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -278,6 +282,7 @@ class CreateAccountCommand:
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
+    attachment_source_directories: tuple[str, ...] | None = None
     allow_protocol_commands: bool = False
 
 
@@ -338,6 +343,8 @@ class UpdateAccountCommand:
     allowed_mutations: tuple[MutationClass, ...] | None = None
     update_allowed_mutations: bool = False
     drafts_mailbox: str | None = None
+    attachment_source_directories: tuple[str, ...] | None = None
+    update_attachment_source_directories: bool = False
     allow_protocol_commands: bool | None = None
     update_drafts_mailbox: bool = False
 
@@ -357,6 +364,7 @@ class LegacyAccountSnapshot:
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = None
+    attachment_source_directories: tuple[str, ...] | None = None
     allow_protocol_commands: bool = False
 
 
@@ -369,6 +377,8 @@ class LegacyPolicySnapshot:
     enable_attachment_content: bool = False
     enable_pgp_decryption: bool = False
     allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS
+    local_attachment_access: LocalAttachmentAccess = "unrestricted"
+    attachment_source_directories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -382,12 +392,16 @@ class LegacySourceSnapshot:
     enable_attachment_content: bool = False
     enable_pgp_decryption: bool = False
     allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS
+    local_attachment_access: LocalAttachmentAccess = "unrestricted"
+    attachment_source_directories: tuple[str, ...] = ()
 
     @property
     def policy(self) -> LegacyPolicySnapshot:
         return LegacyPolicySnapshot(
             enable_attachment_download=self.enable_attachment_download,
             enable_attachment_content=self.enable_attachment_content,
+            local_attachment_access=self.local_attachment_access,
+            attachment_source_directories=self.attachment_source_directories,
             enable_pgp_decryption=self.enable_pgp_decryption,
             allowed_recipients=self.allowed_recipients,
             allowed_senders=self.allowed_senders,
@@ -464,6 +478,8 @@ class ManagedCatalogPort(Protocol):
         enable_attachment_download: bool,
         enable_attachment_content: bool,
         enable_pgp_decryption: bool,
+        local_attachment_access: LocalAttachmentAccess | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS,
         allowed_recipients: tuple[str, ...],
         allowed_senders: tuple[str, ...],
@@ -493,6 +509,7 @@ class ManagedCatalogPort(Protocol):
         allowed_from_addresses: SenderEntries = (),
         allowed_mutations: tuple[MutationClass, ...] | None = None,
         drafts_mailbox: str | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         allow_protocol_commands: bool = False,
         expected_revision: int | None = None,
     ) -> str: ...
@@ -531,7 +548,9 @@ class ManagedCatalogPort(Protocol):
         allowed_mutations: tuple[MutationClass, ...] | None = None,
         update_allowed_mutations: bool = False,
         drafts_mailbox: str | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         update_drafts_mailbox: bool = False,
+        update_attachment_source_directories: bool = False,
         allow_protocol_commands: bool | None = None,
     ) -> int: ...
 
@@ -665,6 +684,8 @@ class CatalogService(_ConfiguredCatalogService):
             or source.allowed_senders
             or source.report_blocked_mutations
             or set(source.allowed_mutations) != set(DEFAULT_ALLOWED_MUTATIONS)
+            or source.local_attachment_access != "unrestricted"
+            or bool(source.attachment_source_directories)
         )
 
     @classmethod
@@ -923,6 +944,7 @@ class ManagedAccountService(_ConfiguredCatalogService):
             allowed_from_addresses=command.allowed_from_addresses,
             allowed_mutations=command.allowed_mutations,
             drafts_mailbox=command.drafts_mailbox,
+            attachment_source_directories=command.attachment_source_directories,
             allow_protocol_commands=command.allow_protocol_commands,
             expected_revision=command.expected_catalog_revision,
         )
@@ -984,10 +1006,12 @@ class ManagedAccountService(_ConfiguredCatalogService):
             update_sent_folder=command.update_sent_folder,
             update_allowed_mutations=command.update_allowed_mutations,
             update_drafts_mailbox=command.update_drafts_mailbox,
+            update_attachment_source_directories=command.update_attachment_source_directories,
             tags=command.tags,
             allowed_from_addresses=command.allowed_from_addresses,
             allowed_mutations=command.allowed_mutations,
             drafts_mailbox=command.drafts_mailbox,
+            attachment_source_directories=command.attachment_source_directories,
             allow_protocol_commands=command.allow_protocol_commands,
         )
 
@@ -1077,6 +1101,7 @@ class LegacyImportService(_ConfiguredCatalogService):
             and source.save_to_sent == destination.save_to_sent
             and source.allowed_mutations == destination.allowed_mutations
             and source.drafts_mailbox == destination.drafts_mailbox
+            and source.attachment_source_directories == destination.attachment_source_directories
             and source.allow_protocol_commands == destination.allow_protocol_commands
             and source.sent_folder_name == destination.sent_folder_name
             and source.tags == destination.tags
@@ -1160,6 +1185,8 @@ class LegacyImportService(_ConfiguredCatalogService):
         policy_matches = (
             policy.enable_attachment_download == source.policy.enable_attachment_download
             and policy.enable_attachment_content == source.policy.enable_attachment_content
+            and policy.local_attachment_access == source.policy.local_attachment_access
+            and policy.attachment_source_directories == source.policy.attachment_source_directories
             and policy.enable_pgp_decryption == source.policy.enable_pgp_decryption
             and policy.allowed_mutations == source.policy.allowed_mutations
             and policy.allowed_recipients == source.policy.allowed_recipients
@@ -1174,7 +1201,9 @@ class LegacyImportService(_ConfiguredCatalogService):
             created_at=created_at,
             accounts=tuple(plans),
             source_policy=source.policy,
-            policy_action="unchanged" if policy_matches else "update",
+            policy_action="update"
+            if CatalogService._source_has_content(source) and not policy_matches
+            else "unchanged",
             unsupported_provider_names=source.unsupported_provider_names,
         )
 
@@ -1390,6 +1419,7 @@ class LegacyImportService(_ConfiguredCatalogService):
                         sent_folder_name=account.sent_folder_name,
                         allowed_mutations=account.allowed_mutations,
                         drafts_mailbox=account.drafts_mailbox,
+                        attachment_source_directories=account.attachment_source_directories,
                         allow_protocol_commands=account.allow_protocol_commands,
                         tags=account.tags,
                         allowed_from_addresses=account.allowed_from_addresses,
@@ -1504,6 +1534,8 @@ class LegacyImportService(_ConfiguredCatalogService):
                 expected_revision=expected_catalog_revision,
                 enable_attachment_download=plan.source_policy.enable_attachment_download,
                 enable_attachment_content=plan.source_policy.enable_attachment_content,
+                local_attachment_access=plan.source_policy.local_attachment_access,
+                attachment_source_directories=plan.source_policy.attachment_source_directories,
                 enable_pgp_decryption=plan.source_policy.enable_pgp_decryption,
                 allowed_recipients=plan.source_policy.allowed_recipients,
                 allowed_mutations=plan.source_policy.allowed_mutations,
@@ -1558,6 +1590,7 @@ class PolicyManagementService(_ConfiguredCatalogService):
         return self._catalog().policy()
 
     def update(self, policy: ManagedPolicy) -> ManagedPolicy:
+        source_policy = AttachmentSourcePolicy(policy.local_attachment_access, policy.attachment_source_directories)
         validate_mutations(policy.allowed_mutations)
         if len(policy.allowed_recipients) > APPLICATION_LIMITS.policy_entries:
             raise ManagementError("Managed recipient policy has too many entries")
@@ -1587,6 +1620,8 @@ class PolicyManagementService(_ConfiguredCatalogService):
             expected_revision=policy.revision,
             enable_attachment_download=policy.enable_attachment_download,
             enable_attachment_content=policy.enable_attachment_content,
+            local_attachment_access=source_policy.access,
+            attachment_source_directories=source_policy.directories,
             enable_pgp_decryption=policy.enable_pgp_decryption,
             allowed_recipients=recipients,
             allowed_mutations=policy.allowed_mutations,
@@ -1597,6 +1632,8 @@ class PolicyManagementService(_ConfiguredCatalogService):
             revision=revision,
             enable_attachment_download=policy.enable_attachment_download,
             enable_attachment_content=policy.enable_attachment_content,
+            local_attachment_access=source_policy.access,
+            attachment_source_directories=source_policy.directories,
             enable_pgp_decryption=policy.enable_pgp_decryption,
             allowed_recipients=recipients,
             allowed_mutations=policy.allowed_mutations,

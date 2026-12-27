@@ -16,22 +16,23 @@ The delivery maintains a reviewable matrix using the following ownership. Exact
 file names may evolve, but every row must have concrete code and test references
 before release.
 
-| Contract area                                      | Owning spec            | Required evidence                                                                                            |
-| -------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| foreground process and trust boundaries            | 01                     | startup/shutdown, fail-closed, and route/transport tests                                                     |
-| identities, revisions, outcomes, bounds vocabulary | 02                     | domain purity and invariant tests                                                                            |
-| layers, late secrets, resource/transaction scopes  | 03                     | import/architecture, isolation, lifecycle, and transaction tests                                             |
-| mode, catalog/account/policy/import lifecycle      | 04                     | application + CLI + UI contract and crash/conflict tests                                                     |
-| secret rotation/removal/cleanup/redaction          | 05                     | atomic activation, unchanged-authority failure, leakage, and parity tests                                    |
-| mailbox/index/body/attachment reads                | 06                     | provider fakes, exact datetime boundaries, SQLite, filesystem race, bounds, and GreenMail tests              |
-| mutations and independent effects                  | 07                     | capability, ambiguity, cancellation, no-bare-expunge, SMTP/sent-copy tests                                   |
-| schema, WAL/SHM security, retention/rebuild        | 08                     | exact schema/migration, POSIX + native Windows pre-open race, concurrency, corruption tests                  |
-| loopback UI security and packaging                 | 09                     | backend, frontend, real-browser, artifact, and no-Node tests                                                 |
-| exact MCP contract and stdio behavior              | 10                     | catalog snapshot, raw protocol, generic client, and GreenMail E2E; HTML composition, links, and batch bounds |
-| semantic keyword configuration and tag workflows   | 04, 06, 07, 08, 09, 10 | legacy/managed persistence, UI, provider/projection, mutation, catalog, and GreenMail E2E                    |
-| embedded attachment content                        | 04, 06, 10             | independent policy, MIME matrix, one-copy/global-result bounds, raw protocol, and GreenMail E2E              |
-| agent integration and safe setup handoff           | 11                     | Codex/Claude Code install fixtures, scenario, drift, and no-secret tests                                     |
-| release artifacts and container delivery           | 12                     | exact source/version, restricted image, raw stdio, multi-platform, and publication gates                     |
+| Contract area                                       | Owning spec            | Required evidence                                                                                                                |
+| --------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| foreground process and trust boundaries             | 01                     | startup/shutdown, fail-closed, and route/transport tests                                                                         |
+| identities, revisions, outcomes, bounds vocabulary  | 02                     | domain purity and invariant tests                                                                                                |
+| layers, late secrets, resource/transaction scopes   | 03                     | import/architecture, isolation, lifecycle, and transaction tests                                                                 |
+| mode, catalog/account/policy/import lifecycle       | 04                     | application + CLI + UI contract and crash/conflict tests                                                                         |
+| secret rotation/removal/cleanup/redaction           | 05                     | atomic activation, unchanged-authority failure, leakage, and parity tests                                                        |
+| mailbox/index/body/attachment reads                 | 06                     | provider fakes, exact datetime boundaries, SQLite, filesystem race, bounds, and GreenMail tests                                  |
+| authorized local attachment input and source policy | 04, 07, 08             | four MCP compose workflows, native Linux/macOS/Windows source-path races and limits, migration, legacy import, and CLI/UI parity |
+| mutations and independent effects                   | 07                     | capability, ambiguity, cancellation, no-bare-expunge, SMTP/sent-copy tests                                                       |
+| schema, WAL/SHM security, retention/rebuild         | 08                     | exact schema/migration, POSIX + native Windows pre-open race, concurrency, corruption tests                                      |
+| loopback UI security and packaging                  | 09                     | backend, frontend, real-browser, artifact, and no-Node tests                                                                     |
+| exact MCP contract and stdio behavior               | 10                     | catalog snapshot, raw protocol, generic client, and GreenMail E2E; HTML composition, links, and batch bounds                     |
+| semantic keyword configuration and tag workflows    | 04, 06, 07, 08, 09, 10 | legacy/managed persistence, UI, provider/projection, mutation, catalog, and GreenMail E2E                                        |
+| embedded attachment content                         | 04, 06, 10             | independent policy, MIME matrix, one-copy/global-result bounds, raw protocol, and GreenMail E2E                                  |
+| agent integration and safe setup handoff            | 11                     | Codex/Claude Code install fixtures, scenario, drift, and no-secret tests                                                         |
+| release artifacts and container delivery            | 12                     | exact source/version, restricted image, raw stdio, multi-platform, and publication gates                                         |
 
 ### Optional HTML body read gate
 
@@ -75,6 +76,19 @@ transfer modes, and failure without fallback. Lock the additive MCP schemas in
 the catalog fixture. Published behavior is documented in `docs/src/content/docs/tools.md`.
 Existing application, artifact, MCP and native Windows suites remain the policy,
 size-limit, serialized-result and filesystem-security gates.
+
+### Local attachment source delivery gate
+
+Verify exact root intersection, bounded reads, path sanitization and native
+pathname races in `tests/test_attachment_sources.py` and `test_windows_security.py`.
+Cover all four compose calls with GreenMail. Verify the v9 upgrade, real CLI
+import and CAS, old UI request omission, and attachment-policy changes between
+reading and independent effects in `test_managed_catalog.py`,
+`test_managed_cli.py`, `test_web_ui_management.py`,
+`test_mutation_application.py`, and `test_draft_lifecycle.py`.
+The optional management chooser is covered by `test_local_directory_picker.py`,
+`test_web_ui_security.py`, `SourceDirectories.test.tsx`, and the real-browser
+`local-management.spec.ts`; native desktop smoke uses a user-controlled dialog.
 
 ### Protocol command delivery gate
 

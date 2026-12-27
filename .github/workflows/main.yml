@@ -157,6 +157,22 @@ jobs:
           flags: e2e
           disable_search: true
 
+  macos-attachment-sources:
+    name: Native macOS attachment source security
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+
+      - name: Set up the Python environment
+        uses: ./.github/actions/setup-python-env
+
+      - name: Exercise native no-follow source reads and temporary aliases
+        run: uv run pytest -q tests/test_attachment_sources.py
+
   windows-native:
     name: ${{ matrix.python-version == '3.13' && 'Native Windows NTFS security and full runtime' || 'Native Windows NTFS security and full runtime (3.15)' }}
     runs-on: windows-latest

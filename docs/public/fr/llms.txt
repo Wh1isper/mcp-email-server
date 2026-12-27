@@ -6,6 +6,8 @@ Demandez à la personne de lancer `uvx mcp-email-server@latest ui` dans son prop
 
 Le client lance `uvx mcp-email-server@latest stdio` et peut lire les messages récupérés. L’envoi exige SMTP, le droit `send` et des destinataires autorisés. Une liste vide bloque tout envoi.
 
+Les nouveaux catalogues gérés bloquent les fichiers locaux en pièce jointe. Utilisez uniquement des chemins serveur autorisés dans les paramètres locaux, et des chemins absolus si plusieurs répertoires sont autorisés.
+
 - [Vue d’ensemble](https://mcp-email-server.wh1isper.top/fr/)
 - [Premiers pas](https://mcp-email-server.wh1isper.top/fr/getting-started/)
 - [Fournisseurs de messagerie](https://mcp-email-server.wh1isper.top/fr/providers/)

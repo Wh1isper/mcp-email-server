@@ -38,6 +38,8 @@ function PolicyPreview({ policy, open }: { policy: LegacyPolicySource; open: boo
           <div><dt>{m.allowedSenders}</dt><dd className="bounded-text">{policy.allowed_senders.join(', ') || m.allSenders}</dd></div>
           <div><dt>{m.saveAttachmentsAsFiles}</dt><dd>{policy.enable_attachment_download ? m.on : m.off}</dd></div>
           <div><dt>{m.returnAttachmentsThroughMcp}</dt><dd>{policy.enable_attachment_content ? m.on : m.off}</dd></div>
+          <div><dt>{m.localAttachmentAccess}</dt><dd>{policy.local_attachment_access === 'restricted' ? m.localAttachmentsRestricted : policy.local_attachment_access === 'disabled' ? m.localAttachmentsDisabled : m.localAttachmentsUnrestricted}</dd></div>
+          {policy.attachment_source_directories?.length ? <div><dt>{m.attachmentSourceDirectories}</dt><dd className="bounded-text">{policy.attachment_source_directories.join(' · ')}</dd></div> : null}
           <div><dt>{m.pgpDecryptionLocally}</dt><dd>{policy.enable_pgp_decryption ? m.on : m.off}</dd></div>
           <div><dt>{m.reportBlockedActions}</dt><dd>{policy.report_blocked_mutations ? m.on : m.off}</dd></div>
         </dl>
@@ -123,6 +125,7 @@ export function ImportPanel({ api, hasLegacySource = true, onChanged, onReloadTa
                     <p><strong>{m.incomingSource}</strong> {endpointSummary(item.source.incoming, m)} · {m.passwordFrom(passwordSourceLabel(item.source.incoming_secret_source, m))}</p>
                     <p><strong>{m.outgoingSource}</strong> {item.source.outgoing ? `${endpointSummary(item.source.outgoing, m)} · ${m.passwordFrom(passwordSourceLabel(item.source.outgoing_secret_source, m))}` : m.notConfigured}</p>
                     <p><strong>{m.senderAddressSource}</strong> {item.source.allowed_from_addresses?.length ? item.source.allowed_from_addresses.map((entry) => m.senderIdentity(entry.address, entry.full_name === '' ? m.noSenderDisplayName : entry.full_name ?? m.useAccountName)).join(', ') : m.primaryAddressOnly}</p>
+                    <p className="bounded-text"><strong>{m.attachmentSourceDirectories}</strong> {item.source.attachment_source_directories == null ? m.inheritsDefaults : item.source.attachment_source_directories.join(' · ') || m.localAttachmentsDisabled}</p>
                     <p><strong>{m.sentCopy}</strong> {item.source.save_to_sent ? item.source.sent_folder_name ?? m.defaultSentFolder : m.off}</p>
                   </div>
                 </details>

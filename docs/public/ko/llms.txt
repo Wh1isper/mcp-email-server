@@ -6,6 +6,8 @@
 
 클라이언트는 `uvx mcp-email-server@latest stdio`로 서버를 시작하며 가져온 메일을 볼 수 있습니다. 발송하려면 SMTP, `send` 권한 및 허용된 수신자가 필요합니다. 수신자 허용 목록이 비어 있으면 발송이 차단됩니다.
 
+새 관리형 카탈로그는 로컬 파일 첨부를 차단합니다. 로컬 설정에서 허용한 서버 경로만 사용하고, 허용 디렉터리가 여러 개면 절대 경로를 사용하세요.
+
 - [개요](https://mcp-email-server.wh1isper.top/ko/)
 - [설정 가이드](https://mcp-email-server.wh1isper.top/ko/getting-started/)
 - [메일 제공업체](https://mcp-email-server.wh1isper.top/ko/providers/)

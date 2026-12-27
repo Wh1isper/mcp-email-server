@@ -25,6 +25,8 @@ Die Sprachauswahl in der oberen Leiste verwirft keine ungespeicherten Änderunge
 2. Prüfen Sie die Angaben unter **Posteingangsserver**. Aktivieren Sie **Postausgang (SMTP)** nur für Konten, die senden sollen, und geben Sie die passenden Zugangsdaten ein. Tragen Sie unter **Einstellungen → Zugriff und Sicherheit** einen zulässigen Empfänger ein. Eine leere Empfängerliste sperrt den Versand.
 3. Speichern Sie das Konto. Unter **Passwort** können Sie Zugangsdaten später ändern. Unter **Berechtigungen und Tags** legen Sie bei Bedarf Rechte, einen Entwurfsordner oder IMAP-Tags fest. **Einstellungen → Diagnose und Einrichtung** zeigt lokale Prüfungen zu Konten und Suche. Die Anmeldung beim Anbieter prüfen Sie mit dem unten beschriebenen CLI-Befehl.
 
+Neue verwaltete Kataloge sperren lokale Dateianhänge. Öffnen Sie **Einstellungen → Zugriff und Sicherheit → Dateien dieses Servers anhängen** und wählen Sie **Nur erlaubte Verzeichnisse**, um einen dafür vorgesehenen Ordner freizugeben. [Dateien dieses Servers anhängen](/de/security/#local-attachment-sources)
+
 ### Aus einem ausgecheckten Repository starten {#version-availability}
 
 Führen Sie `uv sync` und anschließend `uv run mcp-email-server ui` aus. Verwenden Sie im MCP-Client `uv run --directory /absolute/path/to/mcp-email-server mcp-email-server stdio`. Weboberfläche und MCP-Prozess sollten dieselbe Version verwenden, insbesondere bei Änderungen am Datenbankschema.

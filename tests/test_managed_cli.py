@@ -36,6 +36,7 @@ from mcp_email_server.application.management import (
     ManagementServices,
     ModeSelectionResult,
 )
+from mcp_email_server.attachment_sources import normalize_source_directories
 from mcp_email_server.bootstrap import BootstrapError, bootstrap_path, read_bootstrap, write_bootstrap
 from mcp_email_server.cli import _cli_sender_entries, app
 from mcp_email_server.config import Settings
@@ -108,6 +109,101 @@ def test_cli_managed_setup_is_immediately_selected(monkeypatch, tmp_path, fake_k
     assert read_bootstrap(config_path).db_path == database
 
 
+def test_attachment_source_policy_import_and_managed_edits(monkeypatch, tmp_path, fake_keyring) -> None:
+    parent = _private_directory(tmp_path / "app")
+    config_path = parent / "config.toml"
+    database = parent / "catalog.sqlite3"
+    toml_root = str(tmp_path / "TOML source")
+    env_root = str(tmp_path / "Environment source")
+    (effective_root,) = normalize_source_directories([env_root])
+    fixture = Path(__file__).parent / "fixtures" / "v1_config.toml"
+    original = (
+        f'local_attachment_access = "restricted"\nattachment_source_directories = {json.dumps([toml_root])}\n'
+        + fixture.read_text(encoding="utf-8").replace(
+            "[[emails]]\n", "[[emails]]\nattachment_source_directories = []\n"
+        )
+    )
+    config_path.write_text(original, encoding="utf-8")
+    config_path.chmod(0o600)
+    monkeypatch.setenv("MCP_EMAIL_SERVER_CONFIG_PATH", str(config_path))
+    monkeypatch.setattr(config_module, "CONFIG_PATH", config_path)
+    monkeypatch.setitem(Settings.model_config, "toml_file", config_path)
+
+    legacy = Settings()
+    assert legacy.local_attachment_access == "restricted"
+    assert legacy.attachment_source_directories == normalize_source_directories([toml_root])
+    assert legacy.emails[0].attachment_source_directories == ()
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES", "[]")
+    with pytest.raises(ValueError, match="requires at least one source directory"):
+        Settings()
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES", json.dumps([env_root]))
+    assert Settings().attachment_source_directories == (effective_root,)
+
+    runner = CliRunner()
+    initialized = runner.invoke(app, ["config", "init", "--database", str(database)])
+    assert initialized.exit_code == 0, initialized.output
+    assert read_bootstrap(config_path).mode == "legacy"
+    imported = runner.invoke(app, ["config", "import-legacy", "--apply"], input="IMPORT\n")
+    assert imported.exit_code == 0, imported.output
+    assert "account=v1-alice action=create" in imported.output
+    assert "  attachment_source_directories=[]" in imported.output.split("policy=update", 1)[0]
+    assert f"  attachment_source_directories={json.dumps([effective_root])}" in imported.output
+    assert read_bootstrap(config_path).mode == "managed"
+    assert config_path.read_text(encoding="utf-8") == original
+
+    catalog = ManagedCatalog(database)
+    policy = catalog.policy()
+    assert policy.local_attachment_access == "restricted"
+    assert policy.attachment_source_directories == (effective_root,)
+    monkeypatch.setenv("MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS", "unrestricted")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES", "[]")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ACCOUNT_ATTACHMENT_SOURCE_DIRECTORIES", "[]")
+
+    for arguments, expected in (
+        (["--full-name", "Alice Updated"], ()),
+        (["--attachment-source-directories", "inherit"], None),
+        (["--attachment-source-directories", json.dumps([env_root])], (effective_root,)),
+        (["--attachment-source-directories", "[]"], ()),
+    ):
+        revision = str(catalog.show_account("v1-alice").revision)
+        command = ["account", "update", "v1-alice", "--expected-revision", revision]
+        updated = runner.invoke(app, [*command, *arguments])
+        assert updated.exit_code == 0, updated.output
+        assert catalog.show_account("v1-alice").attachment_source_directories == expected
+        stale = runner.invoke(app, [*command, "--attachment-source-directories", "inherit"])
+        assert stale.exit_code != 0
+        assert catalog.show_account("v1-alice").attachment_source_directories == expected
+        projected = config_module.get_settings(reload=True)
+        assert projected.local_attachment_access == "restricted"
+        assert projected.attachment_source_directories == (effective_root,)
+        assert projected.emails[0].attachment_source_directories == expected
+
+    omitted = runner.invoke(app, ["config", "update-policy", "--expected-revision", str(policy.revision)])
+    assert omitted.exit_code == 0, omitted.output
+    assert catalog.policy().local_attachment_access == "restricted"
+    assert catalog.policy().attachment_source_directories == (effective_root,)
+
+
+def test_empty_legacy_import_keeps_new_catalog_attachments_disabled(monkeypatch, tmp_path) -> None:
+    parent = _private_directory(tmp_path / "app")
+    config_path = parent / "config.toml"
+    database = parent / "catalog.sqlite3"
+    monkeypatch.setenv("MCP_EMAIL_SERVER_CONFIG_PATH", str(config_path))
+    runner = CliRunner()
+    initialized = runner.invoke(app, ["config", "init", "--database", str(database)])
+    assert initialized.exit_code == 0, initialized.output
+    assert read_bootstrap(config_path).mode == "managed"
+    catalog = ManagedCatalog(database)
+    original = catalog.policy()
+    assert original.local_attachment_access == "disabled"
+
+    imported = runner.invoke(app, ["config", "import-legacy", "--apply"])
+    assert imported.exit_code == 0, imported.output
+    assert "policy=unchanged" in imported.output
+    assert "Type IMPORT" not in imported.output
+    assert catalog.policy() == original
+
+
 def test_main_branch_v1_config_remains_usable_and_imports_before_automatic_cutover(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -154,6 +250,9 @@ def test_main_branch_v1_config_remains_usable_and_imports_before_automatic_cutov
     assert account.outgoing.password.get_secret_value() == "v1-outgoing-fixture-secret"
     assert catalog.policy().allowed_recipients == ("recipient@example.test",)
     assert catalog.policy().allowed_senders == ("*@example.test",)
+    assert catalog.policy().local_attachment_access == "unrestricted"
+    assert account.attachment_source_directories is None
+    assert "  attachment_source_directories=null" in imported.output.split("policy=update", 1)[0]
 
     selected_legacy = runner.invoke(app, ["config", "select", "legacy"])
     finalized = runner.invoke(app, ["config", "import-legacy", "--apply"])

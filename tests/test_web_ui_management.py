@@ -19,8 +19,10 @@ from mcp_email_server.application.management import (
     ManagedPolicy,
     ManagementError,
     ManagementFailureReason,
+    PolicyManagementService,
     RevisionConflictError,
 )
+from mcp_email_server.attachment_sources import normalize_source_directories
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.managed import ManagedCatalog
 from mcp_email_server.web_ui.app import LocalUiState, create_local_ui_app
@@ -234,6 +236,9 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
     # Use the real service/catalog behind the HTTP adapter: request-only frontend
     # assertions cannot detect fields dropped while building the create command.
     management.accounts = ManagedAccountService(backend)
+    management.policy = PolicyManagementService(backend)
+    roots = normalize_source_directories([str(tmp_path / f"source-{index}") for index in range(20)])
+    account_roots = normalize_source_directories([str(Path(root) / "outbound") for root in roots])
     try:
         response = await client.post(
             f"{state.route_prefix}/api/accounts/create",
@@ -257,6 +262,7 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
                 outgoing=None,
                 credentials={"incoming": "synthetic-password", "outgoing": None},
                 allowed_mutations=grants,
+                attachment_source_directories=list(account_roots),
                 drafts_mailbox="Localized Drafts",
                 allow_protocol_commands=True,
             ),
@@ -264,31 +270,55 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
         assert response.status_code == 200, response.text
         readback = await client.get(f"{state.route_prefix}/api/accounts/alice")
         assert readback.status_code == 200, readback.text
+        policy_response = await client.post(
+            f"{state.route_prefix}/api/policy/update",
+            headers=_mutation_headers(state, csrf),
+            json=_target_payload(
+                expected_catalog=catalog.path.as_posix(),
+                expected_revision=catalog.policy().revision,
+                enable_attachment_download=False,
+                enable_attachment_content=False,
+                enable_pgp_decryption=False,
+                allowed_recipients=[],
+                allowed_senders=[],
+                report_blocked_mutations=False,
+                local_attachment_access="restricted",
+                attachment_source_directories=list(roots),
+            ),
+        )
+        assert policy_response.status_code == 200, policy_response.text
     finally:
         await client.aclose()
     assert readback.json()["allowed_mutations"] == grants
+    assert readback.json()["attachment_source_directories"] == list(account_roots)
+    assert policy_response.json()["attachment_source_directories"] == list(roots)
+    assert catalog.policy().attachment_source_directories == roots
     assert readback.json()["drafts_mailbox"] == "Localized Drafts"
     assert readback.json()["allow_protocol_commands"] is True
     persisted = catalog.show_account("alice")
     assert persisted.allowed_mutations == (tuple(grants) if grants is not None else None)
+    assert persisted.attachment_source_directories == account_roots
     assert persisted.drafts_mailbox == "Localized Drafts"
     assert persisted.allow_protocol_commands is True
 
 
 @pytest.mark.asyncio
-async def test_update_account_and_policy_requests_include_tags_and_attachment_content() -> None:
+async def test_update_account_and_policy_requests_include_tags_and_attachment_content(tmp_path: Path) -> None:
     management = MagicMock()
     tag = ImapKeywordTag(name="triage", keyword="$Triage", writable=True)
     management.accounts.show.side_effect = [_details(revision=4), _details(revision=5, tags=(tag,))]
-    management.policy.update.return_value = ManagedPolicy(
-        revision=8,
+    roots = normalize_source_directories([str(tmp_path)])
+    current_policy = ManagedPolicy(
+        revision=7,
         enable_attachment_download=False,
-        enable_attachment_content=True,
-        enable_pgp_decryption=True,
         allowed_recipients=(),
         allowed_senders=(),
         report_blocked_mutations=False,
+        local_attachment_access="restricted",
+        attachment_source_directories=roots,
     )
+    management.policy.get.return_value = current_policy
+    management.policy.update.side_effect = lambda policy: policy
     state, client, csrf = await _authenticated(management, port=8787)
     try:
         updated_account = await client.post(
@@ -343,11 +373,14 @@ async def test_update_account_and_policy_requests_include_tags_and_attachment_co
     command = management.accounts.update.call_args.args[0]
     assert command.tags == (tag,)
     assert command.allow_protocol_commands is None  # Omission preserves the current opt-in.
+    assert not command.update_attachment_source_directories
     assert updated_policy.status_code == 200, updated_policy.text
     policy = management.policy.update.call_args.args[0]
     assert policy.enable_attachment_download is False
     assert policy.enable_attachment_content is True
     assert policy.enable_pgp_decryption is True
+    assert policy.local_attachment_access == "restricted"
+    assert policy.attachment_source_directories == roots
 
 
 @pytest.mark.asyncio

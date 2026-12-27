@@ -761,7 +761,7 @@ async def send_email(
         Field(
             default=None,
             max_length=APPLICATION_LIMITS.attachments,
-            description="A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+            description="Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
         ),
     ] = None,
     in_reply_to: Annotated[
@@ -954,7 +954,7 @@ async def save_to_mailbox(
         Field(
             default=None,
             max_length=APPLICATION_LIMITS.attachments,
-            description="A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+            description="Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
         ),
     ] = None,
     in_reply_to: Annotated[
@@ -1064,7 +1064,7 @@ async def save_draft(
         Field(
             default=None,
             max_length=APPLICATION_LIMITS.attachments,
-            description="A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+            description="Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
         ),
     ] = None,
     in_reply_to: Annotated[
@@ -1187,7 +1187,10 @@ async def update_draft(
     ] = None,
     add_attachments: Annotated[
         list[AttachmentPathInput] | None,
-        Field(max_length=APPLICATION_LIMITS.attachments, description="Local file paths on the server host to attach."),
+        Field(
+            max_length=APPLICATION_LIMITS.attachments,
+            description="Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
+        ),
     ] = None,
     remove_attachment_ids: Annotated[
         list[OuterAttachmentID] | None,

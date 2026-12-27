@@ -1512,7 +1512,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+                        "description": "Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
                         "title": "Attachments"
                     },
                     "in_reply_to": {
@@ -2096,7 +2096,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+                        "description": "Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
                         "title": "Attachments"
                     },
                     "in_reply_to": {
@@ -2359,7 +2359,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "A list of file paths to attach. Relative paths are resolved against the server process working directory; absolute paths are recommended.",
+                        "description": "Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
                         "title": "Attachments"
                     },
                     "in_reply_to": {
@@ -2765,7 +2765,7 @@
                             }
                         ],
                         "default": null,
-                        "description": "Local file paths on the server host to attach.",
+                        "description": "Files on the server host to attach, subject to local attachment policy. Use absolute paths when multiple allowed directories apply.",
                         "title": "Add Attachments"
                     },
                     "remove_attachment_ids": {

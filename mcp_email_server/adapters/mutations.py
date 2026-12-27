@@ -50,6 +50,7 @@ from mcp_email_server.application.mutations import (
     validate_draft_result_budget,
 )
 from mcp_email_server.application.senders import SenderPolicyDeniedError
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy
 from mcp_email_server.config import EmailSettings, Settings
 from mcp_email_server.emails.classic import ClassicEmailHandler, _format_sender, _validate_flags
 from mcp_email_server.emails.draft_imap import clean_original, read_draft, write_revision
@@ -115,6 +116,7 @@ class ClassicMutationProvider:
         check_tags: bool = False,
         draft_target: bool = False,
         require_delete: bool = False,
+        check_attachment_sources: bool = False,
     ) -> None:
         draft_action: Literal["update", "send", "save"] | None = None
         if require_delete:
@@ -122,7 +124,7 @@ class ClassicMutationProvider:
         elif isinstance(command, DraftAppendCommand):
             draft_action = "save"
 
-        def check() -> None:
+        def check() -> None:  # noqa: C901 - explicit authority checks before one effect
             try:
                 current = self._fresh_authority() if self._fresh_authority is not None else account
             except (ValueError, RuntimeError) as exc:
@@ -150,6 +152,8 @@ class ClassicMutationProvider:
                     raise SenderPolicyDeniedError(
                         "Sender identity changed; check allowed_from_addresses in list_available_accounts and retry"
                     )
+            if check_attachment_sources and current.attachment_source_policy != account.attachment_source_policy:
+                raise PermissionError("Local attachment source policy changed; retry")
             if grant == "draft" and current.drafts_mailbox != account.drafts_mailbox:
                 raise PermissionError("Draft mailbox authority changed; retry")
 
@@ -197,7 +201,17 @@ class ClassicMutationProvider:
         command: SaveToMailboxCommand,
         account: MutationAccountSnapshot,
     ) -> AppendMutationOutcome:
-        self._guard(account, "draft" if isinstance(command, DraftAppendCommand) else "append", command)
+        self._guard(
+            account,
+            "draft" if isinstance(command, DraftAppendCommand) else "append",
+            command,
+            check_attachment_sources=bool(command.loaded_attachments),
+        )
+        extras = (
+            {"extra_parts": self._handler.incoming_client.make_attachment_parts(command.loaded_attachments)}
+            if command.loaded_attachments
+            else {}
+        )
         message = self._handler.incoming_client.compose_message(
             list(command.recipients),
             command.subject,
@@ -205,13 +219,14 @@ class ClassicMutationProvider:
             list(command.cc) or None,
             list(command.bcc) or None,
             command.html,
-            list(command.attachments) or None,
+            None,
             command.in_reply_to,
             command.references,
             include_bcc_header=True,
             reply_to=command.reply_to,
             html_body=command.html_body,
             sender_override=account.sender(command.from_address),
+            **extras,
         )
         flags = r"(\Draft \Seen)" if command.flags is None else _validate_flags(list(command.flags))
         summary = draft_summary(message) if isinstance(command, DraftAppendCommand) else None
@@ -291,7 +306,10 @@ class ClassicMutationProvider:
     ) -> RevisedDraft:
         if command.from_address is not None:
             edits = replace(edits, from_header=_format_sender(*account.sender(command.from_address)))
-        edits = replace(edits, attachments=self._handler.incoming_client.load_attachment_parts(command.add_attachments))
+        if command.loaded_attachments:
+            edits = replace(
+                edits, attachments=self._handler.incoming_client.make_attachment_parts(command.loaded_attachments)
+            )
         return revise_draft(raw, edits, now=datetime.now(UTC), message_id=secrets.token_hex(16))
 
     async def write_draft(
@@ -302,7 +320,14 @@ class ClassicMutationProvider:
         policy: ComposeCommand,
         account: MutationAccountSnapshot,
     ) -> DraftWriteEvidence:
-        self._guard(account, "draft", policy, draft_target=True, require_delete=True)
+        self._guard(
+            account,
+            "draft",
+            policy,
+            draft_target=True,
+            require_delete=True,
+            check_attachment_sources=isinstance(target, UpdateDraftCommand) and bool(target.loaded_attachments),
+        )
         return await _bounded_mutation_call(
             write_revision(
                 self._handler.incoming_client,
@@ -383,6 +408,8 @@ class ClassicMutationProvider:
         client = self._handler.outgoing_client
         if client is None:
             raise MutationProviderError("capability_unavailable: SMTP is not configured for this account")
+        if command.loaded_attachments:
+            extra_parts = [*client.make_attachment_parts(command.loaded_attachments), *(extra_parts or [])]
         return await _bounded_mutation_call(
             client.send_email_with_outcome(
                 list(command.recipients),
@@ -391,7 +418,7 @@ class ClassicMutationProvider:
                 list(command.cc) or None,
                 list(command.bcc) or None,
                 command.html,
-                list(command.attachments) or None,
+                None,
                 command.in_reply_to,
                 command.references,
                 reply_to,
@@ -406,7 +433,7 @@ class ClassicMutationProvider:
         command: SendCommand,
         account: MutationAccountSnapshot,
     ) -> DeliveryMutationOutcome:
-        self._guard(account, "send", command)
+        self._guard(account, "send", command, check_attachment_sources=bool(command.loaded_attachments))
         return await self._submit(command, account, reply_to=command.reply_to)
 
     async def _read_forward_source(
@@ -472,7 +499,7 @@ class ClassicMutationProvider:
             return SentCopyMutationOutcome("skipped")
         if not isinstance(sent_message, Message):
             raise MutationProviderError("provider_failure: sent message evidence is invalid")
-        self._guard(account, "send", command)
+        self._guard(account, "send", command, check_attachment_sources=bool(command.loaded_attachments))
         bcc = command.bcc
         # BCC belongs only in the local copy and must be added after SMTP submission.
         if bcc and sent_message["Bcc"] is None:
@@ -535,6 +562,13 @@ class LocalMutationBackend:
                     else resolved.account.allowed_mutations
                 ),
                 drafts_mailbox=resolved.account.drafts_mailbox,
+                attachment_source_policy=AttachmentSourcePolicy(
+                    resolved.settings.local_attachment_access,
+                    tuple(resolved.settings.attachment_source_directories),
+                    tuple(resolved.account.attachment_source_directories)
+                    if resolved.account.attachment_source_directories is not None
+                    else None,
+                ),
                 incoming_fingerprint=account_fingerprint(
                     resolved.account.account_name,
                     resolved.account.incoming.host,

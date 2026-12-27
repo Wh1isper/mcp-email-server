@@ -6,6 +6,8 @@
 
 クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。
 
+新規の管理カタログではローカルファイルを添付できません。ローカル設定で許可したサーバーパスを使い、許可ディレクトリが複数の場合は絶対パスを指定します。
+
 - [概要](https://mcp-email-server.wh1isper.top/ja/)
 - [セットアップ](https://mcp-email-server.wh1isper.top/ja/getting-started/)
 - [メールプロバイダー](https://mcp-email-server.wh1isper.top/ja/providers/)

@@ -60,6 +60,16 @@ def _handoff_launch_url(state: LocalUiState) -> None:
     print(state.launch_url, file=terminal, flush=True)
 
 
+class _LocalUiServer(uvicorn.Server):
+    def __init__(self, configuration: uvicorn.Config, state: LocalUiState) -> None:
+        super().__init__(configuration)
+        self._ui_state = state
+
+    async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+        await self._ui_state.directory_picker.close()
+        await super().shutdown(sockets)
+
+
 def run_local_ui(*, no_open: bool = False, port: int = 0) -> None:
     """Bind the foreground UI to exact IPv4 loopback and run until shutdown."""
 
@@ -82,7 +92,7 @@ def run_local_ui(*, no_open: bool = False, port: int = 0) -> None:
         reload=False,
         workers=1,
     )
-    server = uvicorn.Server(configuration)
+    server = _LocalUiServer(configuration, state)
     print(f"Local management UI is listening at {state.origin}{state.route_prefix}/", flush=True)
     try:
         if no_open:

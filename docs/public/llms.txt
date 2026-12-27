@@ -10,6 +10,8 @@ Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own
 
 ## Docs
 
+New managed catalogs block attaching server-local files. Use only paths allowed by local settings, and use absolute paths when multiple directories apply. This is separate from downloading attachments or forwarding existing MIME parts.
+
 - [Home](https://mcp-email-server.wh1isper.top/): Overview, quickstart by MCP client, and security controls.
 - [Getting Started](https://mcp-email-server.wh1isper.top/getting-started/): Install, add an account, connect a client, verify access, or upgrade.
 - [Claude Desktop guide](https://mcp-email-server.wh1isper.top/clients/claude-desktop/): Local stdio configuration for macOS and Windows, inbox checks, and GUI PATH troubleshooting.

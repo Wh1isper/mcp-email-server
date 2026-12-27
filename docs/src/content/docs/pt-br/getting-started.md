@@ -30,6 +30,8 @@ Troque o idioma na barra superior sem perder alterações ainda não salvas. Sel
 2. Confira as sugestões em **Servidor de entrada**. Para enviar, habilite **Envio de e-mails (SMTP)** e informe a credencial desse serviço. Em **Configurações → Acesso e segurança**, adicione um destinatário permitido. Com a lista vazia, o envio fica desativado. Consulte [Configuração](/pt-br/configuration/) para ver as demais opções de permissões e anexos.
 3. Salve. Para trocar uma credencial, use **Senha**. Em **Permissões e etiquetas**, você pode personalizar as permissões da conta, definir a pasta de rascunhos e editar as etiquetas IMAP. **Configurações → Diagnóstico e configuração** mostra verificações locais de contas e busca. Para testar a autenticação no provedor, use a CLI como indicado abaixo.
 
+Catálogos gerenciados novos bloqueiam anexos de arquivos locais. Em **Configurações → Acesso e segurança → Anexar arquivos deste servidor**, selecione **Apenas diretórios permitidos** e adicione uma pasta dedicada. [Anexar arquivos deste servidor](/pt-br/security/#local-attachment-sources)
+
 ### Executar a partir de uma cópia do repositório {#version-availability}
 
 Execute `uv sync` e depois `uv run mcp-email-server ui`. Para iniciar o servidor MCP a partir dessa mesma cópia, configure o cliente para executar `uv run --directory /absolute/path/to/mcp-email-server mcp-email-server stdio`. Mantenha a interface e o processo MCP na mesma versão, principalmente quando a atualização alterar o esquema do banco de dados.

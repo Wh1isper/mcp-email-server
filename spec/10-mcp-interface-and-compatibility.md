@@ -159,7 +159,9 @@ The stable mail catalog may expose these compatibility families:
 Exact names and schemas are owned by the checked contract snapshot. Their
 workflow semantics and safety are owned by specs 06 and 07. Account, policy,
 credential, import, doctor, agent-installation, and UI-session operations are not
-MCP tools.
+MCP tools. Local attachment source restrictions apply to the existing four compose
+fields specified in spec 07, without adding MCP tools or exposing configured
+directories to MCP clients.
 
 ## Request and Result Bounds
 

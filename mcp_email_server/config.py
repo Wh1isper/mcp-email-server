@@ -31,6 +31,13 @@ from mcp_email_server.application.mutation_policy import (
     validate_mutations,
 )
 from mcp_email_server.application.senders import SenderEntries, environment_sender_entries
+from mcp_email_server.attachment_sources import (
+    AttachmentSourcePolicy,
+    LocalAttachmentAccess,
+    normalize_source_directories,
+    parse_local_attachment_access,
+    parse_source_directories_json,
+)
 from mcp_email_server.bootstrap import (
     Bootstrap,
     Mode,
@@ -192,6 +199,22 @@ def normalize_recipient_patterns(raw: Iterable[str]) -> list[str]:
 def normalize_pattern_list(raw: Iterable[str]) -> list[str]:
     """Lowercase, strip, de-duplicate (order-preserving). Glob characters are preserved."""
     return list(dict.fromkeys(p.strip().lower() for p in raw if p.strip()))
+
+
+def compose_legacy_attachment_source_policy(mode: object, directories: object) -> AttachmentSourcePolicy:
+    raw_mode = os.getenv("MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS")
+    raw_directories = os.getenv("MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES")
+    return AttachmentSourcePolicy(
+        parse_local_attachment_access(raw_mode if raw_mode is not None else mode),
+        parse_source_directories_json(raw_directories)
+        if raw_directories is not None
+        else normalize_source_directories(directories),
+    )
+
+
+def environment_account_attachment_directories() -> tuple[str, ...] | None:
+    raw = os.getenv("MCP_EMAIL_SERVER_ACCOUNT_ATTACHMENT_SOURCE_DIRECTORIES")
+    return None if raw is None else parse_source_directories_json(raw)
 
 
 def compose_legacy_policy_environment(
@@ -389,6 +412,7 @@ class EmailSettings(AccountAttributes):
     tags: tuple[ImapKeywordTag, ...] = ()
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: list[MutationClass] | None = None
+    attachment_source_directories: tuple[str, ...] | None = None
     drafts_mailbox: str | None = None
     allow_protocol_commands: bool = False
     # None inherits MCP_EMAIL_SERVER_IMAP_NON_ASCII_SEARCH, which defaults to auto.
@@ -402,6 +426,8 @@ class EmailSettings(AccountAttributes):
     def validate_tags(self) -> EmailSettings:
         if self.allowed_mutations is not None:
             validate_mutations(self.allowed_mutations)
+        if self.attachment_source_directories is not None:
+            self.attachment_source_directories = normalize_source_directories(self.attachment_source_directories)
         if self.drafts_mailbox is not None:
             from mcp_email_server.application.mutations import validate_mailbox_name
 
@@ -441,6 +467,7 @@ class EmailSettings(AccountAttributes):
         sent_folder_name: str | None = None,
         allowed_from_addresses: SenderEntries = (),
         allowed_mutations: list[MutationClass] | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         drafts_mailbox: str | None = None,
         allow_protocol_commands: bool = False,
     ) -> EmailSettings:
@@ -482,6 +509,7 @@ class EmailSettings(AccountAttributes):
             sent_folder_name=sent_folder_name,
             allowed_from_addresses=allowed_from_addresses,
             allowed_mutations=allowed_mutations,
+            attachment_source_directories=attachment_source_directories,
             drafts_mailbox=drafts_mailbox,
             allow_protocol_commands=allow_protocol_commands,
         )
@@ -530,6 +558,7 @@ class EmailSettings(AccountAttributes):
             return None
 
         allowed_from_addresses = environment_sender_entries(os.getenv("MCP_EMAIL_SERVER_ALLOWED_FROM_ADDRESSES"))
+        attachment_source_directories = environment_account_attachment_directories()
         try:
             return cls.init(
                 account_name=account_name,
@@ -555,6 +584,7 @@ class EmailSettings(AccountAttributes):
                 save_to_sent=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_SAVE_TO_SENT"), True),
                 sent_folder_name=os.getenv("MCP_EMAIL_SERVER_SENT_FOLDER_NAME"),
                 drafts_mailbox=os.getenv("MCP_EMAIL_SERVER_DRAFTS_MAILBOX"),
+                attachment_source_directories=attachment_source_directories,
                 allow_protocol_commands=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS"), False),
                 allowed_mutations=(
                     list(
@@ -606,6 +636,8 @@ class Settings(BaseSettings):
     db_location: str = CONFIG_PATH.with_name("db.sqlite3").as_posix()
     enable_attachment_download: bool = False
     enable_attachment_content: bool = False
+    local_attachment_access: LocalAttachmentAccess = "unrestricted"
+    attachment_source_directories: tuple[str, ...] = ()
     enable_pgp_decryption: bool = False
     allowed_mutations: list[MutationClass] = Field(default_factory=lambda: list(DEFAULT_ALLOWED_MUTATIONS))
     allowed_recipients: list[str] = []
@@ -658,6 +690,10 @@ class Settings(BaseSettings):
 
         if not migration_load:
             self._apply_env_overrides()
+        else:
+            self.attachment_source_directories = AttachmentSourcePolicy(
+                self.local_attachment_access, self.attachment_source_directories
+            ).directories
 
         # Preserve which entries were keyring references before replacing their
         # sentinels with live secrets. Plaintext migration uses this provenance to
@@ -673,6 +709,11 @@ class Settings(BaseSettings):
     def _apply_env_overrides(self) -> None:
         """Compose the effective legacy runtime view from file and environment."""
         self._pickup_credential_storage_override()
+        source_policy = compose_legacy_attachment_source_policy(
+            self.local_attachment_access, self.attachment_source_directories
+        )
+        self.local_attachment_access = source_policy.access
+        self.attachment_source_directories = source_policy.directories
         (
             self.enable_attachment_download,
             self.enable_attachment_content,

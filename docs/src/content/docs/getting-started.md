@@ -48,8 +48,11 @@ port each time.
 2. Check the suggestions under **Incoming server**. For sending, enable
    **Outgoing mail (SMTP)** and enter that service's credential. Add an allowed
    recipient under **Settings → Access & safety**; an empty recipient list
-   disables sending. [Configuration](/configuration/) explains the other
-   permission and attachment options.
+   disables sending. New managed setups also block adding files from the server.
+   If you need them, choose **Attach files from this server → Allowed directories
+   only** in the same panel and add a dedicated folder. Choose it on the
+   computer running the management UI or enter its absolute path. See
+   [attachment source settings](/configuration/#local-attachment-sources).
 3. Save. Use **Password** to change a credential later, or **Permissions & tags**
    in the account editor to customize permissions, set a Drafts mailbox, or edit
    IMAP tags. **Settings → Diagnostics & setup** shows local account and search

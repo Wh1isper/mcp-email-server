@@ -207,6 +207,32 @@ legacy import includes the effective value in its planned policy. Managed
 runtime ignores legacy overrides. Spec 06 owns the read behavior and spec 08
 owns the catalog migration.
 
+### Server-local attachment sources
+
+The global `local_attachment_access` is `disabled`, `restricted`, or
+`unrestricted`. Fresh managed catalogs default to `disabled`; upgraded catalogs
+and legacy configuration without an explicit mode retain `unrestricted`.
+`attachment_source_directories` is a list of absolute ordinary paths on the
+server. `restricted` requires at least one directory; invalid policy MUST fail
+closed. There is no per-list directory count limit; request and individual
+path limits still apply. Imports preview and preserve the effective legacy policy.
+Legacy mode supports `MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS` and
+`MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES` (JSON array). An environment
+account can supply a JSON array via
+`MCP_EMAIL_SERVER_ACCOUNT_ATTACHMENT_SOURCE_DIRECTORIES`. These do not
+modify managed authority. Managed CLI/UI edits use existing revision checks.
+
+The optional account `attachment_source_directories` intersects with global
+policy: absent/null inherits, an empty array denies, and a nonempty array
+narrows access. With globally restricted access only account directories equal
+to or below a global root are eligible; no surviving roots means denial, not
+inheritance. Global `disabled` remains disabled regardless of account settings.
+A single effective root resolves relative inputs; multiple roots require
+absolute inputs. Unrestricted access without account constraints preserves
+server working-directory resolution. Policy is transport-independent and is
+not uploaded content, a client-to-server path mapping, or an exposed file API.
+Spec 07 owns the authorized read and filesystem behavior.
+
 ### Mutation grants and draft destination
 
 `allowed_mutations` is a list drawn from exactly `draft`, `organize`, `delete`,
@@ -409,6 +435,9 @@ as clean completion. Only a truly `MISSING` binding may be filled by import; a
 cleanup-required binding is a conflict until bounded cleanup completes. Safe
 continuation requires the same source snapshot and current durable import state.
 Import never deletes or rewrites legacy TOML, environment, or keyring sources.
+A source without effective accounts, unsupported providers, or customized
+policy proposes no policy changes. Legacy defaults are compatibility settings
+for a real source, not an importable policy for an empty installation.
 Initialization keeps legacy selected while such a source awaits review. After a
 complete confirmed apply, import automatically compare-and-swaps managed
 selection only when every source account type is supported, no attention remains,
@@ -494,3 +523,7 @@ SQL, raw provider responses, or reusable locators.
     never rewritten by the UI or catalog, rejects invalid, duplicate, or system
     keyword mappings, and proves that omitted `description` and `writable`
     values become `""` and `false`.
+13. Local attachment source policy and the distinction between omitted and empty
+    account lists survive managed updates, migration and reviewed legacy import.
+    Invalid directory settings never become unrestricted and filtered account roots
+    never become inheritance.

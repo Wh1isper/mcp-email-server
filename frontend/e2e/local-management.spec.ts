@@ -82,7 +82,7 @@ class FileKeyring(KeyringBackend):
         self._write(values)
 `
 
-function startUi(initialConfig?: string) {
+function startUi(initialConfig?: string, pickerDisplay = '') {
   const root = mkdtempSync(join(tmpdir(), 'mcp-email-browser-'))
   chmodSync(root, 0o700)
   writeFileSync(join(root, 'browser_keyring.py'), keyringBackend)
@@ -90,10 +90,10 @@ function startUi(initialConfig?: string) {
     writeFileSync(join(root, 'config.toml'), initialConfig)
     chmodSync(join(root, 'config.toml'), 0o600)
   }
-  return launchUi(root)
+  return launchUi(root, pickerDisplay)
 }
 
-function launchUi(root: string) {
+function launchUi(root: string, pickerDisplay = '') {
   const catalog = join(root, 'managed.sqlite3')
   const command = process.env.MCP_EMAIL_UI_COMMAND ?? 'uv run mcp-email-server ui --no-open --port 0'
   const child = spawn('script', ['-q', '-e', '-c', command, '/dev/null'], {
@@ -101,6 +101,8 @@ function launchUi(root: string) {
     detached: true,
     env: {
       ...process.env,
+      // Default to headless; only the attachment screenshot test can supply an isolated display.
+      DISPLAY: pickerDisplay,
       MCP_EMAIL_SERVER_CONFIG_PATH: join(root, 'config.toml'),
       MCP_EMAIL_TEST_KEYRING: join(root, 'keyring.json'),
       PYTHON_KEYRING_BACKEND: 'browser_keyring.FileKeyring',
@@ -934,6 +936,138 @@ test('an unsupported browser locale falls back to English even if storage is blo
     expect(errors).toEqual([])
   } finally {
     await context.close()
+    await ui.stop()
+  }
+})
+
+test('local attachment directory policy works with keyboard, persistence, and localized layouts', async ({ page }) => {
+  test.skip(process.platform === 'win32', 'This fixture uses a POSIX PTY.')
+  const pickerDisplay = process.env.MCP_EMAIL_UI_ATTACHMENT_TEST_DISPLAY
+  const ui = startUi(undefined, pickerDisplay)
+  const navigation = page.getByRole('navigation', { name: 'Settings sections' })
+  const globalMode = page.locator('#local-attachment-access')
+  const accountMode = page.locator('#account-attachment-access')
+  const root = '/srv/mail staging/customer-ready/quarterly-reports'
+  const secondRoot = '/srv/mail staging/customer-ready/invoices'
+  const first = page.locator('#global-source-directories-0')
+  const second = page.locator('#global-source-directories-1')
+  const screenshots = process.env.MCP_EMAIL_UI_ATTACHMENT_SCREENSHOTS
+  if (screenshots) mkdirSync(screenshots, { recursive: true })
+  const capture = async (section: string) => {
+    const language = page.locator('.language-picker select')
+    for (const locale of uiLocales) {
+      await language.selectOption(locale)
+      await expect(page.locator('html')).toHaveAttribute('lang', locale)
+      for (const [layout, width, height] of [['desktop', 1120, 870], ['mobile', 390, 800], ['narrow', 320, 720]] as const) {
+        await page.setViewportSize({ width, height })
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${section}, ${locale} at ${width}px`).toBe(width)
+        const select = section === 'policy' ? globalMode : accountMode
+        const bounds = await select.boundingBox()
+        expect(bounds?.x).toBeGreaterThanOrEqual(0)
+        if (screenshots && layout !== 'narrow' && ['en', 'zh-Hans', 'de'].includes(locale)) {
+          await page.evaluate(() => window.scrollTo(0, 0))
+          await page.mouse.move(0, 0)
+          await page.screenshot({ path: join(screenshots, `${section}-${locale}-${layout}.png`), fullPage: true, animations: 'disabled' })
+        }
+      }
+    }
+    await language.selectOption('en')
+    await page.setViewportSize({ width: 1120, height: 870 })
+  }
+  const safety = async () => {
+    await navigation.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByText('Access & safety', { exact: true }).click()
+  }
+  const saveSafety = page.getByRole('button', { name: 'Save safety settings' })
+  const editAccount = async () => {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByText('Permissions & tags', { exact: true }).click()
+  }
+  try {
+    await openWithRetry(page, await ui.launchUrl)
+    await safety()
+    await expect(globalMode).toHaveValue('disabled')
+    await globalMode.selectOption('restricted')
+    await saveSafety.click()
+    await expect(first).toBeFocused()
+    await expect(page.getByText('This field is required.')).toBeVisible()
+    await first.fill(root)
+    const add = page.getByRole('button', { name: pickerDisplay ? 'Enter path manually' : 'Add directory' })
+    if (pickerDisplay) await expect(page.getByRole('button', { name: 'Choose directory…' })).toBeVisible()
+    await add.focus()
+    await page.keyboard.press('Enter')
+    await expect(second).toBeFocused()
+    await second.fill(secondRoot)
+    await globalMode.selectOption('unrestricted')
+    await expect(page.getByText(/Use it only with trusted clients/)).toBeVisible()
+    await globalMode.selectOption('restricted')
+    await expect(second).toHaveValue(secondRoot)
+    await page.getByRole('button', { name: /Remove Source directory 2/ }).click()
+    await expect(first).toBeFocused()
+    await page.getByRole('button', { name: /Remove Source directory 1/ }).click()
+    await expect(first).toHaveValue('')
+    await expect(globalMode).toHaveValue('restricted')
+    await first.fill(root)
+    await add.click()
+    await second.fill(secondRoot)
+    await saveSafety.click()
+    await expect(page.getByText('Safety settings saved.')).toBeVisible()
+    await navigation.getByRole('button', { name: 'Accounts', exact: true }).click()
+    await safety()
+    await expect(second).toHaveValue(secondRoot)
+    await capture('policy')
+
+    const commonPath = `${root}/${'review-and-signoff-'.repeat(6)}2026/`
+    await page.setViewportSize({ width: 320, height: 720 })
+    await first.fill(`${commonPath}approved`)
+    await second.fill(`${commonPath}pending`)
+    await globalMode.focus()
+    for (const [field, suffix] of [[first, 'approved'], [second, 'pending']] as const) {
+      const path = field.locator('..').locator('.path-value')
+      await expect(path).toHaveText(`${commonPath}${suffix}`)
+      await expect(path).toBeVisible()
+      expect(await path.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(await path.evaluate((element) => element.clientWidth))
+      expect((await path.boundingBox())?.height).toBeGreaterThan(70)
+    }
+    const remove = page.getByRole('button', { name: 'Remove Source directory 2' })
+    await expect(remove).toBeVisible()
+    await expect(remove.locator('span')).toBeHidden()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+    if (screenshots) await page.locator('.policy-attachment-sources').screenshot({ path: join(screenshots, 'policy-path-wrapping-narrow.png'), animations: 'disabled' })
+    await page.setViewportSize({ width: 1120, height: 870 })
+
+    await navigation.getByRole('button', { name: 'Accounts', exact: true }).click()
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await page.getByLabel('Email address').fill('ops@example.test')
+    await page.getByLabel('Password or app password').fill(incomingSecret)
+    await page.getByRole('button', { name: 'Add account' }).click()
+    await expect(page.getByRole('heading', { name: 'ops@example.test' })).toBeVisible()
+    await editAccount()
+    await expect(accountMode).toHaveValue('inherit')
+    await expect(page.getByText('Global setting: Allowed directories only')).toBeVisible()
+    await accountMode.selectOption('restricted')
+    const accountDirectory = page.locator('#account-source-directories-0')
+    await page.getByRole('combobox', { name: 'Use a global directory…' }).selectOption(root)
+    await expect(accountDirectory).toHaveValue(root)
+    await expect(page.getByRole('option', { name: root, exact: true })).toHaveCount(0)
+    await accountDirectory.fill(`${root}/ops`)
+    await accountMode.selectOption('disabled')
+    await expect(accountDirectory).toHaveCount(0)
+    await accountMode.selectOption('restricted')
+    await expect(accountDirectory).toHaveValue(`${root}/ops`)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Account settings saved.')).toBeVisible()
+    await editAccount()
+    await expect(accountDirectory).toHaveValue(`${root}/ops`)
+    await capture('account')
+    for (const choice of ['disabled', 'inherit']) {
+      await accountMode.selectOption(choice)
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await expect(page.getByText('Account settings saved.')).toBeVisible()
+      await editAccount()
+      await expect(accountMode).toHaveValue(choice)
+    }
+  } finally {
     await ui.stop()
   }
 })

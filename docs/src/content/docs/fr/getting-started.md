@@ -29,6 +29,8 @@ Dans la barre supérieure, changez la **Langue** sans perdre les modifications e
 2. Vérifiez le **Serveur de réception**. Activez **Envoi (SMTP)** seulement si ce compte doit envoyer des messages, puis renseignez les identifiants SMTP. Ajoutez les adresses nécessaires dans **Paramètres → Accès et sécurité → Destinataires autorisés** : une liste vide bloque l’envoi, même si SMTP est configuré et que le compte dispose de l’autorisation `send`.
 3. Enregistrez. La rubrique **Mot de passe** permet de remplacer un secret ; **Autorisations et étiquettes** permet de régler les droits du compte, de définir un dossier de brouillons ou de modifier les étiquettes IMAP. **Paramètres → Diagnostic et configuration** affiche l’état local des comptes et de la recherche. Pour tester la connexion au fournisseur, utilisez `account test` dans le terminal.
 
+Les nouveaux catalogues gérés bloquent l’ajout de fichiers locaux. Dans **Paramètres → Accès et sécurité → Joindre des fichiers de ce serveur**, choisissez **Répertoires autorisés uniquement** et ajoutez un dossier dédié. [Joindre des fichiers de ce serveur](/fr/security/#local-attachment-sources)
+
 ### Lancer depuis une copie du dépôt {#version-availability}
 
 Exécutez `uv sync`, puis `uv run mcp-email-server ui`. Configurez le client MCP pour lancer cette même copie avec `uv run --directory /absolute/path/to/mcp-email-server mcp-email-server stdio`. Utilisez la même version pour l’interface et le processus MCP, surtout lorsqu’une mise à jour migre le schéma de la base locale.

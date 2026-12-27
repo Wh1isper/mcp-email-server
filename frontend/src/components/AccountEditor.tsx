@@ -5,7 +5,8 @@ import { useMessages, type Notice } from '../i18n/messages'
 
 import { ApiError, type ManagementApi } from '../api'
 import { blankEndpoint, customProvider, mailSuggestion, outlookProvider, providerName, providerPresets, resolveProvider, type ProviderPreset } from '../providerPresets'
-import type { SenderIdentity, AccountDetails, AccountInput, AccountTag, CatalogTarget, MutationClass } from '../types'
+import type { SenderIdentity, AccountDetails, AccountInput, AccountTag, CatalogTarget, LocalAttachmentAccess, MutationClass } from '../types'
+import { AttachmentSourceMode, SourceDirectories } from './SourceDirectories'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
 import { applyEndpointSuggestion, EndpointFields, endpointTouches, type EndpointSuggestionField, type EndpointTouches } from './EndpointFields'
 import { grantSummary, MutationGrants } from './MutationGrants'
@@ -115,6 +116,9 @@ export function AccountEditor({
   current,
   catalogRevision,
   globalGrants,
+  globalAttachmentAccess,
+  globalAttachmentDirectories,
+  canChooseDirectory,
   target,
   onSaved,
   onCancel,
@@ -124,6 +128,9 @@ export function AccountEditor({
   current: AccountDetails | null
   catalogRevision: number
   globalGrants: MutationClass[]
+  globalAttachmentAccess: LocalAttachmentAccess
+  globalAttachmentDirectories?: string[]
+  canChooseDirectory?: boolean
   target: CatalogTarget
   onSaved: (message: Notice) => Promise<void>
   onCancel: () => void
@@ -131,6 +138,10 @@ export function AccountEditor({
 }) {
   const m = useMessages()
   const [input, setInput] = useState<AccountInput>(() => current ? editableAccount(current) : blankAccount())
+  const [attachmentDirectories, setAttachmentDirectories] = useState(current?.attachment_source_directories ?? [])
+  const [attachmentAccess, setAttachmentAccess] = useState<'inherit' | 'disabled' | 'restricted'>(() => (
+    current?.attachment_source_directories == null ? 'inherit' : current.attachment_source_directories.length ? 'restricted' : 'disabled'
+  ))
   const [incomingSecret, setIncomingSecret] = useState('')
   const [outgoingSecret, setOutgoingSecret] = useState('')
   const [touches, setTouches] = useState<SuggestionTouches>(() => ({
@@ -220,17 +231,18 @@ export function AccountEditor({
         setError(null)
         void (async () => {
           try {
+            const request = { ...input, attachment_source_directories: attachmentAccess === 'inherit' ? null : attachmentAccess === 'disabled' ? [] : attachmentDirectories }
             if (current) {
               const addingOutgoing = current.outgoing === null && input.outgoing !== null
               const removingOutgoing = current.outgoing !== null && input.outgoing === null
-              await api.updateAccount(current.name, { ...input, expected_revision: current.revision }, target)
+              await api.updateAccount(current.name, { ...request, expected_revision: current.revision }, target)
               await onSaved(addingOutgoing
                 ? 'smtpAdded'
                 : removingOutgoing
                   ? 'outgoingDisabled'
                   : 'accountSaved')
             } else {
-              const result = await api.createAccount(input, {
+              const result = await api.createAccount(request, {
                 incoming: incomingSecret,
                 outgoing: input.outgoing ? outgoingSecret : null,
               }, catalogRevision, target)
@@ -342,6 +354,13 @@ export function AccountEditor({
             <div className="permission-summary"><p>{input.allowed_mutations == null ? m.inheritsDefaults : m.accountOverride} · {grantSummary(configuredGrants, m)}</p><button type="button" className="secondary" onClick={() => update('allowed_mutations', input.allowed_mutations == null ? [...globalGrants] : null)}>{input.allowed_mutations == null ? m.customize : m.useDefaults}</button></div>
             {input.allowed_mutations != null ? <MutationGrants id="account-grants" value={input.allowed_mutations} onChange={(grants) => update('allowed_mutations', grants)} /> : null}
             <div className="field"><label htmlFor="drafts-mailbox">{m.draftsMailbox}</label><ValidatedInput id="drafts-mailbox" value={input.drafts_mailbox ?? ''} onChange={(event) => update('drafts_mailbox', event.target.value || null)} maxLength={1000} placeholder={m.chooseAutomatically} /></div>
+            <div className="attachment-source-settings">
+              <AttachmentSourceMode id="account-attachment-access" value={attachmentAccess} globalAccess={globalAttachmentAccess}
+                onChange={(access) => setAttachmentAccess(access as typeof attachmentAccess)} />
+              <p className="hint">{m.accountSourceDirectoriesHelp}</p>
+              {attachmentAccess === 'restricted' ? <SourceDirectories id="account-source-directories" choose={canChooseDirectory ? api.chooseAttachmentDirectory : undefined}
+                allowedDirectories={globalAttachmentDirectories} value={attachmentDirectories} onChange={setAttachmentDirectories} /> : null}
+            </div>
             <div className="permission-block">
               <label className="field-checkbox"><input type="checkbox" checked={input.allow_protocol_commands ?? false} onChange={(event) => update('allow_protocol_commands', event.target.checked)} aria-describedby="protocol-impact" /> {m.allowProtocolCommands}</label>
               <p id="protocol-impact" className="hint">{m.protocolImpact}</p>

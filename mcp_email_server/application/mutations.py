@@ -4,7 +4,6 @@ import asyncio
 import json
 from collections.abc import Awaitable
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import Literal, Protocol, TypeVar, cast
 from weakref import WeakValueDictionary
 
@@ -24,6 +23,7 @@ from mcp_email_server.application.mutation_policy import (
     require_mutation,
 )
 from mcp_email_server.application.senders import SenderEntries, resolve_sender, validate_from_address
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy, LoadedAttachment, load_local_attachments
 from mcp_email_server.emails.mime_document import (
     DraftEdits,
     DraftWriteEvidence,
@@ -87,6 +87,7 @@ class MutationAccountSnapshot:
     allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS
     drafts_mailbox: str | None = None
     incoming_fingerprint: str | None = None
+    attachment_source_policy: AttachmentSourcePolicy = field(default_factory=AttachmentSourcePolicy)
 
     def sender(self, requested: str | None) -> tuple[str, str]:
         return resolve_sender(requested, self.email_address, self.full_name, self.allowed_from_addresses)
@@ -392,6 +393,8 @@ class ComposeCommand:
     reply_to: str | None = field(default=None, kw_only=True)
     from_address: str | None = field(default=None, kw_only=True)
 
+    loaded_attachments: tuple[LoadedAttachment, ...] = field(default=(), kw_only=True, repr=False)
+
     def validate(self) -> None:
         self._validate_compose()
 
@@ -461,6 +464,9 @@ class DraftTarget:
             raise DraftConflictError()
 
 
+ComposeCommandT = TypeVar("ComposeCommandT", bound=ComposeCommand)
+
+
 @dataclass(frozen=True)
 class UpdateDraftCommand(DraftTarget):
     subject: str | None = None
@@ -474,6 +480,7 @@ class UpdateDraftCommand(DraftTarget):
     from_address: str | None = None
     add_attachments: tuple[str, ...] = ()
     remove_attachment_ids: tuple[str, ...] = ()
+    loaded_attachments: tuple[LoadedAttachment, ...] = field(default=(), kw_only=True, repr=False)
 
     def validate(self) -> None:
         super().validate()
@@ -760,8 +767,7 @@ def _validate_attachment_paths(attachments: tuple[str, ...]) -> None:
     """Bound caller-supplied attachment paths without touching the filesystem.
 
     Command validation runs before account authority is known, so it stays
-    purely syntactic. Filesystem size evidence is gathered separately by
-    ``_preflight_attachment_sizes`` once the request has been authorized.
+    purely syntactic. The opened authority controls the later bounded load.
     """
 
     if len(attachments) > APPLICATION_LIMITS.attachments:
@@ -776,31 +782,34 @@ def _validate_attachment_paths(attachments: tuple[str, ...]) -> None:
         )
 
 
-def _preflight_attachment_sizes(attachments: tuple[str, ...]) -> None:
-    """Bound attachment sizes from filesystem metadata before a provider effect.
+async def _load_attachment_inputs(
+    paths: tuple[str, ...], account: MutationAccountSnapshot
+) -> tuple[LoadedAttachment, ...]:
+    if not paths:
+        return ()
+    try:
+        return await asyncio.to_thread(
+            load_local_attachments,
+            paths,
+            account.attachment_source_policy,
+            maximum_file_bytes=APPLICATION_LIMITS.attachment_bytes,
+            maximum_total_bytes=APPLICATION_LIMITS.total_attachment_bytes,
+        )
+    except FileNotFoundError:
+        raise PermissionError("Local attachment could not be opened safely") from None
 
-    Callers invoke this only after account resolution, send capability, and
-    recipient policy have accepted the request. A rejected request therefore
-    never stats caller-supplied paths, which on Windows could otherwise open an
-    SMB/WebDAV session for a UNC path the request was never allowed to use.
-    """
 
-    total_size = 0
-    for raw_path in attachments:
-        path = Path(raw_path)
-        try:
-            metadata = path.stat()
-        except OSError:
-            # Preserve the classic composer as the owner of path-specific errors.
-            continue
-        if not path.is_file():
-            continue
-        size = metadata.st_size
-        if size > APPLICATION_LIMITS.attachment_bytes:
-            raise ValueError(f"an attachment exceeds {APPLICATION_LIMITS.attachment_bytes} bytes")
-        total_size += size
-        if total_size > APPLICATION_LIMITS.total_attachment_bytes:
-            raise ValueError(f"attachments exceed {APPLICATION_LIMITS.total_attachment_bytes} bytes in total")
+def _require_attachment_sources(paths: tuple[str, ...], account: MutationAccountSnapshot) -> None:
+    if paths:
+        account.attachment_source_policy.require_enabled()
+
+
+async def _prepare_compose_attachments(command: ComposeCommandT, account: MutationAccountSnapshot) -> ComposeCommandT:
+    if not command.attachments:
+        return command
+    return replace(
+        command, attachments=(), loaded_attachments=await _load_attachment_inputs(command.attachments, account)
+    )
 
 
 def _forwarded_subject(subject: str) -> str:
@@ -818,7 +827,7 @@ def _forwarded_body(note: str, block: str) -> str:
 def _validate_forward_source(source: ForwardSource) -> None:
     """Bound in-memory forwarded parts before any delivery.
 
-    ``_preflight_attachment_sizes`` bounds caller-supplied filesystem paths; forwarded
+    ``_load_attachment_inputs`` bounds caller-supplied filesystem paths; forwarded
     parts never touch the filesystem, so their declared sizes are bounded here
     against the same limits. The derived subject and body are validated once,
     by ``ComposeCommand.validate`` on the derived command — not duplicated here.
@@ -1248,10 +1257,11 @@ class SaveToMailboxService(_MutationWorkflow):
         account = self._resolve(command.account_name)
         require_append_permissions(account.allowed_mutations, command.flags)
         _validate_compose_policy(command, account)
+        _require_attachment_sources(command.attachments, account)
         access = self._open(account)
         require_append_permissions(access.account.allowed_mutations, command.flags)
         _validate_compose_policy(command, access.account)
-        _preflight_attachment_sizes(command.attachments)
+        command = await _prepare_compose_attachments(command, access.account)
         try:
             outcome = _validate_append_result(
                 await _bounded_provider_effect(access.provider.save_to_mailbox(command, access.account))
@@ -1287,9 +1297,11 @@ class SaveDraftService(_MutationWorkflow):
         account = self._resolve(command.account_name)
         require_draft_permissions(account.allowed_mutations, "save")
         _validate_compose_policy(command, account)
+        _require_attachment_sources(command.attachments, account)
         access = self._open(account)
         require_draft_permissions(access.account.allowed_mutations, "save")
         _validate_compose_policy(command, access.account)
+        _require_attachment_sources(command.attachments, access.account)
         mailbox = access.account.drafts_mailbox
         if mailbox is None:
             mailbox = await _bounded_provider_effect(access.provider.find_drafts_mailbox())
@@ -1300,7 +1312,7 @@ class SaveDraftService(_MutationWorkflow):
         if access.account.drafts_mailbox != account.drafts_mailbox:
             raise PermissionError("Draft mailbox authority changed; retry")
         _validate_compose_policy(command, access.account)
-        _preflight_attachment_sizes(command.attachments)
+        command = await _prepare_compose_attachments(command, access.account)
         append = DraftAppendCommand(**vars(command), mailbox=mailbox, flags=(r"\Draft",))
         try:
             outcome = _validate_append_result(
@@ -1479,11 +1491,12 @@ class SendService(_MutationWorkflow):
         # presence, so both submission workflows check the same non-secret flag.
         self._require_send_capability(account)
         _validate_compose_policy(command, account)
+        _require_attachment_sources(command.attachments, account)
         access = self._open(account, purpose="outgoing")
         require_mutation(access.account.allowed_mutations, "send")
         self._require_send_capability(access.account)
         _validate_compose_policy(command, access.account)
-        _preflight_attachment_sizes(command.attachments)
+        command = await _prepare_compose_attachments(command, access.account)
         try:
             delivery = _validate_delivery_result(
                 await _bounded_provider_effect(access.provider.send(command, access.account))
@@ -1606,7 +1619,10 @@ class DraftLifecycleService(_MutationWorkflow):
 
     async def _update(self, command: UpdateDraftCommand) -> DraftMutationResult:
         account = self._resolve(command.account_name)
+        require_draft_permissions(account.allowed_mutations, "update")
+        _require_attachment_sources(command.add_attachments, account)
         access = self._access(account, "draft")
+        _require_attachment_sources(command.add_attachments, access.account)
         mailbox = await self._drafts(account, access)
         raw = await _bounded_provider_effect(access.provider.read_draft(command, mailbox, access.account))
         original = draft_addresses(parse_document(raw))
@@ -1620,7 +1636,23 @@ class DraftLifecycleService(_MutationWorkflow):
             from_address=command.from_address or original.sender,
         )
         _validate_compose_policy(policy_preview, access.account)
-        _preflight_attachment_sizes(command.add_attachments)
+        source_policy = access.account.attachment_source_policy
+        if command.add_attachments:
+            current = self._accounts.resolve(command.account_name, expected_mode=account.mode)
+            require_draft_permissions(current.allowed_mutations, "update")
+            if (current.drafts_mailbox, current.incoming_fingerprint, current.allowed_senders) != (
+                access.account.drafts_mailbox,
+                access.account.incoming_fingerprint,
+                access.account.allowed_senders,
+            ):
+                raise DraftConflictError()
+            _validate_compose_policy(policy_preview, current)
+            source_policy = current.attachment_source_policy
+            command = replace(
+                command,
+                add_attachments=(),
+                loaded_attachments=await _load_attachment_inputs(command.add_attachments, current),
+            )
         revised = access.provider.revise_draft(
             raw,
             DraftEdits(
@@ -1651,6 +1683,8 @@ class DraftLifecycleService(_MutationWorkflow):
         if await self._drafts(account, access) != mailbox:
             raise DraftConflictError()
         _validate_compose_policy(policy, access.account)
+        if command.loaded_attachments and access.account.attachment_source_policy != source_policy:
+            raise PermissionError("Local attachment source policy changed; retry")
         summary = draft_summary(revised.message)
         message_id = str(revised.message["Message-ID"])
         validate_draft_result_budget(

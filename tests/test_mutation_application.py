@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from dataclasses import replace
+from email.mime.text import MIMEText
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -40,6 +40,7 @@ from mcp_email_server.application.mutations import (
     SetEmailTagsCommand,
     TargetMutationOutcome,
 )
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy
 from mcp_email_server.emails.classic import ClassicEmailHandler
 from mcp_email_server.imap_keywords import ImapKeywordRegistry, ImapKeywordTag
 
@@ -1479,19 +1480,16 @@ async def test_forward_threads_include_attachments_to_the_provider() -> None:
 _UNC_ATTACHMENT = r"\\attacker.example.test\share\payload.bin"
 
 
-def _record_attachment_stats(monkeypatch: pytest.MonkeyPatch, *paths: str) -> list[str]:
-    """Record every ``os.stat`` of the given paths; ``Path.stat``/``is_file`` route through it."""
-
+def _record_attachment_loads(monkeypatch: pytest.MonkeyPatch, *paths: str) -> list[str]:
     watched = set(paths)
     touched: list[str] = []
-    real_stat = os.stat
+    load = mutations_module.load_local_attachments
 
-    def recording_stat(path: object, *args: object, **kwargs: object) -> os.stat_result:
-        if isinstance(path, (str, os.PathLike)) and os.fspath(path) in watched:
-            touched.append(os.fspath(path))
-        return real_stat(path, *args, **kwargs)
+    def recording_load(names, *args, **kwargs):
+        touched.extend(path for path in names if path in watched)
+        return load(names, *args, **kwargs)
 
-    monkeypatch.setattr(os, "stat", recording_stat)
+    monkeypatch.setattr(mutations_module, "load_local_attachments", recording_load)
     return touched
 
 
@@ -1522,7 +1520,7 @@ async def test_send_incapable_account_never_touches_attachment_paths(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stage: str
 ) -> None:
     local = _attachment_file(tmp_path)
-    touched = _record_attachment_stats(monkeypatch, local, _UNC_ATTACHMENT)
+    touched = _record_attachment_loads(monkeypatch, local, _UNC_ATTACHMENT)
     provider = _send_provider()
     services, _, factory, _ = _services(
         account=_account(can_send=stage != "resolve"),
@@ -1553,7 +1551,7 @@ async def test_recipient_policy_denial_never_touches_attachment_paths(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stage: str, workflow: str
 ) -> None:
     local = _attachment_file(tmp_path)
-    touched = _record_attachment_stats(monkeypatch, local, _UNC_ATTACHMENT)
+    touched = _record_attachment_loads(monkeypatch, local, _UNC_ATTACHMENT)
     provider = _send_provider()
     allowed = ("other@example.test",) if stage == "resolve" else ("recipient@example.test",)
     services, _, factory, _ = _services(account=_account(allowed_recipients=allowed), provider=provider)
@@ -1585,7 +1583,7 @@ async def test_forward_caller_attachments_are_rejected_without_touching_them(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     local = _attachment_file(tmp_path)
-    touched = _record_attachment_stats(monkeypatch, local, _UNC_ATTACHMENT)
+    touched = _record_attachment_loads(monkeypatch, local, _UNC_ATTACHMENT)
     provider = _forward_provider()
     services, _, factory, _ = _services(provider=provider)
 
@@ -1602,7 +1600,7 @@ async def test_authorized_attachment_is_size_checked_before_the_provider_effect(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, workflow: str
 ) -> None:
     local = _attachment_file(tmp_path)
-    touched = _record_attachment_stats(monkeypatch, local)
+    touched = _record_attachment_loads(monkeypatch, local)
     provider = _send_provider()
     services, _, _, _ = _services(provider=provider)
     fields = {
@@ -1659,6 +1657,68 @@ async def test_authorized_oversized_attachments_fail_before_the_provider_effect(
 
     provider.send.assert_not_awaited()
     provider.save_to_mailbox.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workflow", ["send", "append", "sent-copy"])
+async def test_source_policy_rechecked_before_independent_effects(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, workflow: str
+) -> None:
+    local = _attachment_file(tmp_path)
+    allowed = AttachmentSourcePolicy("restricted", (str(tmp_path),))
+    narrowed = AttachmentSourcePolicy("disabled") if workflow == "send" else replace(allowed, account_directories=())
+    account = _account(attachment_source_policy=allowed)
+    current = account
+    handler = MagicMock(save_to_sent=True)
+    handler.incoming_client.append_to_mailbox_with_outcome = AsyncMock()
+    handler.incoming_client.append_to_sent_with_outcome = AsyncMock()
+    provider = ClassicMutationProvider(handler, fresh_authority=lambda: current)
+    services, _, factory, _ = _services(account=account)
+    factory.open.side_effect = lambda *_args, **_kwargs: MutationProviderAccess(current, provider)
+    read = mutations_module.load_local_attachments
+
+    def read_then_narrow(*args, **kwargs):
+        nonlocal current
+        loaded = read(*args, **kwargs)
+        assert loaded[0].content == b"xxxx"
+        if workflow != "sent-copy":
+            current = replace(account, attachment_source_policy=narrowed)
+        return loaded
+
+    async def submit_then_narrow(*_args, **_kwargs):
+        nonlocal current
+        current = replace(account, attachment_source_policy=narrowed)
+        return DeliveryMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", "succeeded"),),
+            MIMEText("synthetic message"),
+            "<delivered@example.test>",
+        )
+
+    monkeypatch.setattr(mutations_module, "load_local_attachments", read_then_narrow)
+    submit = handler.outgoing_client.send_email_with_outcome = AsyncMock(side_effect=submit_then_narrow)
+    fields = {
+        "account_name": "primary",
+        "recipients": ("recipient@example.test",),
+        "subject": "Subject",
+        "body": "body",
+        "attachments": (local,),
+    }
+    if workflow == "sent-copy":
+        outcome = await services.send.execute(SendCommand(**fields))
+        assert outcome.delivery == (TargetMutationOutcome("recipient@example.test", "succeeded"),)
+        assert outcome.message_id == "<delivered@example.test>"
+        assert outcome.sent_copy == SentCopyMutationOutcome("failed", detail="mutation-policy")
+        assert not outcome.reconciliation_needed
+        submit.assert_awaited_once()
+    else:
+        with pytest.raises(PermissionError, match="source policy changed"):
+            if workflow == "send":
+                await services.send.execute(SendCommand(**fields))
+            else:
+                await services.save_to_mailbox.execute(SaveToMailboxCommand(**fields))
+        submit.assert_not_awaited()
+    handler.incoming_client.append_to_mailbox_with_outcome.assert_not_awaited()
+    handler.incoming_client.append_to_sent_with_outcome.assert_not_awaited()
 
 
 @pytest.mark.asyncio

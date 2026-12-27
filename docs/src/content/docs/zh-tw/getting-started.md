@@ -28,6 +28,8 @@ uvx mcp-email-server@latest ui
 2. 檢查 **收件伺服器** 的建議值。若需寄信，開啟 **寄信（SMTP）** 並輸入該服務的登入憑證；再到 **設定 → 存取與安全性 → 允許的收件者** 新增允許的地址。清單為空時無法寄信。只收信時不必設定 SMTP。
 3. 儲存變更。日後可在帳號的 **密碼** 頁面更新登入憑證，或在 **權限與標籤** 自訂操作權限、設定草稿資料夾或修改 IMAP 標籤。**設定 → 診斷與設定** 可檢查本機帳號狀態及搜尋功能；要驗證供應商登入，請使用下方的 CLI 指令。
 
+新建的受管理目錄預設禁止附加伺服器上的檔案。如有需要，在 **設定 → 存取與安全性 → 附加此伺服器上的檔案** 選擇 **僅允許指定目錄**，並新增專用資料夾。 [附加此伺服器上的檔案](/zh-tw/security/#local-attachment-sources)
+
 ### 從原始碼工作目錄執行 {#version-availability}
 
 在工作目錄執行 `uv sync`，再執行 `uv run mcp-email-server ui`。在 MCP 用戶端使用同一份原始碼的 `uv run --directory /absolute/path/to/mcp-email-server mcp-email-server stdio`。介面和 MCP 程序應使用同一版本，尤其是升級會變更本機資料庫結構時。

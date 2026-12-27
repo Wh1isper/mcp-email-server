@@ -48,8 +48,10 @@ from mcp_email_server.config import (
     LegacyCredentialMigrationStoreError,
     ProviderSettings,
     Settings,
+    compose_legacy_attachment_source_policy,
     compose_legacy_policy_environment,
     delete_settings,
+    environment_account_attachment_directories,
     get_settings,
 )
 from mcp_email_server.emails.classic import ClassicEmailHandler, ImapAuthenticationError
@@ -268,6 +270,7 @@ class LocalManagementBackend:
             sent_folder_name=account.sent_folder_name,
             allowed_mutations=tuple(account.allowed_mutations) if account.allowed_mutations is not None else None,
             drafts_mailbox=account.drafts_mailbox,
+            attachment_source_directories=account.attachment_source_directories,
             allow_protocol_commands=account.allow_protocol_commands,
             tags=account.tags,
             allowed_from_addresses=account.allowed_from_addresses,
@@ -380,6 +383,7 @@ class LocalManagementBackend:
                 save_to_sent=cls._bool_environment("MCP_EMAIL_SERVER_SAVE_TO_SENT", True),
                 sent_folder_name=os.getenv("MCP_EMAIL_SERVER_SENT_FOLDER_NAME"),
                 drafts_mailbox=os.getenv("MCP_EMAIL_SERVER_DRAFTS_MAILBOX"),
+                attachment_source_directories=environment_account_attachment_directories(),
                 allow_protocol_commands=cls._bool_environment("MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS", False),
                 allowed_mutations=(
                     list(
@@ -465,6 +469,9 @@ class LocalManagementBackend:
             raise ManagementError("Stored legacy policy is invalid")
 
         try:
+            source_policy = compose_legacy_attachment_source_policy(
+                raw.get("local_attachment_access", "unrestricted"), raw.get("attachment_source_directories", [])
+            )
             (
                 attachment_download,
                 attachment_content,
@@ -506,6 +513,8 @@ class LocalManagementBackend:
             accounts=accounts,
             unsupported_provider_names=tuple(sorted(provider_names)),
             enable_attachment_download=attachment_download,
+            local_attachment_access=source_policy.access,
+            attachment_source_directories=source_policy.directories,
             enable_attachment_content=attachment_content,
             enable_pgp_decryption=pgp_decryption,
             allowed_recipients=tuple(normalized_recipients),

@@ -9,6 +9,7 @@ from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.policy import SMTP
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -19,6 +20,7 @@ from aioimaplib.aioimaplib import SELECTED, IMAP4ClientProtocol, Response
 
 from mcp_email_server.adapters import mutations as adapter_module
 from mcp_email_server.application import limits as limits_module
+from mcp_email_server.application import mutations as mutations_module
 from mcp_email_server.application.mutations import (
     DeliveryMutationOutcome,
     DraftLifecycleService,
@@ -29,6 +31,7 @@ from mcp_email_server.application.mutations import (
     TargetMutationOutcome,
     UpdateDraftCommand,
 )
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy
 from mcp_email_server.emails import draft_imap, mime_document
 from mcp_email_server.emails.classic import EmailClient, MetadataProviderObservationError, _append_uid, _ImapAppendMode
 from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
@@ -444,6 +447,7 @@ def lifecycle_ports(monkeypatch):
     return SimpleNamespace(
         raw=raw,
         account=account,
+        accounts=accounts,
         providers=providers,
         provider=provider,
         handler=handler,
@@ -511,6 +515,38 @@ async def test_update_draft_reports_independent_write_cleanup_and_projection_out
     ports.invalidate.assert_awaited_once_with(("Drafts",))
     assert ports.write.await_count == int(scenario != "write-timeout")
     assert ports.cleanup.await_count == int(scenario in {"append", "cleanup-conflict", "projection-error"})
+
+
+@pytest.mark.asyncio
+async def test_update_draft_rechecks_attachment_sources_after_refresh(
+    lifecycle_ports, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ports = lifecycle_ports
+    attachment = tmp_path / "append.txt"
+    attachment.write_bytes(b"synthetic attachment")
+    changed = replace(ports.account, attachment_source_policy=AttachmentSourcePolicy(account_directories=()))
+    load = mutations_module.load_local_attachments
+
+    def load_then_revoke(*args, **kwargs):
+        loaded = load(*args, **kwargs)
+        assert ports.read.await_count == 1
+        assert loaded[0].content == b"synthetic attachment"
+        ports.accounts.resolve.return_value = changed
+        ports.providers.open.return_value = MutationProviderAccess(changed, ports.provider)
+        return loaded
+
+    ports.handler.incoming_client.make_attachment_parts.side_effect = EmailClient.make_attachment_parts
+    monkeypatch.setattr(mutations_module, "load_local_attachments", load_then_revoke)
+
+    with pytest.raises(PermissionError, match="source policy changed"):
+        await ports.service.update(
+            UpdateDraftCommand("primary", "17", "rev1_original", add_attachments=(str(attachment),))
+        )
+
+    assert ports.providers.open.call_count == 2
+    ports.write.assert_not_awaited()
+    ports.cleanup.assert_not_awaited()
+    ports.invalidate.assert_not_awaited()
 
 
 @pytest.mark.asyncio

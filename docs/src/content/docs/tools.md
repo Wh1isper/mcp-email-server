@@ -555,7 +555,7 @@ Sends a message through the selected account's SMTP server. It supports:
 
 - To, CC, and BCC recipients.
 - `body` (plain text), `html_body` (HTML), or both for `multipart/alternative`.
-- Attachments from file paths available to the server process. Relative paths use the process working directory; absolute paths are recommended.
+- [Attachments from server files](#local-attachment-sources), when allowed by policy.
 - `Reply-To`, `In-Reply-To`, and `References` headers.
 
 The tool is always present in the stable MCP catalog. The selected
@@ -651,7 +651,8 @@ and `include_html=True`; supply both body variants for an existing alternative.
 Use `clear_html=True` to make a plain draft; existing related inline images
 prevent this conversion. Use `include_attachment_details=True` to obtain
 `outer:<n>` values for `remove_attachment_ids`. Add local file paths using
-`add_attachments`. Thread headers and untouched MIME parts stay in place.
+`add_attachments`, subject to the [server-file policy](#local-attachment-sources).
+Thread headers and untouched MIME parts stay in place.
 
 The response includes `previous_email_id` and a summary with the revised
 attachment selectors. If the summary is too large to return, the server rejects
@@ -992,6 +993,21 @@ The existing attachment permissions and output limits still apply. This feature
 adds no encrypted compose, reply, or forward behavior.
 
 ## Attachments {#attachments}
+
+### Attaching files from the server {#local-attachment-sources}
+
+`send_email`, `save_draft`, and `save_to_mailbox` accept `attachments`;
+`update_draft` accepts `add_attachments`. Each value is a path on the server
+host and must pass the [local attachment policy](/configuration/#local-attachment-sources).
+With one effective allowed directory, a relative path starts there. With several,
+supply an absolute path; the server does not search the directories. In
+unrestricted mode without an account directory list, a relative path starts in
+the server process's working directory. If file access is denied, no SMTP send
+or IMAP write is performed. Omit these fields to compose without adding new
+server files. The tools do not list the configured directories or upload files
+from the client machine.
+
+### Reading and downloading message attachments {#message-attachment-access}
 
 Both attachment tools accept filenames returned by `get_emails_content`,
 including single-part messages whose top-level body is a named attachment

@@ -19,6 +19,8 @@ uvx mcp-email-server@latest ui
 
 选用服务商预设或填写自定义配置。服务商指南会使用当前界面语言打开。给账户设一个容易区分的昵称，如 `work`。在 **收信服务器** 中核对主机、端口、TLS 方式和用户名，并在本地填入凭据。需要发送时才启用 **发信（SMTP）**。在 **权限与标签** 下限制写操作，保存后关闭不再使用的管理界面。
 
+新建托管目录默认禁止附加服务器上的文件。如有需要，在 **设置 → 访问与安全 → 附加此服务器上的文件** 中选择 **仅允许指定目录**，并添加专用目录。 [附加此服务器上的文件](/zh/security/#local-attachment-sources)
+
 ### 从源码检出运行 {#version-availability}
 
 `uvx …@latest` 运行 PyPI 发布版，不会运行当前工作目录中的源码。要试用尚未发布的版本，从同一个检出目录分别运行 `uv run mcp-email-server ui` 和 `uv run mcp-email-server stdio`。管理界面、CLI 和 MCP 客户端应使用同一版本，尤其是在升级本地目录之后。
