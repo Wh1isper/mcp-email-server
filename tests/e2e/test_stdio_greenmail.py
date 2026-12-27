@@ -2471,6 +2471,88 @@ async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> No
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["disabled", "restricted"])
+async def test_local_attachment_source_policy_over_stdio(tmp_path: Path, mode: str) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["Drafts", "Sent", "Imported"])
+    _ensure_empty_mailboxes(BOB, ["INBOX"])
+    root = tmp_path / "outbox"
+    root.mkdir()
+    source = root / "report.bin"
+    source.write_bytes(b"attachment bytes\x00\xff")
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"must not leave the host")
+    config = tmp_path / "source-policy.toml"
+    config.write_text(
+        f'local_attachment_access = "{mode}"\nattachment_source_directories = {json.dumps([str(root)])}\n'
+        + CONFIG_TEMPLATE.replace('account_name = "alice"', 'account_name = "alice"\ndrafts_mailbox = "Drafts"'),
+        encoding="utf-8",
+    )
+    config.chmod(0o600)
+    env = {**_server_environment(), "MCP_EMAIL_SERVER_CONFIG_PATH": str(config)}
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")), args=["stdio"], env=env
+    )
+    async with stdio_client(server) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        draft = await _call_tool(
+            session, "save_draft", {"account_name": "alice", "to": [BOB[0]], "subject": "Original", "body": "Draft"}
+        )
+        update = {"email_id": draft["email_id"], "expected_revision": draft["revision"]}
+        compose = {"subject": "Attachment policy", "body": "Synthetic body"}
+        calls = (
+            ("send_email", {**compose, "to": [BOB[0]]}, "attachments"),
+            ("save_draft", compose, "attachments"),
+            ("save_to_mailbox", {**compose, "mailbox": "Imported", "to": [BOB[0]]}, "attachments"),
+            ("update_draft", update, "add_attachments"),
+        )
+        denied_path = str(source if mode == "disabled" else outside)
+        for name, arguments, field in calls:
+            denied = await session.call_tool(name, {"account_name": "alice", **arguments, field: [denied_path]})
+            error = _text_content(denied)
+            assert denied.isError and denied_path not in error
+            expected = "disabled by policy" if mode == "disabled" else "outside the allowed source directories"
+            assert expected in error
+        assert _message_count(BOB, "INBOX") == 0
+        assert [_message_count(ALICE, mailbox) for mailbox in ("Sent", "Imported", "Drafts")] == [0, 0, 1]
+        if mode == "disabled":
+            assert (await _call_tool(session, "update_draft", {"account_name": "alice", **update, "body": "Revised"}))[
+                "status"
+            ] == "succeeded"
+            return
+
+        results = {}
+        for name, arguments, field in calls:
+            results[name] = await _call_tool(
+                session, name, {"account_name": "alice", **arguments, field: [source.name]}
+            )
+        assert results["send_email"]["delivery"] == [{"status": "succeeded", "target": BOB[0], "detail": None}]
+        for credentials, mailbox in ((BOB, "INBOX"), (ALICE, "Imported")):
+            message = _wait_for_message(credentials, mailbox, compose["subject"]).message
+            [attachment] = message.iter_attachments()
+            assert attachment.get_filename() == source.name
+            assert attachment.get_payload(decode=True) == source.read_bytes()
+        assert [_message_count(ALICE, mailbox) for mailbox in ("Sent", "Imported", "Drafts")] == [1, 1, 2]
+        for name in ("save_draft", "update_draft"):
+            assert results[name]["attachment_details"][0]["filename"] == source.name
+        updated = results["update_draft"]
+        part = await session.call_tool(
+            "get_attachment_content",
+            {
+                "account_name": "alice",
+                "mailbox_role": "drafts",
+                "email_id": updated["email_id"],
+                "attachment_id": updated["attachment_details"][0]["attachment_id"],
+                "attachment_name": source.name,
+            },
+        )
+        assert not part.isError
+        [resource] = part.content
+        assert isinstance(resource, EmbeddedResource) and isinstance(resource.resource, BlobResourceContents)
+        assert base64.b64decode(resource.resource.blob) == source.read_bytes()
+
+
+@pytest.mark.asyncio
 async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(ALICE, ["Drafts", "Sent"])

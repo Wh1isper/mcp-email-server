@@ -6,6 +6,8 @@
 
 用戶端以 `uvx mcp-email-server@latest stdio` 啟動服務，可讀取傳回的郵件。寄信需要 SMTP、`send` 權限及允許的收件人；空白允許清單會阻擋寄信。
 
+新建的受管理目錄預設禁止附加本機檔案。僅使用本機設定中允許的伺服器路徑；有多個有效目錄時須使用絕對路徑。
+
 - [概覽](https://mcp-email-server.wh1isper.top/zh-tw/)
 - [快速入門](https://mcp-email-server.wh1isper.top/zh-tw/getting-started/)
 - [電子郵件供應商](https://mcp-email-server.wh1isper.top/zh-tw/providers/)

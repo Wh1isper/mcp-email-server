@@ -574,6 +574,7 @@ def test_env_account_replaces_second_of_multiple_toml_accounts(tmp_path, monkeyp
     monkeypatch.setenv("MCP_EMAIL_SERVER_EMAIL_ADDRESS", "env@example.com")
     monkeypatch.setenv("MCP_EMAIL_SERVER_PASSWORD", "env_pw")
     monkeypatch.setenv("MCP_EMAIL_SERVER_IMAP_HOST", "imap.env.com")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_ACCOUNT_ATTACHMENT_SOURCE_DIRECTORIES", "[]")
 
     config_module._settings = None
     try:
@@ -581,8 +582,10 @@ def test_env_account_replaces_second_of_multiple_toml_accounts(tmp_path, monkeyp
         assert len(settings.emails) == 2
         second = next(e for e in settings.emails if e.account_name == "second")
         assert second.incoming.password.get_secret_value() == "env_pw"
+        assert second.attachment_source_directories == ()
         first = next(e for e in settings.emails if e.account_name == "first")
         assert first.incoming.password.get_secret_value() == "first_pw"
+        assert first.attachment_source_directories is None
     finally:
         config_module._settings = None
 

@@ -116,7 +116,7 @@ def test_server_prebinds_exact_ipv4_loopback_opens_fragment_and_hides_token(monk
     freeze = MagicMock()
 
     class FakeServer:
-        def __init__(self, configuration) -> None:
+        def __init__(self, configuration, _state) -> None:
             freeze.assert_called_once_with()
             observed["configuration"] = configuration
 
@@ -127,7 +127,7 @@ def test_server_prebinds_exact_ipv4_loopback_opens_fragment_and_hides_token(monk
 
     opened = MagicMock(return_value=True)
     monkeypatch.setattr(server_module, "freeze_process_bootstrap", freeze)
-    monkeypatch.setattr(server_module.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(server_module, "_LocalUiServer", FakeServer)
     monkeypatch.setattr(server_module.webbrowser, "open", opened)
 
     server_module.run_local_ui(port=0)
@@ -153,7 +153,7 @@ def test_no_open_hands_bootstrap_only_to_interactive_terminal(monkeypatch, capsy
     observed: dict[str, object] = {}
 
     class FakeServer:
-        def __init__(self, configuration) -> None:
+        def __init__(self, configuration, _state) -> None:
             observed["state"] = configuration.app.state.local_ui
 
         def run(self, *, sockets) -> None:
@@ -161,7 +161,7 @@ def test_no_open_hands_bootstrap_only_to_interactive_terminal(monkeypatch, capsy
 
     terminal = io.StringIO()
     opened = MagicMock()
-    monkeypatch.setattr(server_module.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(server_module, "_LocalUiServer", FakeServer)
     monkeypatch.setattr(server_module.webbrowser, "open", opened)
     monkeypatch.setattr(server_module, "_interactive_terminal", lambda: terminal)
 
@@ -181,13 +181,13 @@ def test_no_open_fails_before_serving_without_interactive_terminal(monkeypatch, 
     ran = MagicMock()
 
     class FakeServer:
-        def __init__(self, _configuration) -> None:
+        def __init__(self, _configuration, _state) -> None:
             pass
 
         def run(self, *, sockets) -> None:
             ran(sockets)
 
-    monkeypatch.setattr(server_module.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(server_module, "_LocalUiServer", FakeServer)
     monkeypatch.setattr(server_module, "_interactive_terminal", lambda: None)
 
     with pytest.raises(RuntimeError, match="interactive terminal"):
@@ -217,7 +217,7 @@ def test_ui_freezes_running_selection_during_unavailable_catalog_recovery(
     observed: dict[str, ManagementStatus] = {}
 
     class FakeServer:
-        def __init__(self, configuration) -> None:
+        def __init__(self, configuration, _state) -> None:
             self.state = configuration.app.state.local_ui
 
         def run(self, *, sockets) -> None:
@@ -230,7 +230,7 @@ def test_ui_freezes_running_selection_during_unavailable_catalog_recovery(
             observed["before"] = before
             observed["after"] = self.state.management.catalog.status()
 
-    monkeypatch.setattr(server_module.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(server_module, "_LocalUiServer", FakeServer)
     monkeypatch.setattr(server_module.webbrowser, "open", MagicMock(return_value=True))
 
     server_module.run_local_ui(port=0)
@@ -252,14 +252,14 @@ def test_browser_launch_failure_uses_interactive_terminal_handoff(monkeypatch) -
     observed: dict[str, object] = {}
 
     class FakeServer:
-        def __init__(self, configuration) -> None:
+        def __init__(self, configuration, _state) -> None:
             observed["state"] = configuration.app.state.local_ui
 
         def run(self, *, sockets) -> None:
             assert sockets[0].getsockname()[0] == "127.0.0.1"
 
     terminal = io.StringIO()
-    monkeypatch.setattr(server_module.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(server_module, "_LocalUiServer", FakeServer)
     monkeypatch.setattr(server_module.webbrowser, "open", MagicMock(return_value=False))
     monkeypatch.setattr(server_module, "_interactive_terminal", lambda: terminal)
 

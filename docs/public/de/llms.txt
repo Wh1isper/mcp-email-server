@@ -6,6 +6,8 @@ Lassen Sie den Benutzer `uvx mcp-email-server@latest ui` im eigenen Terminal aus
 
 Der Client startet `uvx mcp-email-server@latest stdio` und kann abgerufene Nachrichten sehen. Der Versand erfordert SMTP, die Berechtigung `send` und erlaubte Empfänger. Eine leere Empfängerliste blockiert den Versand.
 
+Neue verwaltete Kataloge sperren lokale Dateianhänge. Nur im lokalen Setup freigegebene Serverpfade verwenden; bei mehreren zulässigen Verzeichnissen sind absolute Pfade erforderlich.
+
 - [Überblick](https://mcp-email-server.wh1isper.top/de/)
 - [Erste Schritte](https://mcp-email-server.wh1isper.top/de/getting-started/)
 - [E-Mail-Anbieter](https://mcp-email-server.wh1isper.top/de/providers/)

@@ -6,6 +6,8 @@ Pide al usuario que ejecute `uvx mcp-email-server@latest ui` en su propio termin
 
 El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío.
 
+Los catálogos gestionados nuevos bloquean los adjuntos locales. Usa rutas del servidor habilitadas en la configuración local; con varios directorios autorizados, usa una ruta absoluta.
+
 - [Descripción general](https://mcp-email-server.wh1isper.top/es/)
 - [Primeros pasos](https://mcp-email-server.wh1isper.top/es/getting-started/)
 - [Proveedores de correo](https://mcp-email-server.wh1isper.top/es/providers/)

@@ -192,7 +192,15 @@ En POSIX se recorren los directorios sin seguir enlaces, mediante descriptores a
 
 Estos controles impiden que un nombre procedente del correo o un enlace, una unión de directorio o un archivo especial desvíen la escritura. No impiden que un cliente autorizado elija otras rutas expresas a las que tenga acceso el proceso. Limita los permisos de escritura del servidor y no des por seguro abrir o ejecutar un adjunto.
 
-El parámetro separado `attachments` de `send_email` y `save_to_mailbox` lee rutas de archivos locales. Las rutas relativas también se resuelven desde el directorio de trabajo del servidor. Si falla una comprobación de cuenta, de capacidad de envío (para `send_email`) o de destinatarios, no se abren, resuelven ni consultan esas rutas, incluidas las UNC o de red. Una vez superados esos controles, los límites de tamaño o de acceso aún pueden rechazar un archivo. Conecta solo clientes autorizados a solicitar los archivos visibles para el proceso.
+### Adjuntar archivos de este servidor {#local-attachment-sources}
+
+Los catálogos gestionados nuevos bloquean los adjuntos de archivos locales. En **Configuración → Acceso y seguridad → Adjuntar archivos de este servidor**, elige **Solo directorios autorizados** y añade una carpeta específica.
+
+Los catálogos actualizados y el modo heredado sin una política explícita conservan el acceso sin lista de directorios. Cada cuenta solo puede restringir la política global. Con un único directorio permitido, las rutas relativas parten de él; con varios, deben ser absolutas. Sin restricciones de directorio, parten del directorio de trabajo del servidor.
+
+El servidor comprueba los permisos y los destinatarios antes de acceder al archivo. Solo lee archivos normales con un único enlace y no sigue enlaces simbólicos ni puntos de unión. Windows requiere un volumen NTFS fijo local. El correo reenviado y las partes MIME ya guardadas se conservan.
+
+[Adjuntar archivos de este servidor](/configuration/#local-attachment-sources)
 
 ## Verificación de certificados TLS {#tls-certificate-verification}
 

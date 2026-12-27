@@ -1,87 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, Save, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Save } from 'lucide-react'
 
 import { useMessages } from '../i18n/messages'
 
 import type { ManagementApi } from '../api'
-import type { CatalogTarget, ManagedPolicy } from '../types'
+import type { CatalogTarget, LocalAttachmentAccess, ManagedPolicy } from '../types'
+import { AttachmentSourceMode, SourceDirectories } from './SourceDirectories'
 import { grantSummary, MutationGrants } from './MutationGrants'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
-import { ValidatedForm, ValidatedInput } from './FormValidation'
-
-function ItemEditor({
-  id,
-  title,
-  itemLabel,
-  removeLabel,
-  addLabel,
-  help,
-  values,
-  onChange,
-}: {
-  id: string
-  title: string
-  itemLabel: (index: number) => string
-  removeLabel: (index: number, value: string) => string
-  addLabel: string
-  help: string
-  values: string[]
-  onChange: (values: string[]) => void
-}) {
-  const m = useMessages()
-  const inputs = useRef<Array<HTMLInputElement | null>>([])
-  const pendingFocus = useRef<number | null>(null)
-
-  useEffect(() => {
-    if (pendingFocus.current === null) return
-    inputs.current[pendingFocus.current]?.focus()
-    pendingFocus.current = null
-  }, [values])
-
-  const add = () => {
-    pendingFocus.current = values.length
-    onChange([...values, ''])
-  }
-
-  return (
-    <fieldset className="item-editor" aria-describedby={`${id}-help`}>
-      <legend>{title}</legend>
-      <small id={`${id}-help`}>{help}</small>
-      {values.length ? (
-        <div className="item-list">
-          {values.map((value, index) => (
-            <div className="item-row" key={`${id}-${index}`}>
-              <ValidatedInput
-                ref={(element) => { inputs.current[index] = element }}
-                id={`${id}-${index}`}
-                value={value}
-                onChange={(event) => onChange(values.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
-                aria-label={itemLabel(index + 1)}
-                inputMode="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-              />
-              <button
-                type="button"
-                className="secondary with-icon item-remove"
-                aria-label={removeLabel(index + 1, value)}
-                onClick={() => onChange(values.filter((_item, itemIndex) => itemIndex !== index))}
-              ><Trash2 size={16} aria-hidden="true" />{m.remove}</button>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      <button type="button" className="secondary with-icon item-add" onClick={add}><Plus size={16} aria-hidden="true" />{addLabel}</button>
-    </fieldset>
-  )
-}
+import { ValidatedForm } from './FormValidation'
+import { ItemEditor } from './ItemEditor'
 
 const cleaned = (values: string[]): string[] => values.map((value) => value.trim()).filter(Boolean)
 
-export function PolicyPanel({ api, target, onRevision, onReloadTarget }: {
+export function PolicyPanel({ api, target, canChooseDirectory, onRevision, onReloadTarget }: {
   api: ManagementApi
   target: CatalogTarget
+  canChooseDirectory?: boolean
   onRevision?: (revision: number) => void
   onReloadTarget?: () => Promise<boolean>
 }) {
@@ -125,6 +60,7 @@ export function PolicyPanel({ api, target, onRevision, onReloadTarget }: {
               ...policy,
               allowed_recipients: cleaned(recipients),
               allowed_senders: cleaned(senders),
+              attachment_source_directories: policy.local_attachment_access === 'restricted' ? policy.attachment_source_directories : [],
             }, target)
             setPolicy(result)
             setRecipients(result.allowed_recipients)
@@ -152,6 +88,12 @@ export function PolicyPanel({ api, target, onRevision, onReloadTarget }: {
           </section>
           <section className="policy-group checkbox-column" aria-labelledby="policy-reporting"><h2 id="policy-reporting">{m.reporting}</h2>
             <label><input type="checkbox" checked={policy.report_blocked_mutations} onChange={(event) => setPolicy({ ...policy, report_blocked_mutations: event.target.checked })} /> {m.reportBlockedEmailActions}</label>
+          </section>
+          <section className="policy-group policy-attachment-sources attachment-source-settings" aria-labelledby="local-attachment-access-label">
+            <AttachmentSourceMode id="local-attachment-access" value={policy.local_attachment_access}
+              onChange={(access) => setPolicy({ ...policy, local_attachment_access: access as LocalAttachmentAccess })} />
+            {policy.local_attachment_access === 'unrestricted' ? <p className="hint">{m.unrestrictedAttachmentWarning}</p> : null}
+            {policy.local_attachment_access === 'restricted' ? <SourceDirectories id="global-source-directories" choose={canChooseDirectory ? api.chooseAttachmentDirectory : undefined} value={policy.attachment_source_directories} onChange={(values) => setPolicy({ ...policy, attachment_source_directories: values })} /> : null}
           </section>
         </div>
         <div className="button-row form-actions"><button className="with-icon" disabled={busy || isConflict(error)}><Save size={17} aria-hidden="true" />{busy ? m.saving : m.saveSafetySettings}</button></div>

@@ -26,6 +26,7 @@ export interface LegacySourceSummary {
 }
 
 export interface ManagementStatus {
+  directory_picker_available?: boolean
   mode: ManagementMode
   selected_catalog: string | null
   bootstrap_revision: number
@@ -61,10 +62,13 @@ export interface SenderIdentity {
   full_name: string | null
 }
 
+export type LocalAttachmentAccess = 'disabled' | 'restricted' | 'unrestricted'
+
 export interface AccountSummary {
   allowed_from_addresses?: SenderIdentity[]
   allowed_mutations?: MutationClass[] | null
   drafts_mailbox?: string | null
+  attachment_source_directories?: string[] | null
   allow_protocol_commands?: boolean
   name: string
   email_address: string
@@ -88,6 +92,7 @@ export interface AccountInput {
   allowed_from_addresses: SenderIdentity[]
   allowed_mutations?: MutationClass[] | null
   drafts_mailbox?: string | null
+  attachment_source_directories?: string[] | null
   allow_protocol_commands?: boolean
   name: string
   full_name: string
@@ -108,6 +113,8 @@ export interface ManagedPolicy {
   revision: number
   enable_attachment_download: boolean
   enable_attachment_content: boolean
+  local_attachment_access: LocalAttachmentAccess
+  attachment_source_directories: string[]
   enable_pgp_decryption: boolean
   allowed_recipients: string[]
   allowed_senders: string[]
@@ -115,6 +122,7 @@ export interface ManagedPolicy {
 }
 
 export interface LegacyAccountSource {
+  attachment_source_directories?: string[] | null
   allowed_from_addresses?: SenderIdentity[]
   name: string
   full_name: string
@@ -132,6 +140,8 @@ export interface LegacyPolicySource {
   allowed_mutations: MutationClass[]
   enable_attachment_download: boolean
   enable_attachment_content: boolean
+  local_attachment_access: LocalAttachmentAccess
+  attachment_source_directories: string[]
   enable_pgp_decryption: boolean
   allowed_recipients: string[]
   allowed_senders: string[]

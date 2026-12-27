@@ -171,7 +171,15 @@ Le serveur n’écrit pas de pièce jointe sans autorisation explicite : `enable
 
 Un `save_path` explicite est conservé tel quel ; préférez un chemin absolu. Un chemin relatif est résolu depuis le répertoire de travail du processus serveur. Le contrôle des capacités du système de fichiers précède la résolution des identifiants et l’accès au fournisseur. Le message brut est limité à 50 Mio et la pièce jointe décodée à 25 Mio. Le fichier de destination doit être sûr : sous POSIX, le parcours parent se fait par descripteurs sans suivre de liens et le fichier temporaire privé (`0600`) est synchronisé puis remplacé atomiquement. Sous Windows, le serveur vérifie les handles NTFS, les points d’analyse, la DACL, les liens, l’identité et la taille ; le remplacement sur le même volume s’effectue avec écriture synchronisée. Un fichier privé déjà présent au chemin exact peut être remplacé. Ces contrôles protègent la résolution du chemin ; ils ne limitent pas les destinations qu’un client de confiance peut demander à un ensemble fermé de dossiers.
 
-Le paramètre `attachments` de `send_email` et `save_to_mailbox` lit des fichiers visibles par le serveur. Les chemins relatifs partent également du répertoire de travail. Les contrôles du compte, de la capacité d’envoi (pour `send_email`) et des destinataires précèdent tout accès au chemin fourni. Ne connectez que des clients auxquels vous pouvez confier ces fichiers, limitez les permissions du processus et traitez les pièces jointes reçues comme des fichiers non fiables.
+### Joindre des fichiers de ce serveur {#local-attachment-sources}
+
+Les nouveaux catalogues gérés bloquent l’ajout de fichiers locaux. Dans **Paramètres → Accès et sécurité → Joindre des fichiers de ce serveur**, choisissez **Répertoires autorisés uniquement** et ajoutez un dossier dédié.
+
+Les catalogues mis à niveau et le mode historique sans règle explicite conservent l’accès sans liste de répertoires. Un compte peut seulement restreindre la règle globale. Avec un seul répertoire autorisé, les chemins relatifs partent de ce répertoire ; avec plusieurs, ils doivent être absolus. Sans restriction de répertoire, ils partent du répertoire de travail du serveur.
+
+Le serveur vérifie les autorisations et les destinataires avant d’accéder au fichier. Il ne lit que des fichiers ordinaires avec un seul lien et ne suit ni les liens symboliques ni les jonctions. Windows exige un volume NTFS fixe local. Les pièces jointes déjà enregistrées ou transférées ne changent pas.
+
+[Joindre des fichiers de ce serveur](/configuration/#local-attachment-sources)
 
 ## Vérification des certificats TLS {#tls-certificate-verification}
 

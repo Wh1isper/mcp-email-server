@@ -4,7 +4,7 @@ import { ArrowLeft, Plus, RefreshCw, Wrench } from 'lucide-react'
 import { noticeText, useMessages, type Notice } from '../i18n/messages'
 
 import type { ManagementApi } from '../api'
-import type { AccountDetails, AccountSummary, CatalogTarget, ManagementStatus, MutationClass } from '../types'
+import type { LocalAttachmentAccess, AccountDetails, AccountSummary, CatalogTarget, ManagementStatus, MutationClass } from '../types'
 import { AccountEditor } from './AccountEditor'
 import { AccountList } from './AccountList'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage, UiError } from './Feedback'
@@ -16,8 +16,10 @@ const matchesTarget = (status: ManagementStatus, target: CatalogTarget): boolean
   && status.bootstrap_revision === target.expected_bootstrap_revision
   && status.report !== null
 
-export function AccountsPanel({ api, target, onChanged }: { api: ManagementApi; target: CatalogTarget; onChanged?: () => void }) {
+export function AccountsPanel({ api, target, canChooseDirectory, onChanged }: { api: ManagementApi; target: CatalogTarget; canChooseDirectory?: boolean; onChanged?: () => void }) {
   const m = useMessages()
+  const [globalAttachmentAccess, setGlobalAttachmentAccess] = useState<LocalAttachmentAccess>('disabled')
+  const [globalAttachmentDirectories, setGlobalAttachmentDirectories] = useState<string[]>([])
   const [globalGrants, setGlobalGrants] = useState<MutationClass[]>(ALL_MUTATIONS)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [catalogRevision, setCatalogRevision] = useState(0)
@@ -43,6 +45,8 @@ export function AccountsPanel({ api, target, onChanged }: { api: ManagementApi; 
       if (!matchesTarget(statusAfter, target)) throw new UiError('accountStorageChangedDuringLoad')
       setAccounts(accountResult)
       setGlobalGrants(policy.allowed_mutations)
+      setGlobalAttachmentAccess(policy.local_attachment_access)
+      setGlobalAttachmentDirectories(policy.local_attachment_access === 'restricted' ? policy.attachment_source_directories : [])
       setCatalogRevision(statusAfter.report?.catalog_revision ?? 0)
       setCleanupRequired(statusAfter.report?.cleanup_required_bindings ?? 0)
       setRefreshFailed(false)
@@ -141,7 +145,7 @@ export function AccountsPanel({ api, target, onChanged }: { api: ManagementApi; 
   )
 
   if (!loaded) return <p role="status">{m.loadingAccounts}</p>
-  if (editor) return <AccountEditor api={api} current={editor === 'new' ? null : editor} catalogRevision={catalogRevision} globalGrants={globalGrants} target={target} onCancel={() => setEditor(null)} onReload={reloadSettings} onSaved={async (message) => { const refreshed = await reloadAll(); setEditor(null); if (refreshed) setNotice(message) }} />
+  if (editor) return <AccountEditor api={api} current={editor === 'new' ? null : editor} catalogRevision={catalogRevision} globalGrants={globalGrants} globalAttachmentAccess={globalAttachmentAccess} globalAttachmentDirectories={globalAttachmentDirectories} canChooseDirectory={canChooseDirectory} target={target} onCancel={() => setEditor(null)} onReload={reloadSettings} onSaved={async (message) => { const refreshed = await reloadAll(); setEditor(null); if (refreshed) setNotice(message) }} />
 
   const removing = accounts.find((account) => account.name === removeName)
   return (

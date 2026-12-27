@@ -835,14 +835,41 @@ with filesystem permissions
 that limit where it can write, and do not assume attachments are safe to open or
 execute.
 
-The separate `attachments` parameter on `send_email` and `save_to_mailbox`
-reads local file paths. Relative paths are likewise resolved against the server
-process's working directory. Only connect clients that should be trusted to
-request access to files visible to that process. Requests rejected by account,
-send-capability (for `send_email`), or recipient-allowlist checks never open,
-stat, or resolve caller-supplied attachment paths, including UNC or network
-paths. Once those checks pass, attachment size or file-access validation may
-still reject the request after filesystem access.
+### Files attached from the server {#local-attachment-sources}
+
+The management UI can open a directory dialog on its own computer after an
+explicit click in an authenticated session. The same-origin, CSRF-protected
+request takes no paths or options. Only the selected directory is returned;
+there is no file listing or upload endpoint, and a selection grants nothing
+until the policy is saved. On headless or remote sessions, enter the server's
+absolute path instead of relying on a dialog opening in your browser.
+
+The [local attachment policy](/configuration/#local-attachment-sources) controls
+new files supplied as `send_email.attachments`, `save_draft.attachments`,
+`save_to_mailbox.attachments`, or `update_draft.add_attachments`. New managed
+catalogs block all local sources by default; upgraded catalogs and legacy
+configuration without an explicit policy retain unrestricted path scope, with
+the same filesystem checks as restricted mode. Prefer a dedicated staging
+directory, and use unrestricted access only with clients trusted to read files
+visible to the server process. This policy does not change download or embedded
+attachment access; pre-existing MIME and forwarded attachment parts are unaffected.
+
+The server checks account, mutation and recipient authority before probing any
+caller-supplied path. Draft changes verify the draft and check the effective
+recipients, including recipients inherited from that draft. Each requested path
+must pass the directory rule before any is opened. A denied request does not
+send mail or write a draft or mailbox copy, and tool errors do not identify the
+local path or configured directories.
+
+On Linux and macOS, parent traversal uses directory descriptors without following
+links, and the server reads only single-link regular files through the descriptor
+it validated. The standard macOS `/tmp` and `/var` aliases are supported. On
+Windows, the server holds ancestors without delete sharing and checks the same
+file handle for reparse points, link count, identity and safe ACLs before reading.
+Use the configured directory spelling from below the drive letter; NTFS
+can use case-sensitive directories. Direct volume-root sources, UNC or network
+paths, device namespaces, alternate data streams, and non-fixed or non-NTFS
+storage are unsupported. There is no weaker path-based fallback.
 
 ## TLS certificate verification {#tls-certificate-verification}
 

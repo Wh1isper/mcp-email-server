@@ -65,6 +65,7 @@ from mcp_email_server.application.mutations import (
     validate_mailbox_name,
 )
 from mcp_email_server.application.senders import SenderPolicyDeniedError
+from mcp_email_server.attachment_sources import LoadedAttachment, load_local_attachments
 from mcp_email_server.config import (
     EmailServer,
     EmailSettings,
@@ -3482,63 +3483,26 @@ class EmailClient:
             except Exception:
                 logger.info("IMAP logout failed")
 
-    def _validate_attachment(self, file_path: str) -> Path:
-        """Validate attachment file path."""
-        path = Path(file_path)
-        if not path.exists():
-            msg = f"Attachment file not found: {file_path}"
-            logger.error(msg)
-            raise FileNotFoundError(msg)
-
-        if not path.is_file():
-            msg = f"Attachment path is not a file: {file_path}"
-            logger.error(msg)
-            raise ValueError(msg)
-
-        return path
-
-    def _read_attachment(self, path: Path) -> bytes:
-        """Read one attachment without allowing a preflight-to-read size race."""
-        with path.open("rb") as source:
-            file_data = source.read(MAX_ATTACHMENT_BYTES + 1)
-        if len(file_data) > MAX_ATTACHMENT_BYTES:
-            raise ValueError(f"an attachment exceeds {MAX_ATTACHMENT_BYTES} bytes")
-        return file_data
-
     @staticmethod
-    def _validate_total_attachment_bytes(total_bytes: int) -> None:
-        if total_bytes > MAX_TOTAL_ATTACHMENT_BYTES:
-            raise ValueError(f"attachments exceed {MAX_TOTAL_ATTACHMENT_BYTES} bytes in total")
-
-    def _create_attachment_part(self, path: Path, file_data: bytes) -> MIMEBase:
-        """Create a MIME attachment part from already bounded bytes."""
-        mime_type, _ = mimetypes.guess_type(str(path))
-        if mime_type is None:
-            mime_type = "application/octet-stream"
-        main_type, sub_type = mime_type.split("/", 1)
-
-        attachment_part = MIMEBase(main_type, sub_type)
-        attachment_part.set_payload(file_data)
-        encoders.encode_base64(attachment_part)
-        attachment_part.add_header(
-            "Content-Disposition",
-            "attachment",
-            filename=path.name,
-        )
-        logger.info(f"Attached file: {path.name} ({mime_type})")
-        return attachment_part
+    def make_attachment_parts(attachments: Sequence[LoadedAttachment]) -> list[Message]:
+        parts: list[Message] = []
+        for attachment in attachments:
+            mime_type, _ = mimetypes.guess_type(attachment.name)
+            main_type, sub_type = (mime_type or "application/octet-stream").split("/", 1)
+            part = MIMEBase(main_type, sub_type)
+            part.set_payload(attachment.content)
+            encoders.encode_base64(part)
+            part.add_header("Content-Disposition", "attachment", filename=attachment.name)
+            parts.append(part)
+        return parts
 
     def load_attachment_parts(self, attachments: Sequence[str]) -> list[Message]:
-        """Load bounded files before passing their MIME parts to the pure composer."""
-        parts: list[Message] = []
-        total_attachment_bytes = 0
-        for file_path in attachments:
-            path = self._validate_attachment(file_path)
-            file_data = self._read_attachment(path)
-            total_attachment_bytes += len(file_data)
-            self._validate_total_attachment_bytes(total_attachment_bytes)
-            parts.append(self._create_attachment_part(path, file_data))
-        return parts
+        """Compatibility path for direct callers; use the same safe file reader."""
+        return self.make_attachment_parts(
+            load_local_attachments(
+                attachments, maximum_file_bytes=MAX_ATTACHMENT_BYTES, maximum_total_bytes=MAX_TOTAL_ATTACHMENT_BYTES
+            )
+        )
 
     def compose_message(
         self,
@@ -3561,7 +3525,9 @@ class EmailClient:
         """Compose an email message without sending it.
 
         Builds MIME structure, sets headers (Subject, From, To, Cc, Date,
-        Message-Id, User-Agent, X-Mailer, and threading headers). Synchronous — no I/O.
+        Message-Id, User-Agent, X-Mailer, and threading headers). Local path input
+        is supported only for direct compatibility callers; application compose
+        supplies already-loaded MIME parts.
 
         When ``include_bcc_header`` is True (used for local IMAP storage such
         as Drafts or Sent copies), the Bcc header is included so mail clients

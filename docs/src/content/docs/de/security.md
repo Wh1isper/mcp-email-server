@@ -222,7 +222,15 @@ Ein ausdrückliches `save_path` bleibt möglich. Verwenden Sie nach Möglichkeit
 
 Diese Prüfungen verhindern unter anderem, dass ein Anbieterdateiname oder Symlink den Schreibvorgang umlenkt. Sie beschränken einen vertrauenswürdigen Aufrufer aber nicht auf einen festen Ordner. Grenzen Sie mit Betriebssystemrechten ein, wohin der Server schreiben darf, und behandeln Sie heruntergeladene Dateien als nicht vertrauenswürdig.
 
-Der Parameter `attachments` in `send_email` und `save_to_mailbox` liest lokale Dateien, gegebenenfalls relativ zum Arbeitsverzeichnis. Erlauben Sie den Zugriff nur Clients, denen Sie die für den Prozess sichtbaren Dateien anvertrauen. Scheitert die Konto-, Versandfähigkeits- oder Empfängerprüfung, öffnet, prüft oder löst der Server keine übergebenen Anhangspfade auf, auch keine UNC- oder Netzwerkpfade. Nach erfolgreicher Vorprüfung können Größen- und Dateizugriffsprüfungen die Anfrage weiterhin ablehnen.
+### Dateien dieses Servers anhängen {#local-attachment-sources}
+
+Neue verwaltete Kataloge sperren lokale Dateianhänge. Öffnen Sie **Einstellungen → Zugriff und Sicherheit → Dateien dieses Servers anhängen** und wählen Sie **Nur erlaubte Verzeichnisse**, um einen dafür vorgesehenen Ordner freizugeben.
+
+Bei einem Upgrade und im Legacy-Modus ohne ausdrückliche Einstellung bleibt der Zugriff auf Pfade ohne Verzeichnisliste möglich. Ein Konto kann die globale Vorgabe nur einschränken. Bei genau einem zulässigen Verzeichnis beginnen relative Pfade dort; bei mehreren ist ein absoluter Pfad erforderlich. Ohne Verzeichnisbeschränkung gilt für relative Pfade das Arbeitsverzeichnis des Servers.
+
+Der Server prüft Berechtigungen und Empfänger vor dem Dateizugriff. Er liest nur reguläre Dateien ohne zusätzliche Hardlinks und folgt keinen symbolischen Links oder Junctions. Windows setzt ein lokales, festes NTFS-Laufwerk voraus. Weitergeleitete und bereits gespeicherte Anhänge bleiben unverändert.
+
+[Dateien dieses Servers anhängen](/configuration/#local-attachment-sources)
 
 ## TLS-Zertifikatsprüfung {#tls-certificate-verification}
 

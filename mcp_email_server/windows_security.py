@@ -110,6 +110,22 @@ def _normalize(path: Path) -> Path:
     return normalized
 
 
+def validate_attachment_source_path(path: Path) -> None:
+    """Reject ambiguous or non-local Windows path syntax without touching storage."""
+    if (path.drive or path.root) and (not path.is_absolute() or not re.fullmatch(r"[A-Za-z]:", path.drive)):
+        raise WindowsSecurityError("Attachment paths must be ordinary local drive-letter paths")
+    for component in path.parts[1 if path.anchor else 0 :]:
+        base = component.split(".", 1)[0].rstrip(" ").casefold()
+        if (
+            component.endswith((" ", "."))
+            or any(char in component for char in ':<>"|?*')
+            or base in _RESERVED_COMPONENTS
+            or re.fullmatch(r"(?:com|lpt)[¹²³]", base)
+            or base in {"conin$", "conout$"}
+        ):
+            raise WindowsSecurityError("Windows device names, streams, and ambiguous components are unsupported")
+
+
 def _volume_root(path: Path) -> str:
     drive, _tail = os.path.splitdrive(os.fspath(path))
     return f"{drive}\\"
@@ -203,8 +219,11 @@ def _open_path(
     directory: bool,
     write: bool = False,
     security_write: bool = False,
+    read_data: bool = False,
 ) -> Any:
     access = ntsecuritycon.FILE_READ_ATTRIBUTES | ntsecuritycon.READ_CONTROL
+    if read_data:
+        access |= ntsecuritycon.FILE_READ_DATA
     if write:
         access |= ntsecuritycon.GENERIC_READ | ntsecuritycon.GENERIC_WRITE
     if security_write:
@@ -215,7 +234,7 @@ def _open_path(
     return win32file.CreateFile(
         os.fspath(path),
         access,
-        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE,
+        win32con.FILE_SHARE_READ | (0 if read_data else win32con.FILE_SHARE_WRITE),
         None,
         win32con.OPEN_EXISTING,
         flags,
@@ -507,6 +526,46 @@ def _open_validated_file(
                 raise WindowsSecurityError("Windows private file validation failed") from exc
             raise
         return handle, identity
+
+
+def _read_attachment_source_handle(handle: Any, maximum: int) -> bytes:
+    if win32file.GetFileType(handle) != win32file.FILE_TYPE_DISK:
+        raise WindowsSecurityError("Local attachment is not a disk file")
+    identity = _information(handle)
+    if (
+        identity.attributes & win32con.FILE_ATTRIBUTE_DIRECTORY
+        and not identity.attributes & win32con.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise ValueError("Attachment path is not a file")
+    identity = _validate_handle(handle, directory=False, private=False)
+    if identity.size > maximum:
+        raise ValueError(f"an attachment exceeds {maximum} bytes")
+    result, data = win32file.ReadFile(handle, maximum + 1)
+    if result != 0 or not isinstance(data, bytes):
+        raise WindowsSecurityError("Local attachment could not be read safely")
+    return data
+
+
+def read_attachment_source(path: Path, maximum: int) -> bytes:
+    """Read an ordinary fixed-NTFS file through the one validated held handle."""
+    validate_attachment_source_path(path)
+    with pinned_parent(path, create=False, private=False) as normalized:
+        try:
+            # Backup semantics lets us open then reject an ordinary directory
+            # as a typed input error. This does not use backup privileges.
+            handle = _open_path(normalized, directory=True, read_data=True)
+        except Exception as exc:
+            if _missing_error(exc):
+                raise FileNotFoundError("Attachment file not found") from None
+            raise WindowsSecurityError("Local attachment could not be opened safely") from exc
+        try:
+            return _read_attachment_source_handle(handle, maximum)
+        except (ValueError, WindowsSecurityError):
+            raise
+        except Exception as exc:
+            raise WindowsSecurityError("Local attachment could not be read safely") from exc
+        finally:
+            _close(handle)
 
 
 def validate_private_file(

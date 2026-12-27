@@ -8,6 +8,8 @@
 
 ## 中文文档
 
+新建托管目录默认禁止附加本地文件。仅使用本地设置已允许的服务器路径；有多个有效目录时必须使用绝对路径。
+
 - [首页](https://mcp-email-server.wh1isper.top/zh/)：支持的客户端、服务商和本地安全边界。
 - [快速开始](https://mcp-email-server.wh1isper.top/zh/getting-started/)：设置账户、Cursor、Hermes Agent、存量迁移及 CLI。
 - [Claude Desktop](https://mcp-email-server.wh1isper.top/zh/clients/claude-desktop/)：macOS 和 Windows 配置、只读与发信权限。

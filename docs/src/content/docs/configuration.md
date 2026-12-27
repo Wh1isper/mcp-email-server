@@ -828,6 +828,65 @@ it with `mcp-email-server config policy`. The current managed policy is applied
 when each account is resolved, independently of `enable_attachment_download`;
 legacy TOML and environment flags do not override it.
 
+### Files attached from the server {#local-attachment-sources}
+
+In **Settings → Access & safety**, use **Attach files from this server** to choose:
+
+| Mode           | Effect                                                                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `disabled`     | Block new server-file attachments for every account. Default for newly initialized managed catalogs.                                                                                                                                       |
+| `restricted`   | Allow files within 1–16 absolute directories on the server host, including their descendants. This is the recommended mode when attachments are needed.                                                                                    |
+| `unrestricted` | Allow any server path that passes filesystem checks and is readable by the process. Upgraded catalogs and legacy TOML/environment configurations without a policy retain this path scope for compatibility. Use only with trusted clients. |
+
+Use absolute file paths when more than one effective directory applies. With one
+allowed directory, a relative file path starts there. With unrestricted access
+and no account restriction, it starts in the server process's working directory.
+
+Under an account's **Permissions & tags**, choose **Inherits defaults**,
+**Disabled**, or **Allowed directories only**. An account list narrows the global
+policy: only entries equal to or beneath a global allowed directory apply in
+restricted mode. If none apply, the account cannot attach files. A global
+**Disabled** setting always wins. For MCP clients on another host or in Docker,
+the paths are on the server or inside its container, not on the client.
+
+**Choose directory…** opens a folder dialog on the computer running the
+management UI server when its local desktop and Python's optional Tk support
+are available. Use **Enter path manually** on another computer or without a
+working picker. In the account editor, **Use a global directory…** copies an
+existing allowed directory into the list; enter a path manually to narrow it to
+a subdirectory. Picking a directory only fills the form. Save to apply the policy.
+
+To change the managed global policy from the terminal, use the revision from
+`mcp-email-server config policy` (replace `N` below):
+
+```bash
+mcp-email-server config update-policy --expected-revision N \
+  --local-attachment-access restricted \
+  --attachment-source-directories '["/srv/mail-staging", "/srv/reports"]'
+```
+
+When switching to `unrestricted` from `restricted`, pass
+`--attachment-source-directories '[]'` to clear the global list. On `account add`
+and `account update`, the same option accepts a JSON array, `'[]'` to block all
+local files for the account, or `inherit` to clear the override. On update,
+omitting the option leaves the account setting unchanged.
+
+For legacy mode, set `local_attachment_access` and
+`attachment_source_directories` at the top level of the TOML file:
+
+```toml
+local_attachment_access = "restricted"
+attachment_source_directories = ["/srv/mail-staging", "/srv/reports"]
+```
+
+Inside a `[[emails]]` entry before its nested tables, omit
+`attachment_source_directories` to inherit, use `[]` to deny, or specify a narrower
+list such as `["/srv/reports/finance"]`. Use local drive-letter paths on Windows
+and quote backslashes for the chosen TOML string or JSON syntax. A reviewed legacy
+import shows both the global setting and any account-specific lists that it will
+copy. See [attachment source security](/security/#local-attachment-sources) for
+filesystem requirements.
+
 ### Local PGP/MIME decryption {#local-pgpmime-decryption}
 
 Install GnuPG so `gpg` (on Windows, `gpg.exe`) is on the absolute PATH of the
@@ -894,10 +953,20 @@ after changing legacy TOML.
 | `MCP_EMAIL_SERVER_ACCOUNT_ALLOWED_MUTATIONS` | Inherit global            | No       | CSV grants for the environment-created account; empty means read-only. Omit to inherit; `inherit` is a CLI value, not an environment value. |
 | `MCP_EMAIL_SERVER_DRAFTS_MAILBOX`            | Unique special-use Drafts | No       | Exact existing draft mailbox for the environment-created account; omit for discovery.                                                       |
 
+`MCP_EMAIL_SERVER_ACCOUNT_ATTACHMENT_SOURCE_DIRECTORIES` sets a JSON array of
+absolute server directories for the environment-created account. Omit it to
+inherit the global mode and list; use `[]` to block that account's local files.
+
 Boolean values accept `true`, `1`, `yes`, or `on` as true, ignoring case. Other
 values are treated as false. Do not add surrounding whitespace to these values.
 
 ### Global variables {#global-variables}
+
+For legacy local file sources, `MCP_EMAIL_SERVER_LOCAL_ATTACHMENT_ACCESS`
+overrides the mode and `MCP_EMAIL_SERVER_ATTACHMENT_SOURCE_DIRECTORIES`
+overrides the root list with a JSON array of absolute server directories.
+Restricted mode requires a nonempty list; invalid settings do not grant access.
+These variables do not override a managed catalog.
 
 | Variable                                            | Default                                  | Description                                                                                                                                                                                                       |
 | --------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

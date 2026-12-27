@@ -28,6 +28,7 @@ from mcp_email_server.application.management import (
 )
 from mcp_email_server.application.mutation_policy import parse_mutations
 from mcp_email_server.application.senders import SENDER_ENTRIES, AllowedFromAddress, SenderEntries
+from mcp_email_server.attachment_sources import parse_local_attachment_access, parse_source_directories_json
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.runtime import get_application_runtime
 from mcp_email_server.stdio import run_bounded_stdio
@@ -347,6 +348,8 @@ def _policy_data(policy: ManagedPolicy) -> dict[str, object]:
         "revision": policy.revision,
         "enable_attachment_download": policy.enable_attachment_download,
         "enable_attachment_content": policy.enable_attachment_content,
+        "local_attachment_access": policy.local_attachment_access,
+        "attachment_source_directories": list(policy.attachment_source_directories),
         "enable_pgp_decryption": policy.enable_pgp_decryption,
         "allowed_recipients": list(policy.allowed_recipients),
         "allowed_mutations": list(policy.allowed_mutations),
@@ -382,6 +385,7 @@ def _legacy_import_plan_data(plan: LegacyImportPlan) -> dict[str, object]:
                 "tags": [_tag_data(tag) for tag in source.tags],
                 "allowed_mutations": list(source.allowed_mutations) if source.allowed_mutations is not None else None,
                 "drafts_mailbox": source.drafts_mailbox,
+                "attachment_source_directories": source.attachment_source_directories,
                 "allow_protocol_commands": source.allow_protocol_commands,
             },
             "incoming": {
@@ -407,6 +411,8 @@ def _legacy_import_plan_data(plan: LegacyImportPlan) -> dict[str, object]:
             "action": plan.policy_action,
             "enable_attachment_download": plan.source_policy.enable_attachment_download,
             "enable_attachment_content": plan.source_policy.enable_attachment_content,
+            "local_attachment_access": plan.source_policy.local_attachment_access,
+            "attachment_source_directories": list(plan.source_policy.attachment_source_directories),
             "enable_pgp_decryption": plan.source_policy.enable_pgp_decryption,
             "allowed_recipients": list(plan.source_policy.allowed_recipients),
             "allowed_senders": list(plan.source_policy.allowed_senders),
@@ -595,6 +601,8 @@ def config_policy(json_output: JsonOutput = False) -> None:
     typer.echo(f"revision={policy.revision}")
     typer.echo(f"enable_attachment_download={str(policy.enable_attachment_download).lower()}")
     typer.echo(f"enable_attachment_content={str(policy.enable_attachment_content).lower()}")
+    typer.echo(f"local_attachment_access={policy.local_attachment_access}")
+    typer.echo(f"attachment_source_directories={json.dumps(policy.attachment_source_directories)}")
     typer.echo(f"enable_pgp_decryption={str(policy.enable_pgp_decryption).lower()}")
     typer.echo("allowed_mutations=" + (",".join(policy.allowed_mutations) or "none"))
     typer.echo("allowed_recipients=" + (",".join(policy.allowed_recipients) or "none"))
@@ -617,6 +625,12 @@ def config_update_policy(
         None,
         "--enable-pgp-decryption/--disable-pgp-decryption",
         help="Allow local stdio reads to decrypt PGP/MIME using GnuPG.",
+    ),
+    local_attachment_access: str | None = typer.Option(
+        None, "--local-attachment-access", help="disabled, restricted, or unrestricted."
+    ),
+    attachment_source_directories: str | None = typer.Option(
+        None, "--attachment-source-directories", help="JSON array of absolute server paths. Pass [] to clear."
     ),
     allowed_mutations: str | None = typer.Option(
         None, "--allowed-mutations", help="Comma-separated draft,organize,delete,send,append; empty makes read-only."
@@ -658,6 +672,12 @@ def config_update_policy(
                 enable_pgp_decryption=(
                     current.enable_pgp_decryption if enable_pgp_decryption is None else enable_pgp_decryption
                 ),
+                local_attachment_access=current.local_attachment_access
+                if local_attachment_access is None
+                else parse_local_attachment_access(local_attachment_access),
+                attachment_source_directories=current.attachment_source_directories
+                if attachment_source_directories is None
+                else parse_source_directories_json(attachment_source_directories),
                 allowed_mutations=current.allowed_mutations
                 if allowed_mutations is None
                 else parse_mutations(_split_csv(allowed_mutations)),
@@ -722,6 +742,7 @@ def _echo_legacy_import_plan(plan: LegacyImportPlan) -> None:
             f"save_to_sent={str(source.save_to_sent).lower()} sent_folder={source.sent_folder_name or 'default'}"
         )
         typer.echo(f"  allow_protocol_commands={str(source.allow_protocol_commands).lower()}")
+        typer.echo(f"  attachment_source_directories={json.dumps(source.attachment_source_directories)}")
         typer.echo(f"  allowed_from_addresses={SENDER_ENTRIES.dump_json(source.allowed_from_addresses).decode()}")
         typer.echo(f"  tags={json.dumps([_tag_data(tag) for tag in source.tags], separators=(',', ':'))}")
         incoming = source.incoming
@@ -743,6 +764,8 @@ def _echo_legacy_import_plan(plan: LegacyImportPlan) -> None:
     typer.echo(f"policy={plan.policy_action} target_revision={plan.target_policy_revision}")
     typer.echo(f"  attachment_download={str(policy.enable_attachment_download).lower()}")
     typer.echo(f"  attachment_content={str(policy.enable_attachment_content).lower()}")
+    typer.echo(f"  local_attachment_access={policy.local_attachment_access}")
+    typer.echo(f"  attachment_source_directories={json.dumps(policy.attachment_source_directories)}")
     typer.echo(f"  pgp_decryption={str(policy.enable_pgp_decryption).lower()}")
     typer.echo("  allowed_recipients=" + (",".join(policy.allowed_recipients) or "none"))
     typer.echo("  allowed_senders=" + (",".join(policy.allowed_senders) or "none"))
@@ -863,6 +886,11 @@ def account_add(
     allowed_mutations: str | None = typer.Option(
         None, "--allowed-mutations", help="Comma-separated grants; empty read-only; inherit resets to global."
     ),
+    attachment_source_directories: str | None = typer.Option(
+        None,
+        "--attachment-source-directories",
+        help="JSON array of absolute server paths; [] denies; inherit clears the account override.",
+    ),
     drafts_mailbox: str | None = typer.Option(None, "--drafts-mailbox"),
     sent_folder: str | None = typer.Option(None, "--sent-folder"),
     json_output: JsonOutput = False,
@@ -939,6 +967,9 @@ def account_add(
                 allowed_mutations=None
                 if allowed_mutations in (None, "inherit")
                 else parse_mutations(_split_csv(allowed_mutations)),
+                attachment_source_directories=None
+                if attachment_source_directories in (None, "inherit")
+                else parse_source_directories_json(attachment_source_directories),
                 drafts_mailbox=drafts_mailbox or None,
                 allow_protocol_commands=allow_protocol_commands,
             )
@@ -1082,6 +1113,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
                 "sent_folder_name": account.sent_folder_name,
                 "allowed_mutations": list(account.allowed_mutations) if account.allowed_mutations is not None else None,
                 "drafts_mailbox": account.drafts_mailbox,
+                "attachment_source_directories": account.attachment_source_directories,
                 "allow_protocol_commands": account.allow_protocol_commands,
                 "incoming": _endpoint_data(account.incoming),
                 "outgoing": _endpoint_data(account.outgoing) if account.outgoing is not None else None,
@@ -1099,6 +1131,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
     typer.echo(f"revision={account.revision}")
     typer.echo(f"save_to_sent={str(account.save_to_sent).lower()}")
     typer.echo(f"allow_protocol_commands={str(account.allow_protocol_commands).lower()}")
+    typer.echo(f"attachment_source_directories={json.dumps(account.attachment_source_directories)}")
     typer.echo(f"sent_folder={account.sent_folder_name or 'default'}")
     typer.echo(f"allowed_from_addresses={SENDER_ENTRIES.dump_json(account.allowed_from_addresses).decode()}")
     typer.echo(f"tags={json.dumps([_tag_data(tag) for tag in account.tags], separators=(',', ':'))}")
@@ -1150,6 +1183,11 @@ def account_update(
     allowed_mutations: str | None = typer.Option(
         None, "--allowed-mutations", help="Comma-separated grants; empty read-only; inherit resets to global."
     ),
+    attachment_source_directories: str | None = typer.Option(
+        None,
+        "--attachment-source-directories",
+        help="JSON array of absolute server paths; [] denies; inherit clears the account override.",
+    ),
     drafts_mailbox: str | None = typer.Option(None, "--drafts-mailbox"),
     sent_folder: str | None = typer.Option(None, "--sent-folder"),
     clear_sent_folder: bool = typer.Option(False, "--clear-sent-folder"),
@@ -1195,6 +1233,10 @@ def account_update(
                 allowed_mutations=None
                 if allowed_mutations in (None, "inherit")
                 else parse_mutations(_split_csv(allowed_mutations)),
+                attachment_source_directories=None
+                if attachment_source_directories in (None, "inherit")
+                else parse_source_directories_json(attachment_source_directories),
+                update_attachment_source_directories=attachment_source_directories is not None,
                 drafts_mailbox=drafts_mailbox or None,
                 allow_protocol_commands=allow_protocol_commands,
                 update_allowed_mutations=allowed_mutations is not None,

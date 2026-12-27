@@ -239,7 +239,7 @@ summary::-webkit-details-marker { display: none; }
 .item-row > .field-error { grid-row: 2; grid-column: 1 / -1; }
 .item-add { margin-top: .45rem; }
 .checkbox-column { margin-top: .35rem; }
-.checkbox-column label { font-weight: 500; }
+.checkbox-column > label { font-weight: 500; }
 .policy-grid .checkbox-column { margin: 0; }
 .policy-form .form-actions { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--hairline); }
 #pgp-scope { margin: .1rem 0 .3rem 1.55rem; }
@@ -336,3 +336,28 @@ summary::-webkit-details-marker { display: none; }
 .sender-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .65rem; align-items: end; }
 .sender-bare { grid-column: 2; }
 @media (max-width: 560px) { .sender-bare { grid-column: 1; } .sender-row { grid-template-columns: 1fr; } .sender-row > button { justify-self: end; } }
+
+.attachment-source-settings { display: grid; gap: .55rem; margin-top: .65rem; min-width: 0; }
+.policy-grid .policy-attachment-sources { grid-column: 1 / -1; margin-top: 0; }
+.policy-attachment-sources select { width: min(100%, 24rem); }
+.directory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; margin-top: .45rem; }
+.directory-actions button.text-button { padding-inline: .35rem; }
+.directory-actions button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.directory-actions > p { flex-basis: 100%; }
+.directory-actions .directory-suggestions { width: min(100%, 19rem); }
+.path-editor .item-row { align-items: start; }
+.item-path { display: grid; min-width: 0; }
+.item-path > input, .path-value { grid-area: 1 / 1; min-width: 0; }
+.path-value {
+  min-height: var(--control-size); padding: .52rem .75rem;
+  border: 1px solid var(--field-border); border-radius: var(--control-radius);
+  color: var(--ink); background: var(--surface); font-size: .925rem;
+  white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
+}
+.item-path:has(input[aria-invalid="true"]) .path-value { border-color: var(--red-9); }
+.item-path:focus-within .path-value { visibility: hidden; }
+.path-value + input:not(:focus) { opacity: 0; }
+@media (max-width: 680px) {
+  .path-editor .item-remove { width: var(--control-size); padding-inline: 0; }
+  .path-editor .item-remove > span { display: none; }
+}

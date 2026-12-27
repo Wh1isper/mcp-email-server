@@ -1415,6 +1415,12 @@ def test_import_cutover_guard_detects_account_only_credential_drift(tmp_path: Pa
             pytest.fail("stale account authority must not enter the cutover critical section")
 
 
+def _drop_attachment_source_columns(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE managed_account DROP COLUMN attachment_source_directories_json")
+    connection.execute("ALTER TABLE catalog DROP COLUMN attachment_source_directories_json")
+    connection.execute("ALTER TABLE catalog DROP COLUMN local_attachment_access")
+
+
 def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path: Path) -> None:
     store = FakeSecretStore()
     catalog = _catalog(tmp_path, store)
@@ -1423,6 +1429,7 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
     revision = catalog.catalog_revision()
     with closing(sqlite3.connect(catalog.path)) as connection, connection:
         # Reconstruct the exact v7 catalog shape.
+        _drop_attachment_source_columns(connection)
         connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
         connection.execute("ALTER TABLE catalog DROP COLUMN enable_pgp_decryption")
         connection.execute("UPDATE schema_metadata SET version = 7")
@@ -1432,7 +1439,7 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
     assert policy.revision == revision
     assert catalog.load_account("alice").incoming.password.get_secret_value() == "migration-fixture"
     with closing(sqlite3.connect(catalog.path)) as connection:
-        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (9,)
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (managed_module.SCHEMA_VERSION,)
 
 
 def test_v8_migration_preserves_account_revision_and_defaults_to_primary(tmp_path: Path) -> None:
@@ -1440,9 +1447,27 @@ def test_v8_migration_preserves_account_revision_and_defaults_to_primary(tmp_pat
     _add_account(catalog)
     revision = catalog.show_account("alice").revision
     with closing(sqlite3.connect(catalog.path)) as connection, connection:
+        _drop_attachment_source_columns(connection)
         connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
         connection.execute("UPDATE schema_metadata SET version = 8")
     account = catalog.show_account("alice")
     assert account.revision == revision
     assert account.allowed_from_addresses == ()
     assert catalog.list_accounts()[0].allowed_from_addresses == ()
+
+
+def test_v9_migration_preserves_legacy_access_but_new_catalog_is_disabled(tmp_path: Path) -> None:
+    catalog = _catalog(tmp_path, FakeSecretStore())
+    _add_account(catalog)
+    catalog.set_secret("alice", "incoming", "migration-fixture")
+    assert catalog.policy().local_attachment_access == "disabled"
+    revision = catalog.catalog_revision()
+    with closing(sqlite3.connect(catalog.path)) as connection, connection:
+        _drop_attachment_source_columns(connection)
+        connection.execute("UPDATE schema_metadata SET version = 9")
+    policy = catalog.policy()
+    assert policy.local_attachment_access == "unrestricted"
+    assert policy.attachment_source_directories == ()
+    assert policy.revision == revision
+    assert catalog.show_account("alice").attachment_source_directories is None
+    assert catalog.load_account("alice", roles=()).attachment_source_directories is None

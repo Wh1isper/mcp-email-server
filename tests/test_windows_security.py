@@ -15,6 +15,7 @@ import pytest
 
 import mcp_email_server.managed as managed_module
 import mcp_email_server.windows_security as windows_security_module
+from mcp_email_server.attachment_sources import AttachmentSourcePolicy, load_local_attachments
 from mcp_email_server.bootstrap import BootstrapError, read_bootstrap, write_bootstrap
 from mcp_email_server.config import EmailServer, EmailSettings, Settings
 from mcp_email_server.large_results import LocalLargeResultWriter
@@ -513,6 +514,66 @@ def test_windows_junction_is_rejected_without_developer_mode(tmp_path: Path) -> 
 
     with pytest.raises(WindowsSecurityError, match="reparse"):
         validate_private_directory(junction)
+    atomic_write_private(target / "report.txt", b"private")
+    policy = AttachmentSourcePolicy("restricted", (str(root),))
+    with pytest.raises(PermissionError, match="could not be opened safely"):
+        load_local_attachments([str(junction / "report.txt")], policy)
+
+
+def test_windows_attachment_source_uses_one_bounded_handle_and_pins_its_ancestors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _private_root(tmp_path)
+    folder = root / "incoming"
+    source = folder / "summary.pdf"
+    ensure_private_parent(source)
+    source.write_bytes(b"report")
+    replacement = folder / "other.pdf"
+    replacement.write_bytes(b"other report")
+    policy = AttachmentSourcePolicy("restricted", (str(folder),))
+    win32file = windows_security_module.win32file
+    original_read = win32file.ReadFile
+    reads: list[int] = []
+
+    def read(handle: Any, size: int) -> tuple[int, bytes]:
+        with pytest.raises(PermissionError):
+            os.replace(replacement, source)
+        with pytest.raises(PermissionError):
+            folder.rename(root / "moved")
+        reads.append(size)
+        return original_read(handle, size)
+
+    monkeypatch.setattr(win32file, "ReadFile", read)
+    loaded = load_local_attachments(["summary.pdf"], policy, maximum_file_bytes=6)
+    assert (loaded[0].name, loaded[0].content) == ("summary.pdf", b"report")
+    assert reads == [7]
+    with pytest.raises(ValueError, match="exceeds 5 bytes"):
+        load_local_attachments([str(source)], policy, maximum_file_bytes=5)
+    assert reads == [7]
+
+
+def test_windows_attachment_sources_reject_hard_links_reparse_leaves_and_unsafe_names(tmp_path: Path) -> None:
+    root = _private_root(tmp_path)
+    source = root / "source.txt"
+    atomic_write_private(source, b"data")
+    hardlink = root / "hardlink.txt"
+    os.link(source, hardlink)
+    with pytest.raises(PermissionError, match="could not be opened safely"):
+        load_local_attachments([str(hardlink)])
+    hardlink.unlink()
+    assert load_local_attachments([str(source)])[0].content == b"data"
+
+    for raw in (rf"{source}:other", r"\\fileserver\share\source.txt", r"\\.\NUL", r"\\?\C:\report.txt"):
+        with pytest.raises(ValueError, match="not an ordinary Windows path"):
+            load_local_attachments([raw])
+
+    symlink = root / "symlink.txt"
+    try:
+        symlink.symlink_to(source)
+    except OSError as exc:
+        _symlink_unavailable(exc)
+    with pytest.raises(PermissionError, match="could not be opened safely"):
+        load_local_attachments([str(symlink)])
 
 
 def test_windows_hard_link_and_permissive_dacl_are_rejected(tmp_path: Path) -> None:

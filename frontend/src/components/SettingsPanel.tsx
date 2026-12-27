@@ -33,6 +33,7 @@ export function SettingsPanel({
   api,
   target,
   hasLegacySource,
+  canChooseDirectory,
   onChanged,
   onPolicyRevision,
   reloadStatus,
@@ -41,6 +42,7 @@ export function SettingsPanel({
   api: ManagementApi
   target: CatalogTarget
   hasLegacySource: boolean
+  canChooseDirectory?: boolean
   onChanged?: () => void
   onPolicyRevision?: (revision: number) => void
   reloadStatus: () => Promise<ManagementStatus | null>
@@ -57,7 +59,7 @@ export function SettingsPanel({
       <div className="page-heading"><h1 id="settings-heading">{m.settings}</h1></div>
       <div className="settings-list">
         <SettingsDisclosure icon={<ShieldCheck size={19} />} title={m.accessAndSafety}>
-          <PolicyPanel api={api} target={target} onRevision={onPolicyRevision} onReloadTarget={reloadTarget} />
+          <PolicyPanel api={api} target={target} canChooseDirectory={canChooseDirectory} onRevision={onPolicyRevision} onReloadTarget={reloadTarget} />
         </SettingsDisclosure>
         <SettingsDisclosure icon={<Import size={19} />} title={m.importLegacySettings} defaultOpen={hasLegacySource}>
           <ImportPanel api={api} hasLegacySource={hasLegacySource} onChanged={onChanged} onReloadTarget={reloadTarget} />

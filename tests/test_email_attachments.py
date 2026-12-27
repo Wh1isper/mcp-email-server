@@ -137,7 +137,7 @@ class TestEmailAttachments:
             assert not message.is_multipart()
 
     @pytest.mark.asyncio
-    async def test_send_email_attachment_file_not_found(self, email_client):
+    async def test_send_email_attachment_file_not_found(self, email_client, tmp_path):
         """Test error handling when attachment file doesn't exist."""
         mock_smtp = AsyncMock()
         mock_smtp.__aenter__ = AsyncMock(return_value=mock_smtp)
@@ -149,7 +149,7 @@ class TestEmailAttachments:
                     recipients=["recipient@example.com"],
                     subject="Test",
                     body="Test",
-                    attachments=["/nonexistent/file.pdf"],
+                    attachments=[str(tmp_path / "missing.pdf")],
                 )
 
     @pytest.mark.asyncio

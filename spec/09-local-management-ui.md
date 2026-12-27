@@ -35,7 +35,8 @@ In legacy mode it may inspect bounded status and guide/initiate migration. It
 MUST NOT remain a general legacy TOML editor.
 
 It MUST NOT browse/read email, render HTML email, compose/send, save, move,
-archive, delete, or expose arbitrary filesystem browsing.
+archive, delete, or expose arbitrary filesystem browsing. The explicit local
+source-directory chooser below is a human desktop interaction, not a browsing API.
 
 ## Command and Process Lifecycle
 
@@ -133,6 +134,16 @@ connectivity-test route or control. The shared connectivity service and
 There is also no OpenAPI, Swagger, framework debug route, generic
 method-dispatch/RPC, filesystem route, mail route, metrics endpoint, or
 unauthenticated operational health endpoint.
+
+The policy editor may offer a dedicated `POST /api/policy/choose-attachment-directory`
+under the process route. It requires regular session, exact origin, CSRF, and
+empty JSON-object checks. An explicit user click opens at most one system
+folder dialog on the host with an available local desktop. A fixed isolated helper
+receives no paths or commands from the browser. It returns only one validated
+absolute directory selected by the user, or a bounded cancelled, busy or unavailable
+outcome. There is no directory listing, upload, catalog transaction, automatic
+permission grant, or MCP equivalent. The request does not hold a management lock;
+disconnection, timeout, and process shutdown reap the helper.
 
 ## Response Security Policy
 
@@ -307,6 +318,15 @@ The fixed-five default applies to old and new configurations; no automatic
 read-only conversion or approval workflow is added. Mail operation semantics
 remain owned by spec 07; this is configuration, not a draft composer.
 
+The catalog and account editors share a per-directory list for the restricted
+local attachment mode from spec 04. Long paths wrap while not being edited; the
+narrow layout uses named icon controls. A local desktop chooser is the primary add
+action when available, with manual path entry alongside it; an absent or failed
+helper falls back to a focused manual entry. Accounts can reuse the global roots
+already in the policy view or enter a narrower path. A choice fills an existing
+blank row first, never adds a duplicate and remains unsaved editor state. Cancel
+and late responses after closing or changing mode do not change the list.
+
 Secret input state exists only in the active account editor or selected account
 **Password** component. It is cleared after every success, failure, or conflict;
 when optional SMTP is disabled; when account or credential role changes; and on
@@ -371,3 +391,7 @@ MCP-App, or unintended source-map files enter artifacts.
 8. Wheel, sdist, wheel rebuilt from sdist without Node, isolated install, and
    local `uvx --no-open --port 0` under a PTY all serve a functioning
    authenticated UI with identical required asset hashes.
+9. The native chooser route rejects unauthenticated, cross-origin, nonempty and
+   non-CSRF requests without launching a dialog. Tests cover selection, cancellation,
+   unavailable and busy responses, child cleanup, manual focus, configured root
+   reuse, and no policy changes before Save.

@@ -391,6 +391,7 @@ def test_repeated_exact_legacy_apply_verifies_secret_and_performs_guarded_cutove
     catalog.show_account.return_value = _details()
     catalog.policy.return_value = ManagedPolicy(
         revision=1,
+        local_attachment_access="unrestricted",
         enable_attachment_download=False,
         allowed_recipients=(),
         allowed_senders=(),
@@ -715,6 +716,8 @@ def test_import_with_unsupported_provider_keeps_legacy_selected() -> None:
         expected_revision=5,
         enable_attachment_download=False,
         enable_attachment_content=True,
+        local_attachment_access="unrestricted",
+        attachment_source_directories=(),
         enable_pgp_decryption=True,
         allowed_recipients=(),
         allowed_senders=(),
@@ -903,6 +906,8 @@ def test_managed_policy_update_uses_legacy_canonicalization() -> None:
         expected_revision=7,
         enable_attachment_download=True,
         enable_attachment_content=True,
+        local_attachment_access="disabled",
+        attachment_source_directories=(),
         enable_pgp_decryption=True,
         allowed_recipients=("alice@example.test", "*", "*@*", "*@example.test", "user[0-9]@example.test"),
         allowed_senders=("*@example.test",),

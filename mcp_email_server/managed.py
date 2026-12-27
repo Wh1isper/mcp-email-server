@@ -37,6 +37,13 @@ from mcp_email_server.application.management import (
 )
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass, validate_mutations
 from mcp_email_server.application.senders import SENDER_ENTRIES, SenderEntries
+from mcp_email_server.attachment_sources import (
+    AttachmentSourcePolicy,
+    LocalAttachmentAccess,
+    normalize_source_directories,
+    parse_local_attachment_access,
+    parse_source_directories_json,
+)
 from mcp_email_server.config import EmailServer, EmailSettings, Settings
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 from mcp_email_server.log import logger
@@ -51,7 +58,7 @@ from mcp_email_server.windows_security import (
     windows_security_supported,
 )
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 SQLITE_BUSY_TIMEOUT_MS = 5_000
 WAL_RETRY_BUSY_TIMEOUT_MS = 100
 MANAGED_KEYRING_SERVICE = "mcp-email-server-managed"
@@ -128,6 +135,7 @@ class _ManagedAuthoritySnapshot:
     allowed_from_addresses: SenderEntries
     allowed_mutations: tuple[MutationClass, ...] | None
     drafts_mailbox: str | None
+    attachment_source_directories: tuple[str, ...] | None
     allow_protocol_commands: bool
     incoming: EndpointSummary
     outgoing: EndpointSummary | None
@@ -715,8 +723,23 @@ ALTER TABLE catalog
 """
 _SCHEMA_V8 = _SCHEMA_V7 + _SCHEMA_V8_ADDITIONS
 _SCHEMA_V9_ADDITIONS = "ALTER TABLE managed_account ADD COLUMN allowed_from_addresses_json TEXT NOT NULL DEFAULT '[]';"
-_SCHEMA = _SCHEMA_V8 + _SCHEMA_V9_ADDITIONS
-_MIGRATION_SCHEMAS = {3: _SCHEMA_V3, 4: _SCHEMA_V4, 5: _SCHEMA_V5, 6: _SCHEMA_V6, 7: _SCHEMA_V7, 8: _SCHEMA_V8}
+_SCHEMA_V9 = _SCHEMA_V8 + _SCHEMA_V9_ADDITIONS
+_SCHEMA_V10_ADDITIONS = """
+ALTER TABLE catalog ADD COLUMN local_attachment_access TEXT NOT NULL DEFAULT 'unrestricted'
+    CHECK (local_attachment_access IN ('disabled', 'restricted', 'unrestricted'));
+ALTER TABLE catalog ADD COLUMN attachment_source_directories_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE managed_account ADD COLUMN attachment_source_directories_json TEXT;
+"""
+_SCHEMA = _SCHEMA_V9 + _SCHEMA_V10_ADDITIONS
+_MIGRATION_SCHEMAS = {
+    3: _SCHEMA_V3,
+    4: _SCHEMA_V4,
+    5: _SCHEMA_V5,
+    6: _SCHEMA_V6,
+    7: _SCHEMA_V7,
+    8: _SCHEMA_V8,
+    9: _SCHEMA_V9,
+}
 _OPERATIONAL_SCHEMA = _OPERATIONAL_SCHEMA_V6 + _SCHEMA_V7_ADDITIONS
 _OPERATIONAL_DATABASE_SCHEMA_V6 = (
     """
@@ -808,17 +831,38 @@ def _parse_tags_json(value: object) -> tuple[ImapKeywordTag, ...]:
         raise ManagedCatalogError("Managed account tag data is invalid") from exc
 
 
+def _source_directories_json(raw: str | None) -> tuple[str, ...] | None:
+    if raw is None:
+        return None
+    try:
+        return parse_source_directories_json(raw)
+    except ValueError as exc:
+        raise ManagedCatalogError("Managed attachment source directories are invalid") from exc
+
+
+def _source_policy_from_row(row: sqlite3.Row) -> AttachmentSourcePolicy:
+    try:
+        return AttachmentSourcePolicy(
+            parse_local_attachment_access(row["local_attachment_access"]),
+            parse_source_directories_json(row["attachment_source_directories_json"]),
+        )
+    except (ValueError, TypeError) as exc:
+        raise ManagedCatalogError("Managed local attachment source policy is invalid") from exc
+
+
 def _validate_managed_invariants(connection: sqlite3.Connection) -> None:  # noqa: C901 - exact catalog invariants
     if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ManagedCatalogError("Managed catalog contains invalid references")
     catalogs = connection.execute(
         """SELECT id, revision, enable_pgp_decryption,
-                  allowed_recipients_json, allowed_senders_json, report_blocked_mutations
+                  allowed_recipients_json, allowed_senders_json, report_blocked_mutations,
+                  local_attachment_access, attachment_source_directories_json
              FROM catalog"""
     ).fetchall()
     if len(catalogs) != 1 or catalogs[0]["id"] != "local":
         raise ManagedCatalogError("Managed catalog authority row is invalid")
     catalog = catalogs[0]
+    _source_policy_from_row(catalog)
     if catalog["enable_pgp_decryption"] not in (0, 1):
         raise ManagedCatalogError("Managed PGP/MIME policy is invalid")
     if not isinstance(catalog["revision"], int):
@@ -833,13 +877,15 @@ def _validate_managed_invariants(connection: sqlite3.Connection) -> None:  # noq
         if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
             raise ManagedCatalogError("Managed catalog policy data is invalid")
     accounts = connection.execute(
-        "SELECT name, normalized_name, tags_json, allowed_from_addresses_json FROM managed_account"
+        "SELECT name, normalized_name, tags_json, allowed_from_addresses_json, "
+        "attachment_source_directories_json FROM managed_account"
     ).fetchall()
     if any(row["normalized_name"] != _normalize_account_name(row["name"]) for row in accounts):
         raise ManagedCatalogError("Managed account identity data is invalid")
     for row in accounts:
         _parse_tags_json(row["tags_json"])
         _parse_sender_entries(row["allowed_from_addresses_json"])
+        _source_directories_json(row["attachment_source_directories_json"])
 
 
 class ManagedCatalog:
@@ -875,8 +921,8 @@ class ManagedCatalog:
                 connection.execute(
                     """INSERT INTO catalog(
                            id, revision, enable_attachment_download, enable_attachment_content,
-                           allowed_recipients_json, allowed_senders_json, report_blocked_mutations
-                       ) VALUES ('local', 1, 0, 0, '[]', '[]', 0)"""
+                           allowed_recipients_json, allowed_senders_json, report_blocked_mutations, local_attachment_access
+                       ) VALUES ('local', 1, 0, 0, '[]', '[]', 0, 'disabled')"""
                 )
                 connection.commit()
         except Exception:
@@ -915,7 +961,9 @@ class ManagedCatalog:
                 _execute_schema(connection, _SCHEMA_V7_ADDITIONS)
             if version < 8:
                 _execute_schema(connection, _SCHEMA_V8_ADDITIONS)
-            _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
+            if version < 9:
+                _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
+            _execute_schema(connection, _SCHEMA_V10_ADDITIONS)
             _validate_managed_schema(connection, _SCHEMA)
             _validate_managed_invariants(connection)
             updated = connection.execute(
@@ -1002,10 +1050,13 @@ class ManagedCatalog:
             raise ManagedCatalogError("Managed recipient policy exceeds the application limit")
         if len(allowed_senders) > APPLICATION_LIMITS.policy_entries:
             raise ManagedCatalogError("Managed sender policy exceeds the application limit")
+        source_policy = _source_policy_from_row(row)
         return ManagedPolicy(
             revision=row["revision"],
             enable_attachment_download=bool(row["enable_attachment_download"]),
             enable_attachment_content=bool(row["enable_attachment_content"]),
+            local_attachment_access=source_policy.access,
+            attachment_source_directories=source_policy.directories,
             enable_pgp_decryption=bool(row["enable_pgp_decryption"]),
             allowed_recipients=tuple(allowed_recipients),
             allowed_mutations=_parse_mutations_json(row["allowed_mutations_json"]),
@@ -1030,6 +1081,8 @@ class ManagedCatalog:
         report_blocked_mutations: bool,
         enable_attachment_content: bool = False,
         enable_pgp_decryption: bool = False,
+        local_attachment_access: LocalAttachmentAccess | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         allowed_mutations: tuple[MutationClass, ...] = DEFAULT_ALLOWED_MUTATIONS,
     ) -> int:
         validate_mutations(allowed_mutations)
@@ -1043,6 +1096,16 @@ class ManagedCatalog:
             raise ManagedCatalogError("Managed sender policy exceeds the application limit")
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute(
+                "SELECT * FROM catalog WHERE id = 'local' AND revision = ?", (expected_revision,)
+            ).fetchone()
+            if current is None:
+                raise ManagedRevisionConflictError("catalog")
+            current_source = _source_policy_from_row(current)
+            source_policy = AttachmentSourcePolicy(
+                current_source.access if local_attachment_access is None else local_attachment_access,
+                current_source.directories if attachment_source_directories is None else attachment_source_directories,
+            )
             cursor = connection.execute(
                 """UPDATE catalog SET
                        revision = revision + 1,
@@ -1052,7 +1115,9 @@ class ManagedCatalog:
                        allowed_recipients_json = ?,
                        allowed_senders_json = ?,
                        report_blocked_mutations = ?,
-                       allowed_mutations_json = ?
+                       allowed_mutations_json = ?,
+                       local_attachment_access = ?,
+                       attachment_source_directories_json = ?
                    WHERE id = 'local' AND revision = ?""",
                 (
                     int(enable_attachment_download),
@@ -1062,6 +1127,8 @@ class ManagedCatalog:
                     json.dumps(list(allowed_senders)),
                     int(report_blocked_mutations),
                     json.dumps(allowed_mutations),
+                    source_policy.access,
+                    json.dumps(source_policy.directories),
                     expected_revision,
                 ),
             )
@@ -1084,10 +1151,13 @@ class ManagedCatalog:
         tags: tuple[ImapKeywordTag, ...] = (),
         allowed_from_addresses: SenderEntries = (),
         allowed_mutations: tuple[MutationClass, ...] | None = None,
+        attachment_source_directories: tuple[str, ...] | None = None,
         drafts_mailbox: str | None = None,
         allow_protocol_commands: bool = False,
         expected_revision: int | None = None,
     ) -> str:
+        if attachment_source_directories is not None:
+            attachment_source_directories = normalize_source_directories(attachment_source_directories)
         _validate_account_mutation_policy(allowed_mutations, drafts_mailbox)
         if not name.strip() or not full_name.strip() or not email_address.strip():
             raise ManagedCatalogError("Account name, full name, and email address are required")
@@ -1143,11 +1213,14 @@ class ManagedCatalog:
                 )
                 connection.execute(
                     "UPDATE managed_account SET allowed_mutations_json = ?, drafts_mailbox = ?, "
-                    "allow_protocol_commands = ? WHERE id = ?",
+                    "allow_protocol_commands = ?, attachment_source_directories_json = ? WHERE id = ?",
                     (
                         json.dumps(allowed_mutations) if allowed_mutations is not None else None,
                         drafts_mailbox,
                         int(allow_protocol_commands),
+                        json.dumps(attachment_source_directories)
+                        if attachment_source_directories is not None
+                        else None,
                         account_id,
                     ),
                 )
@@ -1461,6 +1534,7 @@ class ManagedCatalog:
             if account["allowed_mutations_json"] is not None
             else None,
             drafts_mailbox=account["drafts_mailbox"],
+            attachment_source_directories=_source_directories_json(account["attachment_source_directories_json"]),
             allow_protocol_commands=bool(account["allow_protocol_commands"]),
             incoming=incoming,
             outgoing=endpoints.get("outgoing"),
@@ -1507,10 +1581,14 @@ class ManagedCatalog:
         allowed_from_addresses: SenderEntries | None = None,
         allowed_mutations: tuple[MutationClass, ...] | None = None,
         update_allowed_mutations: bool = False,
+        attachment_source_directories: tuple[str, ...] | None = None,
+        update_attachment_source_directories: bool = False,
         drafts_mailbox: str | None = None,
         update_drafts_mailbox: bool = False,
         allow_protocol_commands: bool | None = None,
     ) -> int:
+        if attachment_source_directories is not None:
+            attachment_source_directories = normalize_source_directories(attachment_source_directories)
         _validate_account_mutation_policy(allowed_mutations, drafts_mailbox)
         if expected_revision < 1:
             raise ManagedCatalogError("Expected account revision must be positive")
@@ -1537,6 +1615,7 @@ class ManagedCatalog:
             allowed_from_addresses is not None,
             update_allowed_mutations,
             update_drafts_mailbox,
+            update_attachment_source_directories,
         )):
             raise ManagedCatalogError("Account update did not specify any changes")
 
@@ -1562,7 +1641,7 @@ class ManagedCatalog:
                     tags=validated_tags,
                     allowed_from_addresses=allowed_from_addresses,
                 )
-                if update_allowed_mutations or update_drafts_mailbox:
+                if update_allowed_mutations or update_drafts_mailbox or update_attachment_source_directories:
                     row = connection.execute(
                         "SELECT id FROM managed_account WHERE normalized_name = ?",
                         (_normalize_account_name(new_name or name),),
@@ -1577,6 +1656,16 @@ class ManagedCatalog:
                     if update_drafts_mailbox:
                         connection.execute(
                             "UPDATE managed_account SET drafts_mailbox = ? WHERE id = ?", (drafts_mailbox, row["id"])
+                        )
+                    if update_attachment_source_directories:
+                        connection.execute(
+                            "UPDATE managed_account SET attachment_source_directories_json = ? WHERE id = ?",
+                            (
+                                json.dumps(attachment_source_directories)
+                                if attachment_source_directories is not None
+                                else None,
+                                row["id"],
+                            ),
                         )
                 connection.commit()
             except sqlite3.IntegrityError as exc:
@@ -2090,6 +2179,7 @@ class ManagedCatalog:
             if account["allowed_mutations_json"] is not None
             else None,
             drafts_mailbox=account["drafts_mailbox"],
+            attachment_source_directories=_source_directories_json(account["attachment_source_directories_json"]),
             allow_protocol_commands=bool(account["allow_protocol_commands"]),
             incoming=self._endpoint_summary(incoming_row),
             outgoing=self._endpoint_summary(outgoing_row) if outgoing_row is not None else None,
@@ -2144,6 +2234,7 @@ class ManagedCatalog:
                 sent_folder_name=current.sent_folder_name,
                 allowed_mutations=list(current.allowed_mutations) if current.allowed_mutations is not None else None,
                 drafts_mailbox=current.drafts_mailbox,
+                attachment_source_directories=current.attachment_source_directories,
                 allow_protocol_commands=current.allow_protocol_commands,
                 tags=current.tags,
                 allowed_from_addresses=current.allowed_from_addresses,
@@ -2213,6 +2304,9 @@ class ManagedCatalog:
                         if account["allowed_mutations_json"] is not None
                         else None,
                         drafts_mailbox=account["drafts_mailbox"],
+                        attachment_source_directories=_source_directories_json(
+                            account["attachment_source_directories_json"]
+                        ),
                         allow_protocol_commands=bool(account["allow_protocol_commands"]),
                     )
                 )
@@ -2224,6 +2318,8 @@ class ManagedCatalog:
             db_location=self.path.as_posix(),
             enable_attachment_download=policy.enable_attachment_download,
             enable_attachment_content=policy.enable_attachment_content,
+            local_attachment_access=policy.local_attachment_access,
+            attachment_source_directories=policy.attachment_source_directories,
             enable_pgp_decryption=policy.enable_pgp_decryption,
             allowed_recipients=list(policy.allowed_recipients),
             allowed_senders=list(policy.allowed_senders),

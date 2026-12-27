@@ -121,12 +121,13 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
             <StatusPanel api={api} refreshKey={statusRefreshKey} catalogRevisionHint={activeRevisionHint} onStatusChange={setManagementStatus} onNavigate={setView}>
               {(setupDetails, reloadStatus) => catalogReady && catalogTarget ? (
                 view === 'accounts'
-                  ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} onChanged={notifyConfigurationChanged} />
+                  ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} canChooseDirectory={managementStatus?.directory_picker_available} onChanged={notifyConfigurationChanged} />
                   : <SettingsPanel
                       key={workspaceKey}
                       api={api}
                       target={catalogTarget}
                       hasLegacySource={legacyHasContent(managementStatus)}
+                      canChooseDirectory={managementStatus?.directory_picker_available}
                       onChanged={notifyConfigurationChanged}
                       onPolicyRevision={(revision) => setCatalogRevisionHint({ workspace: workspaceKey, revision })}
                       reloadStatus={reloadStatus}

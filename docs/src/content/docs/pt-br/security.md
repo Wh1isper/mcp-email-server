@@ -167,7 +167,15 @@ Com `save_path`, o servidor usa exatamente o caminho solicitado. Prefira um cami
 
 No POSIX, os diretórios são percorridos por descritores mantidos abertos sem seguir links simbólicos. No Windows, valem as [restrições de NTFS](/pt-br/security/#windows-filesystem-boundary). O servidor só substitui um arquivo regular privado no destino exato, usando arquivo temporário privado no mesmo diretório, gravação sincronizada e conferência final de identidade e tamanho. Essas medidas impedem redirecionamentos comuns por nomes de anexos e links; o servidor ainda pode receber caminhos de um cliente confiável. Limite onde o processo pode gravar e trate anexos como não confiáveis.
 
-O parâmetro `attachments` de `send_email` e `save_to_mailbox` lê caminhos locais acessíveis ao processo, também relativos ao diretório de trabalho quando não são absolutos. As verificações de conta, capacidade de envio (para `send_email`) e destinatários ocorrem antes de consultar ou abrir os caminhos fornecidos, inclusive caminhos de rede. Depois disso, o acesso ao arquivo ainda pode ser negado pelas verificações de tamanho ou de acesso. Autorize apenas clientes nos quais você confia para solicitar esses arquivos.
+### Anexar arquivos deste servidor {#local-attachment-sources}
+
+Catálogos gerenciados novos bloqueiam anexos de arquivos locais. Em **Configurações → Acesso e segurança → Anexar arquivos deste servidor**, selecione **Apenas diretórios permitidos** e adicione uma pasta dedicada.
+
+Catálogos atualizados e o modo legado sem política explícita mantêm o acesso sem uma lista de diretórios. A conta pode apenas restringir a política global. Com um único diretório permitido, caminhos relativos partem dele; com vários, use caminhos absolutos. Sem restrição de diretórios, eles partem do diretório de trabalho do servidor.
+
+O servidor confere as permissões e os destinatários antes de acessar arquivos. Ele lê apenas arquivos regulares com um único link e não segue links simbólicos ou junções. O Windows exige um volume NTFS fixo e local. Anexos já existentes ou encaminhados continuam disponíveis.
+
+[Anexar arquivos deste servidor](/configuration/#local-attachment-sources)
 
 ## Verificação do certificado TLS {#tls-certificate-verification}
 

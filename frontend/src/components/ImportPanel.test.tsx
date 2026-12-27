@@ -14,6 +14,8 @@ const emptyPlan = (): LegacyImportPlan => ({
     allowed_mutations: ['draft', 'organize', 'delete', 'send', 'append'],
     enable_attachment_download: false,
     enable_attachment_content: false,
+    local_attachment_access: 'disabled',
+    attachment_source_directories: [],
     enable_pgp_decryption: false,
     allowed_recipients: [],
     allowed_senders: [],

@@ -29,6 +29,8 @@ Cambia el idioma desde la barra superior sin perder los cambios sin guardar. **A
 2. Revisa el **Servidor de entrada**. Si quieres enviar correo, abre **Correo saliente (SMTP)**, marca **Activar envío** e introduce la credencial de ese servicio. Añade al menos un destinatario en **Ajustes → Acceso y seguridad → Destinatarios permitidos**. Mientras la lista esté vacía, el envío seguirá bloqueado.
 3. Guarda la cuenta. Para cambiar una credencial, abre **Contraseña**. Desde **Permisos y etiquetas** puedes personalizar los permisos y configurar el buzón de borradores o las etiquetas IMAP. **Ajustes → Diagnóstico y configuración** muestra las comprobaciones locales de cuentas y búsquedas. Comprueba el inicio de sesión con el proveedor mediante [la CLI](/es/getting-started/#verify-the-connection).
 
+Los catálogos gestionados nuevos bloquean los adjuntos de archivos locales. En **Configuración → Acceso y seguridad → Adjuntar archivos de este servidor**, elige **Solo directorios autorizados** y añade una carpeta específica. [Adjuntar archivos de este servidor](/es/security/#local-attachment-sources)
+
 ### Ejecución desde el repositorio {#version-availability}
 
 Ejecuta `uv sync` y después `uv run mcp-email-server ui`. Para conectar el cliente MCP a esa misma copia, usa `uv run --directory /ruta/absoluta/a/mcp-email-server mcp-email-server stdio`. Mantén la interfaz, la CLI y el proceso MCP en la misma versión, sobre todo si se va a migrar el esquema del catálogo local.

@@ -60,8 +60,8 @@ A new catalog is created at the current exact schema version. Opening:
 - leaves no partially advertised version on rollback or crash.
 
 No startup path silently drops/recreates authoritative tables. Projection-only
-rebuild is explicit and isolated. Schemas v3, v4, v5, v6, v7 and v8 are the declared migration
-sources for v9. Opening a source first validates its exact schema, then uses
+rebuild is explicit and isolated. Schemas v3 through v9 are the declared migration
+sources for v10. Opening a source first validates its exact schema, then uses
 one bounded `BEGIN IMMEDIATE` transaction. A v3 source first receives the disabled
 attachment-content policy and empty account tag mappings from v4. Sources below
 v5 receive the fixed-five global mutation grants, nullable account overrides that
@@ -73,8 +73,12 @@ column. NULL preserves unknown To evidence in old rows; a stored empty JSON list
 means the To header was observed empty (spec 06). Legacy operational databases
 at v1 or v6 receive the same column and stay on legacy schema v7. Managed sources before v8
 receive `enable_pgp_decryption INTEGER NOT NULL DEFAULT 0 CHECK (... IN (0, 1))`
-in the catalog. All pre-v9 sources receive `managed_account.allowed_from_addresses_json TEXT NOT NULL DEFAULT '[]'`; each canonical JSON entry carries its address and nullable full name. The exact v9 schema and invariants are validated before recording
-version 9 as the final write. Failure or process
+in the catalog. All pre-v9 sources receive `managed_account.allowed_from_addresses_json TEXT NOT NULL DEFAULT '[]'`; each canonical JSON entry carries its address and nullable full name.
+Version 10 adds the global `local_attachment_access` and non-null JSON root list
+plus a nullable account JSON root list (NULL inherits; an empty list denies).
+Migration initializes the global mode to `unrestricted` and both root lists to
+unset/empty; new catalogs insert `disabled` explicitly. The exact v10 schema and
+invariants are validated before recording version 10 as the final write. Failure or process
 interruption rolls back all additions and leaves the original source version
 advertised; account, policy, binding, secret, and projection rows retain their
 identifiers and revisions. Migration does not resolve or copy secret values.

@@ -194,17 +194,36 @@ Sent copy or cleanup never rewrites the confirmed SMTP result. SMTP acceptance
 does not prove remote inbox delivery. The independent Sent-copy receipt returns
 its assigned UID only if observed in `APPENDUID`.
 
+## Local Attachment Input
+
+Spec 04 governs local-source authorization. Apply it only to new local files in
+`send_email`, `save_to_mailbox`, `save_draft`, and `update_draft`, for every
+transport. No-file operations, copied MIME, forward, and send-from-draft remain
+independent. Verify current grants, capability, and effective sender/recipient
+policy before inspecting local files. A draft update may first read the
+verified original to derive addresses. Recheck relevant policy before the
+independent remote write; rejection has no compose write effect and does not
+reveal path existence, file contents, or absolute paths.
+
+Resolve a path against the applicable server root before opening it. Walk the
+complete path without following symlinks or reparse points; never fall back to
+unchecked path operations. POSIX pins each directory and verifies the opened
+single-link regular file. macOS standard `/tmp` and `/var` aliases are mapped
+to their system locations without following arbitrary symlinks. Windows keeps
+validated local fixed NTFS ancestor handles pinned and rejects remote, device,
+alternate stream, volume-root, and reparse paths. Verify type, identity and
+size at the opened file; read bounded bytes from that same handle. Compose
+from the already loaded bytes, not a reopened pathname. The application keeps
+its attachment count, path length, per-file, aggregate, and message limits.
+
 ## Save or Append
 
 `save_to_mailbox` requires `append`, even when its destination happens to be a
 draft mailbox. Saving a message to a mailbox is an IMAP APPEND effect. The request bounds
 headers, recipients, subject, body, encoded message bytes, attachments, and
 destination. File attachments preserve their inferred MIME main type and subtype
-rather than being coerced into `application/*`. Caller-supplied attachment paths,
-here and for SMTP submission, are validated syntactically with the rest of the
-request, but no filesystem access to them (size preflight or read) happens until
-account resolution, send capability where applicable, and recipient policy have
-accepted the request against the opened authority snapshot. APPEND flags accept system flags
+rather than being coerced into `application/*`. Local attachment input follows the authorization and filesystem boundary above.
+APPEND flags accept system flags
 and provider keywords only when each is one complete IMAP atom; legal keyword
 forms such as `$Forwarded`, dotted names, and leading digits are not narrowed by
 a local identifier grammar, while controls and protocol specials are rejected.

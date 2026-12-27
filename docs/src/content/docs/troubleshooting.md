@@ -672,6 +672,19 @@ this policy rather than legacy TOML or environment overrides. Then call
 serialized-result ceiling, use a smaller attachment; the server does not create
 a temporary URL or split the blob into chunks.
 
+## A file cannot be attached {#local-attachment-source-denied}
+
+Check **Settings → Access & safety → Attach files from this server**, then check
+**Permissions & tags** for the selected account. A global or account-specific
+restriction can block the file even if it is visible to your client. Use an
+absolute path when multiple directories apply; paths must refer to the server
+machine or its container. Use an ordinary readable file in an allowed directory,
+not a shortcut, symlink, junction, or hard link. On Windows, keep it on local
+fixed NTFS. If no folder dialog opens, use manual entry. The chooser opens on
+the machine running the management UI and needs a local graphical session with
+Tk, not merely a browser connected to the loopback page. See [attachment source
+settings](/configuration/#local-attachment-sources).
+
 ## Attachment download is denied {#attachment-download-is-denied}
 
 The tool is visible even when permission is disabled. Enable it explicitly:
