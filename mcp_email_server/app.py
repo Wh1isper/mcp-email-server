@@ -71,6 +71,8 @@ from mcp_email_server.emails.models import (
     OuterAttachmentID,
 )
 from mcp_email_server.emails.mutation_results import (
+    DRAFT_RECONCILE_WARNING,
+    DRAFT_REREAD_WARNING,
     AppendMutationResult,
     DraftMutationResult,
     DraftSummary,
@@ -1024,7 +1026,7 @@ async def save_to_mailbox(
 
 
 @mcp.tool(
-    description="Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags.",
+    description="Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags. If saved without a revision, read the stored draft instead of repeating the save.",
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True),
 )
 async def save_draft(
@@ -1112,6 +1114,11 @@ async def save_draft(
     summary = outcome.draft_summary or DraftSummary(
         subject=subject, to=to or [], cc=cc or [], bcc=bcc or [], has_html=html_body is not None
     )
+    warnings = []
+    if outcome.status == "succeeded" and outcome.revision is None:
+        warnings.append(DRAFT_REREAD_WARNING)
+    elif outcome.reconciliation_needed:
+        warnings.append(DRAFT_RECONCILE_WARNING)
     return DraftMutationResult(
         **summary.model_dump(),
         status=outcome.status,
@@ -1120,7 +1127,7 @@ async def save_draft(
         message_id=outcome.message_id,
         revision=outcome.revision,
         reconciliation_needed=outcome.reconciliation_needed,
-        warnings=["Reconcile provider state before retrying."] if outcome.reconciliation_needed else [],
+        warnings=warnings,
     )
 
 
@@ -1142,6 +1149,7 @@ DraftRecipientEdit = Annotated[
         "Revise one verified draft without discarding unchanged MIME, attachments, or headers. "
         "Requires draft and delete permissions. Read with mailbox_role='drafts', include_html=True and "
         "include_attachment_details=True when editing rich text or attachments. A conflict requires a fresh read. "
+        "If an acknowledged write returns candidate_email_id, read it to verify content instead of repeating the write. "
         "Reconcile unknown outcomes before retrying."
     ),
     annotations=_DESTRUCTIVE_REMOTE_MUTATION,

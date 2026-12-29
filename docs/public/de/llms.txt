@@ -14,3 +14,5 @@ Neue verwaltete Kataloge sperren lokale Dateianhänge. Nur im lokalen Setup frei
 - [Sicherheit](https://mcp-email-server.wh1isper.top/de/security/)
 
 `save_draft`, `update_draft`, `send_draft`. Eine Entwurfsrevision ist an Konto, Ordner und Nachrichtenversion gebunden und erteilt keine Berechtigungen. `update_draft` benötigt `draft` und `delete`, `send_draft` benötigt `send` und `delete`. Bei teilweiser oder unklarer SMTP-Zustellung bleibt der Entwurf erhalten. Prüfen Sie den Versandstatus vor einem erneuten Versuch. Beim Verfassen `to`, `cc` und `bcc` verwenden. Nur bestätigte aktive Entwürfe liefern eine `revision`.
+
+Bei einem verifizierten Entwurf enthält die Antwort die Revision der gespeicherten Nachricht. Liefert eine erfolgreiche Aktualisierung `candidate_email_id`, lesen Sie den Entwurf im angegebenen Ordner und prüfen Sie Message-ID und Inhalt. Wiederholen Sie den Schreibvorgang nicht und löschen Sie das Original nicht allein aufgrund dieser UID.

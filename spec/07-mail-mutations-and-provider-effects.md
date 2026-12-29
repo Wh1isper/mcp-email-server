@@ -136,10 +136,17 @@ current account/destination authority before APPEND. Return the same APPEND
 success, assigned-UID/unknown-placement, and ambiguity semantics as the shared
 append implementation. No operation journal or approval token is required.
 
-With valid `APPENDUID`, `save_draft` returns a UID and revision for the exact
-submitted literal without another FETCH. If a provider normalizes the stored
-bytes, read the draft before editing. Without `APPENDUID`, look it up by its
-Message-ID before the next operation.
+After acknowledged APPEND, `save_draft` keeps the assigned UID if the response
+supplies one valid unambiguous `APPENDUID` and it does not contradict a known
+SELECT UIDVALIDITY. With a matching observed epoch it tries a size-bounded
+`BODY.PEEK[]` read in the same session, respecting incoming sender restrictions.
+Return a usable revision only from actual stored bytes after identity and
+integrity verification below. A failed, blocked, or timed-out post-write
+observation does not undo an acknowledged write. If no revision is available,
+read the assigned UID before editing; without a UID, match the `message_id` in
+the resolved mailbox and confirm it by reading. Never repeat the acknowledged
+write to obtain this evidence. General APPEND and automatic Sent-copy saves do
+not perform this draft verification.
 
 ## Revise and Submit Drafts
 
@@ -170,13 +177,37 @@ result, including preserved headers.
 Refresh both grants, destination, identity and compose policy before writing.
 Prefer synchronizing `UID REPLACE` when advertised (including the RFC 6855
 literal form when necessary). An uncertain REPLACE never falls back to APPEND.
-Without REPLACE require UIDPLUS before writing. APPEND once with `\Draft` and
-verify the new draft against APPENDUID or a unique UID SEARCH by Message-ID.
-Confirm the same UID, Message-ID, live draft flag and stored bytes before
-cleaning up the original. Reopen fresh deletion/destination authority, reselect
-and repeat the original revision check. Use only UID STORE `\Deleted` and UID
-EXPUNGE for that UID, then confirm absence. Leave the original untouched if a
-new copy or original revision cannot be verified. Invalidate the draft
+Without REPLACE require UIDPLUS before writing. APPEND once with `\Draft`.
+An acknowledged APPEND may provide one positive, unambiguous UID in its tagged
+`APPENDUID` response, different from the original and belonging to the selected
+UIDVALIDITY.
+If the response contains no mapping, a unique UID SEARCH by Message-ID may
+locate an exact-byte replacement; malformed, conflicting or out-of-epoch
+mappings do not fall back to SEARCH. Verify incoming sender access and fetch the
+same UID, a live `\Draft` without `\Deleted`, and exactly one Message-ID
+matching the generated one. Bound the read and distinguish identity from
+integrity. Exact submitted wire bytes establish integrity. A direct mapping
+may additionally establish integrity with precisely one of these changes:
+
+- A valid top-level multipart wire message gains exactly `CRLFCRLF` at the end,
+  retaining every submitted byte including any existing epilogue.
+- On `imap.qq.com`, one valid single-line `X-QQ-mid` is prepended and the
+  original first header line, the only `X-QQ-mid`, is renamed to `X-BQ-mid`.
+  Both lines must fit the 998-octet limit. The old value and all other bytes,
+  including any previous `X-BQ-mid` fields, stay unchanged. For
+  `save_draft` only, the new header may be present without a previous
+  `X-QQ-mid` to rename.
+
+Return the revision of the actual stored literal (spec 06). A known UID with
+verified identity but unverified integrity on the direct APPEND update path is
+only a `candidate_email_id`; no cleanup follows. REPLACE success is independent
+of read-back verification, and missing revision requires a fresh read.
+Reopen fresh deletion/destination authority only for an integrity-verified
+APPEND update, reselect and repeat the original exact revision check. Use only
+UID STORE `\Deleted` and UID EXPUNGE for the original UID, then confirm absence.
+A candidate UID is never a deletion target or evidence that authorizes cleanup.
+Leave the original untouched if a new copy or original revision cannot be
+verified. Invalidate the draft
 projection for known or uncertain writes/cleanup. Pre-effect permission denials
 state the required grants and that no changes were made (or nothing was sent).
 A stale revision identifies the original UID and directs the caller to list,

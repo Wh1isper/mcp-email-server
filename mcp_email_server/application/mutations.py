@@ -32,7 +32,14 @@ from mcp_email_server.emails.mime_document import (
     draft_summary,
     parse_document,
 )
-from mcp_email_server.emails.mutation_results import DraftCleanupStatus, DraftMutationResult, DraftSummary
+from mcp_email_server.emails.mutation_results import (
+    DRAFT_CANDIDATE_WARNING,
+    DRAFT_RECONCILE_WARNING,
+    DRAFT_REREAD_WARNING,
+    DraftCleanupStatus,
+    DraftMutationResult,
+    DraftSummary,
+)
 from mcp_email_server.emails.revision import MAX_REVISION_CHARS, DraftConflictError, canonical_mailbox
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 
@@ -136,9 +143,10 @@ def validate_draft_result_budget(
         message_id=message_id,
         revision="x" * MAX_REVISION_CHARS,
         previous_email_id=previous_email_id,
+        candidate_email_id=str(APPLICATION_LIMITS.maximum_imap_uid) if previous_email_id is not None else None,
         cleanup_status="skipped_unverified" if previous_email_id is not None else None,
         reconciliation_needed=False,  # JSON `false` is longer than `true`.
-        warnings=["Reconcile the Drafts mailbox before retrying."],
+        warnings=[max((DRAFT_CANDIDATE_WARNING, DRAFT_RECONCILE_WARNING, DRAFT_REREAD_WARNING), key=len)],
     )
     try:
         validate_serialized_result(largest_receipt.model_dump_json().encode())
@@ -1559,6 +1567,14 @@ class ForwardService(_MutationWorkflow):
         return await self._complete_send(access.account, delivery, forwarded)
 
 
+def _draft_update_warnings(written: DraftWriteEvidence, reconcile: bool) -> list[str]:
+    if written.candidate_email_id is not None:
+        return [DRAFT_CANDIDATE_WARNING]
+    if written.status == "succeeded" and written.revision is None:
+        return [DRAFT_REREAD_WARNING]
+    return [DRAFT_RECONCILE_WARNING] if reconcile else []
+
+
 class DraftLifecycleService(_MutationWorkflow):
     def __init__(
         self,
@@ -1700,12 +1716,12 @@ class DraftLifecycleService(_MutationWorkflow):
         if written.status == "succeeded":
             if written.replaced:
                 cleanup = "replaced"
-            elif written.email_id is None:
+            elif not written.cleanup_verified:
                 cleanup = "skipped_unverified"
             else:
                 cleanup = await self._cleanup(account, command, mailbox)
         invalidated = await self._invalidate(account, (mailbox,))
-        reconcile = written.status == "unknown" or cleanup not in ("replaced", "deleted") or not invalidated
+        reconcile = written.revision is None or cleanup not in ("replaced", "deleted") or not invalidated
         return DraftMutationResult(
             **summary.model_dump(),
             previous_email_id=command.email_id,
@@ -1714,9 +1730,10 @@ class DraftLifecycleService(_MutationWorkflow):
             email_id=written.email_id,
             revision=written.revision,
             message_id=message_id,
+            candidate_email_id=written.candidate_email_id,
             cleanup_status=cleanup,
             reconciliation_needed=reconcile,
-            warnings=["Reconcile the Drafts mailbox before retrying."] if reconcile else [],
+            warnings=_draft_update_warnings(written, reconcile),
         )
 
     async def send(self, target: DraftTarget) -> SendMutationOutcome:

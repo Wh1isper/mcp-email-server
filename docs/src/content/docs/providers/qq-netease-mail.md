@@ -41,3 +41,13 @@ In the default `auto` encoding mode, searches against `imap.qq.com` send non-ASC
 After login, `mcp-email-server` sends one compact [RFC 2971](https://www.rfc-editor.org/rfc/rfc2971.html) IMAP `ID` when the server advertises it. The compact list avoids a syntax rejection on strict NetEase servers and helps the session proceed where missing client identification can lead to `Unsafe Login` at mailbox selection. If login or mailbox selection still fails, confirm that IMAP is enabled and the authorization code is current.
 
 If server-side `SEARCH` misses a known Chinese subject or sender, set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local` in the **server process** environment and restart the MCP client so the server inherits it. The default is `server`; NetEase hosts do not automatically switch to `local`. Local mode matches decoded `Subject`, `From`, and `To` headers from a qualified metadata cache or a bounded IMAP header read. `To` does not include `Cc`. It does not index message bodies: run body and other server-only filters in a separate request from the local header filters. Incomplete or over-limit reads can return `query_too_broad` instead of an empty result. See [search troubleshooting](/troubleshooting/#metadata-index-warnings-or-query_too_broad) for bounds and cache behavior.
+
+## Drafts saved through IMAP {#imap-draft-recovery}
+
+Some draft writes change the stored bytes: the reported NetEase case appends
+line endings to multipart mail, and QQ Mail can add or rename its own message
+tracking headers. When the stored draft is verified, `save_draft` and
+`update_draft` return its observed revision. If an update returns
+`candidate_email_id`, the original is kept. Read the candidate from the exact
+mailbox in the response and compare its Message-ID and content before editing
+it. Do not repeat an acknowledged write. See the [draft tool reference](/tools/#update_draft).

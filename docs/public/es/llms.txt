@@ -14,3 +14,5 @@ Los catálogos gestionados nuevos bloquean los adjuntos locales. Usa rutas del s
 - [Seguridad](https://mcp-email-server.wh1isper.top/es/security/)
 
 `save_draft`, `update_draft`, `send_draft`. La revisión de un borrador identifica la cuenta, la carpeta y la versión del mensaje; no concede permisos. `update_draft` requiere `draft` y `delete`; `send_draft` requiere `send` y `delete`. Si la entrega SMTP es parcial o incierta, se conserva el borrador. Comprueba el resultado antes de reintentar. Usa `to`, `cc` y `bcc` al redactar. Solo los borradores activos verificados devuelven `revision`.
+
+Tras verificar el borrador, la respuesta incluye la revisión almacenada. Si una actualización correcta devuelve `candidate_email_id`, lee el borrador en la carpeta indicada y verifica su Message-ID y su contenido. No repitas la escritura ni borres el original basándote solo en ese UID.

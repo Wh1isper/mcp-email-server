@@ -341,7 +341,10 @@ must associate the flags and bytes with that UID; conflicting later flag
 observations invalidate the evidence. Omit the revision for non-drafts and
 when any required observation, such as UIDVALIDITY, is unavailable. Derive it from the existing SELECT and FETCH, with
 no extra IMAP round trip or metadata migration. Tokens are observations, not
-permissions or approval records. Spec 07 owns preflight and effects.
+permissions or approval records. Spec 07 owns preflight and effects, including
+when a draft write can return the revision of the stored literal. A write-receipt
+candidate UID is only a locator; use a fresh content read and verify its
+Message-ID and content before using the observed revision.
 
 ### Direct calendar event observations
 

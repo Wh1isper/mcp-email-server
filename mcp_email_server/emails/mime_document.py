@@ -266,6 +266,8 @@ class DraftWriteEvidence:
     email_id: str | None = None
     revision: str | None = None
     replaced: bool = False
+    cleanup_verified: bool = False
+    candidate_email_id: str | None = None
 
 
 @dataclass(frozen=True)

@@ -27,3 +27,5 @@
 - [V2 架构与国内邮箱 IMAP 踩坑实录](https://mcp-email-server.wh1isper.top/zh/blog/local-email-mcp-architecture-and-imap-quirks/)：凭据隔离、默认拒发，以及网易、QQ 邮箱和历史中文编码的兼容修复。
 
 `save_draft`, `update_draft`, `send_draft`. 草稿版本标识绑定账户、文件夹及邮件版本，本身不授予权限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。仅有 `draft` 权限只能创建草稿。SMTP 部分成功或结果不明时保留原草稿，重试前先核对。 撰写邮件时使用 `to`、`cc` 和 `bcc`。只有具备完整版本证据的有效草稿才返回 `revision`。
+
+草稿写入验证通过时返回实际存储的 `revision`。成功更新若只返回 `candidate_email_id`，请到响应指定的文件夹读取候选草稿，核对 Message-ID 和内容。不要重复写入，也不要凭候选 UID 删除旧稿。

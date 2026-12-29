@@ -129,11 +129,22 @@ _METADATA_FETCH_ROW = re.compile(rb"(?:\* )?([0-9]+) FETCH\b", re.IGNORECASE)
 _FETCH_ATOM = rb'[^ ()\[\]{}"\x00-\x1f\x7f]+'
 _FETCH_QUOTED = rb'"(?:[^"\\\x00\r\n]|\\["\\])*"'
 _FETCH_LITERAL = re.compile(rb"(?<=[ (])\{([0-9]+)\}\Z")
+_FETCH_COMPACT_ZERO_ORIGIN_LITERAL = re.compile(rb"(?<=[ (]BODY\[\]<0>)\{([0-9]+)\}\Z", re.I)
+_FETCH_ZERO_ORIGIN_BODY = b"BODY[]<0>"
+_FETCH_BODY_ATTRIBUTES = (b"BODY[]", b"RFC822")
 _FETCH_NAME = re.compile(_FETCH_ATOM)
 _FETCH_VALUE = re.compile(_FETCH_QUOTED + rb"|\x00|" + _FETCH_ATOM)
 _FETCH_GROUP_TOKENS = re.compile(_FETCH_QUOTED + rb'|["()\]\x00-\x1f\x7f]')
 _FETCH_ORIGIN = re.compile(rb"<[0-9]+>")
 _FETCH_FROM = b"BODY[HEADER.FIELDS (FROM)]"
+_FETCH_UNIQUE_ATTRIBUTES = (
+    b"UID",
+    b"INTERNALDATE",
+    _FETCH_FROM,
+    b"FLAGS",
+    *_FETCH_BODY_ATTRIBUTES,
+    _FETCH_ZERO_ORIGIN_BODY,
+)
 _FETCH_FROM_NAMES = re.compile(rb'BODY\[HEADER\.FIELDS \((?:FROM|"FROM")\)\](?:<0>)?')
 _FETCH_UID_NUMBER = re.compile(rb"[1-9][0-9]{0,9}")
 _METADATA_UID_FETCH_CHUNK_SIZE = 500  # Bound aioimaplib's recursive response parser.
@@ -187,7 +198,7 @@ def _fetch_attribute(raw: bytes, start: int, error: str) -> tuple[bytes, bytes, 
 
 
 def _frame_fetch_row(
-    data: Sequence[object], index: int, raw: bytes, error: str
+    data: Sequence[object], index: int, raw: bytes, error: str, *, allow_compact_zero_origin: bool = False
 ) -> tuple[bytes, dict[int, bytearray], int]:
     """Rejoin protocol fragments, leaving literal payloads opaque even inside lists."""
     parts: list[bytes] = []
@@ -197,6 +208,12 @@ def _frame_fetch_row(
         if b"\x00" in raw:  # Reserved for local literal placeholders.
             raise MetadataProviderObservationError(error)
         marker = _FETCH_LITERAL.search(raw)
+        separator = b""
+        if marker is None and allow_compact_zero_origin:
+            # Some providers (including GreenMail) omit the space after BODY[]<0>.
+            # Accept exactly this form for the bounded read that requested it.
+            marker = _FETCH_COMPACT_ZERO_ORIGIN_LITERAL.search(raw)
+            separator = b" "
         if marker is None:
             parts.append(raw)
             return b"".join(parts), literals, index
@@ -207,8 +224,8 @@ def _frame_fetch_row(
             raise MetadataProviderObservationError(error)
         if (marker[1].lstrip(b"0") or b"0") != str(len(literal)).encode("ascii"):
             raise MetadataProviderObservationError(error)
-        parts.extend((raw[: marker.start()], b"\x00"))
-        offset += marker.start()
+        parts.extend((raw[: marker.start()], separator, b"\x00"))
+        offset += marker.start() + len(separator)
         literals[offset] = literal
         offset += 1
         index += 2
@@ -224,7 +241,7 @@ def _metadata_fetch_attributes(
     attributes: dict[bytes, bytes | bytearray] = {}
     while True:
         name, value, end = _fetch_attribute(raw, pos, error)
-        if name in (b"UID", b"INTERNALDATE", _FETCH_FROM, b"FLAGS", b"BODY[]", b"RFC822") and name in attributes:
+        if name in _FETCH_UNIQUE_ATTRIBUTES and name in attributes:
             raise MetadataProviderObservationError(error)
         attributes[name] = literals[end - 1] if value == b"\x00" else value
         if end == len(raw) - 1 and raw[end : end + 1] == b")":
@@ -235,7 +252,12 @@ def _metadata_fetch_attributes(
 
 
 def _metadata_fetch_rows(
-    data: object, error: str, *, legacy_inventory: bool = False, include_unsolicited_flags: bool = False
+    data: object,
+    error: str,
+    *,
+    legacy_inventory: bool = False,
+    include_unsolicited_flags: bool = False,
+    allow_compact_zero_origin: bool = False,
 ) -> Iterator[tuple[bytes, dict[bytes, bytes | bytearray]]]:
     """Yield FETCH rows without reading UID-like text from quotes, lists or literals."""
     if not isinstance(data, list | tuple):
@@ -247,7 +269,9 @@ def _metadata_fetch_rows(
         row = _METADATA_FETCH_ROW.match(line)
         if row is None:
             continue
-        raw, literals, last = _frame_fetch_row(data, index, bytes(line[row.end() :]), error)
+        raw, literals, last = _frame_fetch_row(
+            data, index, bytes(line[row.end() :]), error, allow_compact_zero_origin=allow_compact_zero_origin
+        )
         attributes = _metadata_fetch_attributes(raw, literals, error)
         flags = attributes.get(b"FLAGS")
         if (
@@ -3073,14 +3097,20 @@ class EmailClient:
             await _close_metadata_imap(imap)
 
     @staticmethod
-    def _observe_raw_message(data: object, email_id: str) -> tuple[list[str], bytes] | None:
+    def _observe_raw_message(
+        data: object, email_id: str, *, allow_zero_origin: bool = False
+    ) -> tuple[list[str], bytes] | None:
         """Bind the literal and flags to one UID and reject conflicting subsequent flags."""
         error = "invalid provider FETCH observation"
         observed: tuple[list[str], bytes] | None = None
         sequence: bytes | None = None
-        for seq, attributes in _metadata_fetch_rows(data, error, include_unsolicited_flags=True):
+        body_keys = (*_FETCH_BODY_ATTRIBUTES, _FETCH_ZERO_ORIGIN_BODY) if allow_zero_origin else _FETCH_BODY_ATTRIBUTES
+        for seq, attributes in _metadata_fetch_rows(
+            data, error, include_unsolicited_flags=True, allow_compact_zero_origin=allow_zero_origin
+        ):
             uid = _metadata_fetch_uid(attributes, error) if b"UID" in attributes else None
-            raw = attributes.get(b"BODY[]", attributes.get(b"RFC822"))
+            body_values = [attributes[key] for key in body_keys if key in attributes]
+            raw = body_values[0] if body_values else None
             flags = attributes.get(b"FLAGS")
             if not isinstance(flags, bytes) or not flags.startswith(b"(") or not flags.endswith(b")"):
                 continue
@@ -3093,7 +3123,7 @@ class EmailClient:
                 raise MetadataProviderObservationError(error)
             if uid != email_id or not isinstance(raw, bytearray):
                 continue
-            if b"BODY[]" in attributes and b"RFC822" in attributes:
+            if len(body_values) > 1:
                 raise MetadataProviderObservationError(error)
             observed, sequence = (decoded_flags, bytes(raw)), seq
         return observed
@@ -4060,6 +4090,8 @@ class EmailClient:
         incoming_server: EmailServer,
         mailbox: str,
         flags: str = r"(\Draft \Seen)",
+        *,
+        draft_allowed_senders: tuple[str, ...] | None = None,
     ) -> AppendMutationOutcome:
         """Append exactly once and distinguish rejection from a lost result."""
         message_id = msg["Message-Id"] or "saved"
@@ -4098,6 +4130,28 @@ class EmailClient:
                     message_id,
                     mailbox=mailbox,
                     detail="append-rejected" if append_status == "failed" else "append-unknown",
+                )
+            if draft_allowed_senders is not None:
+                # Draft verification uses classic IMAP primitives, but applies only to save_draft.
+                from mcp_email_server.emails.draft_imap import verify_created_draft
+
+                observed = await verify_created_draft(
+                    self,
+                    imap,
+                    mailbox,
+                    selected_uidvalidity(select_result),
+                    append_result,
+                    msg,
+                    payload,
+                    draft_allowed_senders,
+                )
+                return AppendMutationOutcome(
+                    "succeeded",
+                    message_id,
+                    uid=observed.email_id,
+                    mailbox=mailbox,
+                    revision=observed.revision,
+                    reconciliation_needed=observed.revision is None,
                 )
             mapping = _append_uid(append_result)
             uid = mapping[1] if mapping else None

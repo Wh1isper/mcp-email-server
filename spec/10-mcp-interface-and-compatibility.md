@@ -210,11 +210,18 @@ address lists preserve, and explicit empty lists clear.
 
 `save_draft` and `update_draft` return `DraftMutationResult`: status, mailbox,
 email_id, message_id, revision, reconciliation_needed, warnings, and
-`previous_email_id` and optional `cleanup_status` on update. Both include a
-summary of the assembled draft (subject, To/Cc/Bcc, HTML presence and outer
-attachment selectors); this adds no IMAP reads and does not establish storage
-when the write status is uncertain. If the summarized result cannot fit the
-serialized response budget, the draft write is rejected before any mutation.
+`previous_email_id` and optional `cleanup_status` on update. An acknowledged
+APPEND update with verified identity but unverified integrity may also return
+`candidate_email_id` with `email_id` and `revision` null, `skipped_unverified`
+cleanup, and reconciliation required. Read the candidate in the returned
+mailbox and confirm its Message-ID and content before using a fresh revision;
+never repeat an acknowledged write to obtain a revision. A successful REPLACE
+without a revision still reports `replaced` and requires a read. See spec 07 for
+the provider evidence contract. Both tools include a summary of the assembled
+draft (subject, To/Cc/Bcc, HTML presence and outer attachment selectors), not
+an observation of the stored content. If the summary and the largest possible
+receipt, including the candidate UID and warnings, cannot fit the serialized
+response budget, reject before any mutation.
 `save_to_mailbox` returns `AppendMutationResult` with
 status, mailbox, email_id, message_id, detail, reconciliation_needed, warnings.
 `send_email`, `forward_email`, and `send_draft` return `SendMutationResult`:

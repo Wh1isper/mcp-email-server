@@ -637,9 +637,13 @@ UID; an ambiguous result must not be replayed automatically.
 `save_draft` returns a structured result: `status`, `mailbox`, `email_id`,
 `message_id`, `revision`, `reconciliation_needed`, and `warnings`, plus a summary
 of the assembled message: `subject`, `to`, `cc`, optional `bcc`, `has_html`, and
-`attachment_details` with current `outer:<n>` selectors. With
-`APPENDUID`, it returns a UID and revision ready for `update_draft`. Otherwise,
-find the draft by Message-ID and obtain its current revision with a content read.
+`attachment_details` with `outer:<n>` selectors for the assembled draft. With
+valid `APPENDUID`, the tool reports the assigned UID and tries to verify the
+stored draft. A returned `revision` describes the bytes actually read from IMAP.
+On success without a revision, read the assigned `email_id` in the returned
+`mailbox` or locate it by the exact `message_id` if no UID was reported. Verify
+that the Message-ID matches and use the revision from that read. Do not repeat
+a successful save to obtain a revision.
 Set `reply_to` to include an outbound Reply-To header.
 
 With SMTP off, `allowed_mutations = []` is strict read-only and `["draft"]`
@@ -669,8 +673,13 @@ pair. An old revision on the replacement UID is rejected with a `conflict:`
 tool error before any changes. On conflict, list Drafts again to find the latest
 UID, read that draft, and merge your edits before retrying. If `cleanup_status`
 is `skipped_conflict`, `skipped_unverified`, `failed`, or `unknown`, reconcile
-Drafts before continuing; both copies can exist. If the provider returns no
-replacement revision, read the new draft by Message-ID.
+Drafts before continuing; both copies can exist. If an acknowledged update
+returns `candidate_email_id`, read that UID in the exact returned `mailbox`
+with `mark_as_read=false`. Confirm its `message_id` and content, then use the
+revision from that read for a later edit. A candidate alone does not justify
+deleting the original. Without a candidate or `email_id`, locate the draft by
+exact `message_id`. A successful `replaced` result can also require a read if
+no revision is returned. Do not repeat the successful update to locate the draft.
 
 ### `send_draft` {#send_draft}
 
