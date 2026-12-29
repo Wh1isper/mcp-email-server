@@ -10,6 +10,17 @@ EffectStatus = Literal["succeeded", "failed", "unknown"]
 DraftCleanupStatus = Literal["replaced", "deleted", "skipped_conflict", "skipped_unverified", "failed", "unknown"]
 
 
+DRAFT_RECONCILE_WARNING = "Reconcile Drafts before retrying an uncertain write or taking further action."
+DRAFT_REREAD_WARNING = (
+    "The write succeeded. Read the draft in the returned mailbox by email_id if present, or locate it by Message-ID. "
+    "Confirm the Message-ID before using the observed revision. Do not repeat the write."
+)
+DRAFT_CANDIDATE_WARNING = (
+    "The write succeeded and the original was kept. Read candidate_email_id in the returned mailbox; "
+    "verify the Message-ID and content before using its observed revision. Do not repeat the write."
+)
+
+
 class DraftSummary(BaseModel):
     subject: str
     to: list[str]
@@ -26,6 +37,11 @@ class DraftMutationResult(DraftSummary):
     message_id: str
     revision: str | None
     previous_email_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    candidate_email_id: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Read-back hint for an acknowledged APPEND whose content could not be verified; not cleanup evidence.",
+    )
     cleanup_status: DraftCleanupStatus | None = Field(default=None, exclude_if=lambda value: value is None)
     reconciliation_needed: bool
     warnings: list[str] = Field(default_factory=list)

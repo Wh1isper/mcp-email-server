@@ -201,10 +201,12 @@ class ClassicMutationProvider:
         command: SaveToMailboxCommand,
         account: MutationAccountSnapshot,
     ) -> AppendMutationOutcome:
+        is_draft = isinstance(command, DraftAppendCommand)
         self._guard(
             account,
-            "draft" if isinstance(command, DraftAppendCommand) else "append",
+            "draft" if is_draft else "append",
             command,
+            draft_target=is_draft,
             check_attachment_sources=bool(command.loaded_attachments),
         )
         extras = (
@@ -229,7 +231,7 @@ class ClassicMutationProvider:
             **extras,
         )
         flags = r"(\Draft \Seen)" if command.flags is None else _validate_flags(list(command.flags))
-        summary = draft_summary(message) if isinstance(command, DraftAppendCommand) else None
+        summary = draft_summary(message) if is_draft else None
         if summary is not None:
             validate_draft_result_budget(summary, mailbox=command.mailbox, message_id=str(message["Message-ID"]))
         try:
@@ -239,6 +241,7 @@ class ClassicMutationProvider:
                     self._handler.email_settings.incoming,
                     command.mailbox,
                     flags,
+                    **({"draft_allowed_senders": account.allowed_senders} if is_draft else {}),
                 )
             )
         except asyncio.CancelledError:

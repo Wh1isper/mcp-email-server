@@ -2596,6 +2596,12 @@ async def test_draft_lifecycle_over_stdio(tmp_path: Path) -> None:
         assert created["status"] == "succeeded"
         assert created["email_id"] and created["revision"]
         assert created["subject"] == "Draft lifecycle start" and created["has_html"]
+        stored = await _call_tool(
+            session,
+            "get_emails_content",
+            {"account_name": "alice", "mailbox": created["mailbox"], "email_ids": [created["email_id"]]},
+        )
+        assert stored["emails"][0]["revision"] == created["revision"]
         assert created["to"] == [] and created["cc"] == [] and created["bcc"] == [BOB[0]]
         assert created["attachment_details"] == [] and "previous_email_id" not in created
         for tool, arguments, error in (
@@ -2762,10 +2768,12 @@ from email.policy import SMTP
 from mcp_email_server.emails import draft_imap
 from mcp_email_server.cli import app
 
-verify = draft_imap._verify_append
-async def edit_after_append(*args):
-    uid = await verify(*args)
-    assert uid
+verify = draft_imap._verify_written_copy
+async def edit_after_append(*args, **kwargs):
+    evidence = await verify(*args, **kwargs)
+    if kwargs.get("creating"):
+        return evidence
+    assert evidence.cleanup_verified
     msg = EmailMessage()
     msg["From"] = {ALICE[0]!r}
     msg["Subject"] = "Concurrent webmail edit"
@@ -2779,9 +2787,9 @@ async def edit_after_append(*args):
         assert client.append("Drafts", r"(\\Draft)", None, msg.as_bytes(policy=SMTP))[0] == "OK"
         assert client.uid("store", old_uid, "+FLAGS.SILENT", r"(\\Deleted)")[0] == "OK"
         assert client.uid("expunge", old_uid)[0] == "OK"
-    return uid
+    return evidence
 
-draft_imap._verify_append = edit_after_append
+draft_imap._verify_written_copy = edit_after_append
 app()
 """,
         encoding="utf-8",

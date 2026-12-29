@@ -211,7 +211,12 @@ before dispatch, metadata omits attachments, both header paths separate To/Cc,
 only observed live drafts have a revision, and account capabilities reflect grants. Cover all supported MIME topologies, semantic body edit
 rejections, attachment selectors, size and malformed/protected MIME, stateless
 revision evidence, capability preflight, synchronized REPLACE literals, and
-verified APPEND with and without APPENDUID. Exercise authority changes,
+verified APPEND with and without APPENDUID. Exercise bounded save read-back,
+actual stored revisions across repeated synthetic multipart and QQ rewrites,
+and candidate-only receipts for other rewrites. Cover changed bodies,
+attachments, recipients, mapping ambiguity, incoming sender restrictions,
+cancellation after ACK, receipt limits, and exact original-only cleanup.
+Exercise authority changes,
 no-replay outcomes, scoped cleanup, ambiguous and partial SMTP, Bcc separation,
 and two independent GreenMail stdio scenarios: a complete create→webmail
 edit→read→revise→send lifecycle and an interleaved webmail write between APPEND

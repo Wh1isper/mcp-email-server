@@ -2247,7 +2247,7 @@
         },
         {
             "name": "save_draft",
-            "description": "Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags.",
+            "description": "Compose and save an unsent draft to the configured drafts mailbox or unique special-use Drafts mailbox. Requires draft permission, not append or send. Recipients may be omitted; supplied recipients obey the recipient allowlist. The Draft flag is fixed; no arbitrary target or flags. If saved without a revision, read the stored draft instead of repeating the save.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -2547,6 +2547,19 @@
                         "default": null,
                         "title": "Previous Email Id"
                     },
+                    "candidate_email_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Read-back hint for an acknowledged APPEND whose content could not be verified; not cleanup evidence.",
+                        "title": "Candidate Email Id"
+                    },
                     "cleanup_status": {
                         "anyOf": [
                             {
@@ -2601,7 +2614,7 @@
         },
         {
             "name": "update_draft",
-            "description": "Revise one verified draft without discarding unchanged MIME, attachments, or headers. Requires draft and delete permissions. Read with mailbox_role='drafts', include_html=True and include_attachment_details=True when editing rich text or attachments. A conflict requires a fresh read. Reconcile unknown outcomes before retrying.",
+            "description": "Revise one verified draft without discarding unchanged MIME, attachments, or headers. Requires draft and delete permissions. Read with mailbox_role='drafts', include_html=True and include_attachment_details=True when editing rich text or attachments. A conflict requires a fresh read. If an acknowledged write returns candidate_email_id, read it to verify content instead of repeating the write. Reconcile unknown outcomes before retrying.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -2915,6 +2928,19 @@
                         ],
                         "default": null,
                         "title": "Previous Email Id"
+                    },
+                    "candidate_email_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Read-back hint for an acknowledged APPEND whose content could not be verified; not cleanup evidence.",
+                        "title": "Candidate Email Id"
                     },
                     "cleanup_status": {
                         "anyOf": [

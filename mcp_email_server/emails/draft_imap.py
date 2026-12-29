@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from email.message import Message
@@ -15,13 +16,14 @@ from aioimaplib.aioimaplib import SELECTED, Cmd, Commands, Exec
 
 from mcp_email_server.config import sender_allowed
 from mcp_email_server.emails.classic import (
+    MAX_IMAP_UID,
     MAX_RAW_EMAIL_BYTES,
     EmailClient,
     MetadataProviderObservationError,
     _append_message,
-    _append_uid,
     _best_effort_imap_logout,
     _discard_imap_after_sync_failure,
+    _discard_metadata_imap,
     _enable_imap_utf8_accept,
     _imap_capabilities,
     _imap_effect_status,
@@ -37,7 +39,7 @@ from mcp_email_server.emails.classic import (
     _SynchronizingLiteralCommand,
     _uid_expunge,
 )
-from mcp_email_server.emails.mime_document import DraftWriteEvidence
+from mcp_email_server.emails.mime_document import DraftWriteEvidence, parse_document
 from mcp_email_server.emails.revision import (
     DraftConflictError,
     has_draft_flag,
@@ -45,6 +47,7 @@ from mcp_email_server.emails.revision import (
     require_revision,
     selected_uidvalidity,
 )
+from mcp_email_server.log import logger
 
 Imap = aioimaplib.IMAP4 | aioimaplib.IMAP4_SSL
 Commands.setdefault("REPLACE", Cmd("REPLACE", (SELECTED,), Exec.is_sync))
@@ -135,34 +138,189 @@ async def _replace(imap: Imap, uid: str, mailbox: str, payload: bytes, *, utf8: 
     return response
 
 
-async def _verify_append(
-    imap: Imap, validity: int, mapping: tuple[int, str] | None, message: Message
-) -> tuple[str, bytes] | None:
-    """Require one exact Message-Id and a live Draft flag before any cleanup."""
-    message_id = str(message["Message-ID"])
-    if mapping is not None:
-        if mapping[0] != validity:
-            return None
-        uid = mapping[1]
-    else:
+_APPENDUID_START = re.compile(rb"(?:\* )?(?:OK )?(?:\[)?APPENDUID\b", re.I)
+_APPENDUID = re.compile(rb"(?:\* )?(?:OK )?\[APPENDUID ([1-9][0-9]{0,9}) ([1-9][0-9]{0,9})\](?: |$)", re.I)
+_UID = re.compile(rb"[1-9][0-9]{0,9}")
+_QQ_MID = re.compile(rb"X-QQ-mid: [!-~](?:[ -~]*[!-~])?")
+# RFC 2046 boundary: 1-70 bchars, with no trailing whitespace.
+_MIME_BOUNDARY = re.compile(r"[A-Za-z0-9'()+_,./:=? -]{0,69}[A-Za-z0-9'()+_,./:=?-]")
+_QQ_HEADER = re.compile(rb"(?:\A|(?<=\r\n))X-QQ-mid:[^\r\n]*(?:\r\n[ \t][^\r\n]*)*", re.I)
+
+
+def draft_append_mapping(response: object, *, allow_untagged: bool = False) -> tuple[tuple[int, str] | None, bool]:
+    """Return one direct mapping and whether the response attempted to supply one."""
+    if not isinstance(response, tuple) or len(response) != 2 or not isinstance(response[1], list | tuple):
+        return None, False
+    codes = []
+    for index, line in enumerate(response[1]):
+        if isinstance(line, str):
+            line = line.encode()
+        if isinstance(line, bytes) and _APPENDUID_START.match(line):
+            codes.append((index, line))
+    # The IMAP client appends the tagged completion text as the last line.
+    # REPLACE may instead report its mapping in an untagged OK (RFC 8508).
+    if len(codes) != 1:
+        return None, bool(codes)
+    index, code = codes[0]
+    if not allow_untagged and (index != len(response[1]) - 1 or not code.startswith(b"[")):
+        return None, True
+    if (match := _APPENDUID.match(code)) is not None:
+        validity, uid = match.groups()
+        if int(validity) <= MAX_IMAP_UID and int(uid) <= MAX_IMAP_UID:
+            return (int(validity), uid.decode("ascii")), True
+    return None, bool(codes)
+
+
+async def _find_exact_match_candidate(imap: Imap, message_id: str) -> str | None:
+    try:
         response = await imap.uid_search("HEADER", "Message-ID", _quote_imap_search_text(message_id), charset=None)
         if _imap_status(response) != "OK" or not response.lines:
             return None
         uids = response.lines[0].split()
-        if len(uids) != 1 or not uids[0].isdigit():
+        if len(uids) != 1 or _UID.fullmatch(uids[0]) is None or int(uids[0]) > MAX_IMAP_UID:
             return None
-        uid = uids[0].decode("ascii")
-    response = await imap.uid("fetch", uid, "(UID FLAGS BODY.PEEK[])")
+        return uids[0].decode("ascii")
+    except (TimeoutError, aioimaplib.CommandTimeout, asyncio.CancelledError):
+        _discard_metadata_imap(imap)
+    except Exception:
+        logger.debug("Could not locate the acknowledged draft by Message-ID")
+    return None
+
+
+async def _observe_written_copy(
+    client: EmailClient,
+    imap: Imap,
+    uid: str,
+    message_id: str,
+    allowed_senders: tuple[str, ...],
+) -> bytes | None:
+    """Observe identity and live Draft state without accepting payload integrity."""
+    client._check_mutation_authority()
+    if allowed_senders:
+        observed_senders = await client._batch_fetch_senders(imap, [uid])
+        if not sender_allowed(observed_senders.get(uid, ""), list(allowed_senders)):
+            return None
+    response = await imap.uid("fetch", uid, f"(UID FLAGS BODY.PEEK[]<0.{MAX_RAW_EMAIL_BYTES + 1}>)")
     if _imap_status(response) != "OK":
         return None
-    observed = EmailClient._observe_raw_message(response.lines, uid)
+    observed = client._observe_raw_message(response.lines, uid, allow_zero_origin=True)
     if observed is None:
         return None
     flags, raw = observed
     if not has_draft_flag(flags) or len(raw) > MAX_RAW_EMAIL_BYTES:
         return None
     ids = BytesHeaderParser(policy=default).parsebytes(raw).get_all("Message-ID", [])
-    return (uid, raw) if ids == [message_id] else None
+    return raw if ids == [message_id] else None
+
+
+def _matches_qq_delta(payload: bytes, stored: bytes, *, creating: bool) -> bool:
+    first_line, _, remainder = stored.partition(b"\r\n")
+    if len(first_line) > 998 or _QQ_MID.fullmatch(first_line) is None:
+        return False
+    headers, separator, _ = payload.partition(b"\r\n\r\n")
+    if not separator:
+        return False
+    previous = list(_QQ_HEADER.finditer(headers))
+    if not previous:
+        return creating and remainder == payload
+    if creating or len(previous) != 1:
+        return False
+    old = previous[0]
+    if old.start() != 0 or len(old[0]) > 998 or _QQ_MID.fullmatch(old[0]) is None:
+        return False
+    return remainder == b"X-BQ-mid" + payload[len(b"X-QQ-mid") :]
+
+
+def _matches_payload(
+    payload: bytes, stored: bytes, message: Message, *, host: str, direct: bool, creating: bool = False
+) -> bool:
+    if stored == payload:
+        return True
+    if not direct:
+        return False
+    if (
+        message.get_content_maintype() == "multipart"
+        and len(stored) == len(payload) + 4
+        and stored.startswith(payload)
+        and stored.endswith(b"\r\n\r\n")
+    ):
+        # Validate the submitted MIME, not the location of the final CRLF.
+        # Prior writes may already have left a multipart epilogue.
+        try:
+            parsed = parse_document(payload)
+        except ValueError:
+            return False
+        boundary = parsed.get_param("boundary")
+        return (
+            parsed.is_multipart()
+            and len(parsed.get_all("Content-Type", [])) == 1
+            and isinstance(boundary, str)
+            and _MIME_BOUNDARY.fullmatch(boundary) is not None
+        )
+    return host.casefold() == "imap.qq.com" and _matches_qq_delta(payload, stored, creating=creating)
+
+
+async def _verify_written_copy(
+    client: EmailClient,
+    imap: Imap,
+    mailbox: str,
+    validity: int,
+    uid: str,
+    message: Message,
+    payload: bytes,
+    allowed_senders: tuple[str, ...],
+    *,
+    direct: bool,
+    replaced: bool = False,
+    creating: bool = False,
+) -> DraftWriteEvidence:
+    """An acknowledged write keeps its status even when observation fails."""
+    try:
+        raw = await _observe_written_copy(client, imap, uid, str(message["Message-ID"]), allowed_senders)
+        if raw is None:
+            return DraftWriteEvidence(
+                "succeeded", uid if direct and (replaced or creating) else None, replaced=replaced
+            )
+        intact = replaced or _matches_payload(
+            payload, raw, message, host=client.email_server.host, direct=direct, creating=creating
+        )
+        if not intact:
+            return DraftWriteEvidence(
+                "succeeded", uid if creating else None, candidate_email_id=uid if direct and not creating else None
+            )
+        observation = observe_revision(client.account_fingerprint, mailbox, validity, uid, [r"\Draft"], raw)
+        return DraftWriteEvidence(
+            "succeeded",
+            uid,
+            observation.token() if observation else None,
+            replaced=replaced,
+            cleanup_verified=not (creating or replaced),
+        )
+    except (TimeoutError, aioimaplib.CommandTimeout, asyncio.CancelledError):
+        _discard_metadata_imap(imap)
+    except Exception:
+        logger.debug("Could not verify the acknowledged draft")
+    return DraftWriteEvidence("succeeded", uid if direct and (replaced or creating) else None, replaced=replaced)
+
+
+async def verify_created_draft(
+    client: EmailClient,
+    imap: Imap,
+    mailbox: str,
+    validity: int | None,
+    result: object,
+    message: Message,
+    payload: bytes,
+    allowed_senders: tuple[str, ...],
+) -> DraftWriteEvidence:
+    mapping, _ = draft_append_mapping(result)
+    if mapping is None or (validity is not None and mapping[0] != validity):
+        return DraftWriteEvidence("succeeded")
+    if validity is None:
+        return DraftWriteEvidence("succeeded", mapping[1])
+    return await _verify_written_copy(
+        client, imap, mailbox, validity, mapping[1], message, payload, allowed_senders, direct=True, creating=True
+    )
 
 
 async def write_revision(
@@ -195,17 +353,25 @@ async def write_revision(
             raise ValueError("draft_update_failed: provider rejected the draft write")
         if status == "unknown":
             return DraftWriteEvidence("unknown")
-        mapping = _append_uid(result)
-        try:
-            verified = await _verify_append(imap, validity, mapping, message)
-        except (Exception, asyncio.CancelledError):
-            verified = None
-        if verified is None or (not replace_supported and verified[1] != payload):
-            uid = mapping[1] if replace_supported and mapping is not None and mapping[0] == validity else None
-            return DraftWriteEvidence("succeeded", uid, replaced=replace_supported)
-        uid, stored = verified
-        observation = observe_revision(client.account_fingerprint, mailbox, validity, uid, [r"\Draft"], stored)
-        return DraftWriteEvidence("succeeded", uid, observation.token() if observation else None, replace_supported)
+        mapping, mapping_present = draft_append_mapping(result, allow_untagged=replace_supported)
+        direct = mapping is not None and mapping[0] == validity
+        uid = mapping[1] if direct and mapping is not None else None
+        if not mapping_present:
+            uid = await _find_exact_match_candidate(imap, str(message["Message-ID"]))
+        if uid is None or uid == old_uid:
+            return DraftWriteEvidence("succeeded", replaced=replace_supported)
+        return await _verify_written_copy(
+            client,
+            imap,
+            mailbox,
+            validity,
+            uid,
+            message,
+            payload,
+            allowed_senders,
+            direct=direct,
+            replaced=replace_supported,
+        )
 
 
 async def clean_original(

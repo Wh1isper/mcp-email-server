@@ -34,3 +34,7 @@ headingId: qq
 当服务器声明支持 `ID` 时，项目在登录后发送一条紧凑的 [RFC 2971](https://www.rfc-editor.org/rfc/rfc2971.html) IMAP `ID` 命令。它符合网易对参数格式的要求，有助于避免缺少客户端识别导致的 `Unsafe Login`。如果仍无法选中邮箱，检查 IMAP 是否开启以及授权密码是否有效。
 
 如果服务端搜索漏掉已知的中文主题或发件人，可以给 **MCP 服务进程**设置 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local`，重启客户端。默认是 `server`，连接网易时不会自动切换。`local` 从符合条件的元数据缓存或有限的 IMAP 读取中，匹配已解码的 `Subject`、`From` 和 `To`；`To` 不含 `Cc`，也不搜索正文。正文等仅服务端支持的过滤条件应分开查询。读取不完整或超过上限时可能返回 `query_too_broad`，并不表示没有匹配邮件。另见[搜索故障排查（英文）](https://mcp-email-server.wh1isper.top/troubleshooting/#metadata-index-warnings-or-query_too_broad)。
+
+## 通过 IMAP 保存和继续编辑草稿 {#imap-draft-recovery}
+
+邮箱服务可能改写已保存的草稿：例如，网易会在部分多段 MIME 草稿末尾追加换行，QQ 邮箱可能插入或重命名追踪头。验证通过时，`save_draft` 和 `update_draft` 返回实际存储内容的 `revision`。若更新只返回 `candidate_email_id`，旧草稿会保留。请到响应中指定的邮箱文件夹读取候选草稿，核对 `message_id` 和内容，再用读取结果的 `revision` 继续编辑。不要重复已确认成功的写入。参见[草稿工具参考（英文）](/tools/#update_draft)。

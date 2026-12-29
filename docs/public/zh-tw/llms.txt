@@ -14,3 +14,5 @@
 - [安全性](https://mcp-email-server.wh1isper.top/zh-tw/security/)
 
 `save_draft`, `update_draft`, `send_draft`. 草稿版本識別碼綁定帳戶、資料夾及郵件版本，本身不授予權限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。只有 `draft` 權限時只能建立草稿。SMTP 部分成功或結果不明時會保留原草稿，重試前請先核對。 撰寫郵件時請使用 `to`、`cc` 和 `bcc`。只有具備完整版本證據的有效草稿才會傳回 `revision`。
+
+草稿寫入驗證通過時會傳回實際儲存的 `revision`。成功更新若只傳回 `candidate_email_id`，請到回應指定的資料夾讀取候選草稿，核對 Message-ID 和內容。不要重複寫入，也不要憑候選 UID 刪除舊稿。

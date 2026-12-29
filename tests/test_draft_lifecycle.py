@@ -316,7 +316,9 @@ async def test_fallback_search_verifies_exact_message_and_draft_flag():
             ],
         )
     )
-    assert await draft_imap._verify_append(imap, 23, None, msg) == ("18", raw)
+    assert await draft_imap._find_exact_match_candidate(imap, str(msg["Message-ID"])) == "18"
+    client = MagicMock(_observe_raw_message=EmailClient._observe_raw_message)
+    assert await draft_imap._observe_written_copy(client, imap, "18", str(msg["Message-ID"]), ()) == raw
     imap.uid_search.assert_awaited_once_with("HEADER", "Message-ID", '"<original@example.test>"', charset=None)
     imap.uid.return_value.lines.insert(-1, b"1 FETCH (FLAGS ())")
     with pytest.raises(MetadataProviderObservationError):
@@ -342,7 +344,7 @@ async def test_draft_write_timeout_never_replays_and_missing_capabilities_never_
     monkeypatch.setattr(draft_imap, "_imap_capabilities", lambda _: capabilities)
     monkeypatch.setattr(draft_imap, "_select", AsyncMock(return_value=23))
     monkeypatch.setattr(draft_imap, "_verify", verify)
-    monkeypatch.setattr(draft_imap, "_verify_append", verify_append)
+    monkeypatch.setattr(draft_imap, "_verify_written_copy", verify_append)
     monkeypatch.setattr(draft_imap, "_append_message", append)
     monkeypatch.setattr(draft_imap, "_replace", replace_command)
     message = parse_document(_raw(_webmail("plain")))
@@ -426,7 +428,7 @@ def lifecycle_ports(monkeypatch):
     )
     raw = _raw(_webmail("plain"))
     read = AsyncMock(return_value=raw)
-    write = AsyncMock(return_value=DraftWriteEvidence("succeeded", "18", "rev1_new"))
+    write = AsyncMock(return_value=DraftWriteEvidence("succeeded", "18", "rev1_new", cleanup_verified=True))
     cleanup = AsyncMock(return_value="deleted")
     monkeypatch.setattr(adapter_module, "read_draft", read)
     monkeypatch.setattr(adapter_module, "write_revision", write)
@@ -467,6 +469,9 @@ def lifecycle_ports(monkeypatch):
     [
         ("replace", "replaced", False),
         ("unverified", "skipped_unverified", True),
+        ("candidate", "skipped_unverified", True),
+        ("uid-without-proof", "skipped_unverified", True),
+        ("replaced-without-revision", "replaced", True),
         ("append", "deleted", False),
         ("unknown", None, True),
         ("write-timeout", None, True),
@@ -476,7 +481,7 @@ def lifecycle_ports(monkeypatch):
         ("projection-error", "deleted", True),
     ],
 )
-async def test_update_draft_reports_independent_write_cleanup_and_projection_outcomes(
+async def test_update_draft_reports_independent_write_cleanup_and_projection_outcomes(  # noqa: C901
     lifecycle_ports, monkeypatch, scenario, cleanup_status, reconcile
 ):
     ports = lifecycle_ports
@@ -484,6 +489,12 @@ async def test_update_draft_reports_independent_write_cleanup_and_projection_out
         ports.write.return_value = DraftWriteEvidence("succeeded", "18", "rev1_new", replaced=True)
     elif scenario == "unverified":
         ports.write.return_value = DraftWriteEvidence("succeeded")
+    elif scenario == "candidate":
+        ports.write.return_value = DraftWriteEvidence("succeeded", candidate_email_id="18")
+    elif scenario == "uid-without-proof":
+        ports.write.return_value = DraftWriteEvidence("succeeded", "18")
+    elif scenario == "replaced-without-revision":
+        ports.write.return_value = DraftWriteEvidence("succeeded", "18", replaced=True)
     elif scenario == "unknown":
         ports.write.return_value = DraftWriteEvidence("unknown")
     elif scenario in {"write-timeout", "cleanup-timeout"}:
@@ -514,7 +525,17 @@ async def test_update_draft_reports_independent_write_cleanup_and_projection_out
     ports.read.assert_awaited_once_with(ports.handler.incoming_client, "Drafts", "17", "rev1_original", ())
     ports.invalidate.assert_awaited_once_with(("Drafts",))
     assert ports.write.await_count == int(scenario != "write-timeout")
-    assert ports.cleanup.await_count == int(scenario in {"append", "cleanup-conflict", "projection-error"})
+    if scenario in {"append", "cleanup-conflict", "projection-error"}:
+        ports.cleanup.assert_awaited_once_with(ports.handler.incoming_client, "Drafts", "17", "rev1_original", ())
+    else:
+        ports.cleanup.assert_not_awaited()
+    if scenario == "candidate":
+        assert result.candidate_email_id == "18" and result.email_id is None and result.revision is None
+        assert "Do not repeat" in result.warnings[0]
+    else:
+        assert "candidate_email_id" not in result.model_dump()
+    if scenario == "replaced-without-revision":
+        assert "The write succeeded. Read the draft" in result.warnings[0]
 
 
 @pytest.mark.asyncio
