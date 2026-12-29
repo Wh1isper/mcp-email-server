@@ -9,15 +9,26 @@
 [![License](https://img.shields.io/github/license/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE)
 [![Glama](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server/badges/score.svg)](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server)
 
-**在 MCP 客户端读取、搜索、整理和发送邮件。**
+**本地多账户 IMAP/SMTP 邮箱 MCP 服务器，适用于 Claude Desktop、Claude Code、Codex、Cursor、OpenClaw 与 Hermes Agent。**
 
-- 在 Windows、macOS 或 Linux 上，把多个现有邮箱接入本地服务器。用 IMAP 阅读邮件、处理附件和存草稿，用 SMTP 发送邮件及在线程中回复。
-- 可按账户限制写操作，并用收件人允许列表约束发送。空列表会阻止 `send_email`、`forward_email` 和 `save_to_mailbox`；具备 `draft` 权限时仍可用 `save_draft` 保存不含收件人的草稿。
-- 托管凭据在 macOS 上通过 `keyring` 存于系统 Keychain，在 Linux 上存于检查所有者且权限为 `0600` 的 SQLite，在 Windows 上存于有句柄身份检查和受保护 DACL 的本地固定 NTFS SQLite。Linux 和 Windows 的目录备份含凭据。MCP 不暴露凭据或账户管理；V2 已移除 `add_email_account`。客户端仍可看到工具返回的邮件内容。
+- 搜索多个现有邮箱、处理附件，用 `save_draft` 保存草稿、用 `update_draft` 修改已校验的草稿，也可在原线程中回复邮件。
+- 按账户控制写操作。MCP 不提供账户管理（已移除 `add_email_account`），也不暴露凭据；连接的模型仍可看到工具返回的邮件内容。
+- 托管凭据在 macOS 上存入系统 Keychain，在 Linux 和 Windows 上存入经过安全加固的本地 SQLite 数据库。
+
+| 能力             | 使用边界                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 接入范围         | 连接现有 IMAP/SMTP 邮箱；不托管智能体邮箱，也不直接连接仅支持 OAuth 的 Microsoft 365。                                                                    |
+| 严格只读与仅草稿 | 保持 SMTP 关闭。设 `allowed_mutations = []` 即严格只读；授予 `draft` 可保存草稿。`update_draft` 会校验草稿版本，还需授予 `delete`，该权限也允许删除邮件。 |
+| 受控发信         | 需要配置 SMTP、授予 `send`，并明确配置收件人允许列表。空列表会阻止发信。                                                                                  |
+| 本地凭据与隐私   | 只在本地界面（`uvx mcp-email-server@latest ui`）或交互式终端输入凭据，不通过聊天或 MCP 传递。                                                             |
+
+Open Fold 是 mcp-email-server（Wh1isper/mcp-email-server）的视觉品牌标识。
 
 ![账户列表，展示两个虚构邮箱的收发能力](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png)
 
 _示例使用虚构数据。另见[添加账户](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-add-account.png)与[设置](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-settings.png)。_
+
+**常用指南：** [多账号 Gmail 与安全边界](https://mcp-email-server.wh1isper.top/zh/providers/gmail-imap/) · [QQ 与网易 163 邮箱](https://mcp-email-server.wh1isper.top/zh/providers/qq-netease-mail/) · [只读与仅草稿配方](https://mcp-email-server.wh1isper.top/zh/security/#permission-recipes) · [iCloud 邮箱](https://mcp-email-server.wh1isper.top/zh/providers/icloud-mail/) · [Fastmail](https://mcp-email-server.wh1isper.top/zh/providers/fastmail/) · [Hermes Agent](https://mcp-email-server.wh1isper.top/zh/clients/hermes-agent/) · [架构与 IMAP 踩坑长文](https://mcp-email-server.wh1isper.top/zh/blog/local-email-mcp-architecture-and-imap-quirks/)
 
 <details open>
 <summary><strong>赞助商</strong></summary>
@@ -91,7 +102,9 @@ openclaw mcp add mcp-email-server --command uvx --arg mcp-email-server@latest --
 
 ## 运行方式与文档
 
-[快速开始](https://mcp-email-server.wh1isper.top/zh/getting-started/) · [Docker 镜像](https://mcp-email-server.wh1isper.top/zh/getting-started/#run-the-official-container-image) · [无界面 CLI](https://mcp-email-server.wh1isper.top/zh/getting-started/#configure-without-the-ui) · [安全](https://mcp-email-server.wh1isper.top/zh/security/) · [MCP 工具（英文）](https://mcp-email-server.wh1isper.top/tools/) · [HTTP 传输（英文）](https://mcp-email-server.wh1isper.top/transports/)
+[快速开始](https://mcp-email-server.wh1isper.top/zh/getting-started/) · [Docker 镜像](https://mcp-email-server.wh1isper.top/zh/getting-started/#run-the-official-container-image) · [无界面 CLI](https://mcp-email-server.wh1isper.top/zh/getting-started/#configure-without-the-ui) · [安全](https://mcp-email-server.wh1isper.top/zh/security/) · [MCP 工具（英文）](https://mcp-email-server.wh1isper.top/tools/) · [HTTP 传输（英文）](https://mcp-email-server.wh1isper.top/transports/) · [架构与 IMAP 踩坑长文](https://mcp-email-server.wh1isper.top/zh/blog/local-email-mcp-architecture-and-imap-quirks/)
+
+**客户端指南：** [Claude Desktop](https://mcp-email-server.wh1isper.top/zh/clients/claude-desktop/) · [Claude Code](https://mcp-email-server.wh1isper.top/zh/clients/claude-code/) · [Codex](https://mcp-email-server.wh1isper.top/zh/clients/codex/) · [OpenClaw](https://mcp-email-server.wh1isper.top/zh/clients/openclaw/) · [Hermes Agent](https://mcp-email-server.wh1isper.top/zh/clients/hermes-agent/)
 
 <details>
 <summary>从 0.x 升级</summary>

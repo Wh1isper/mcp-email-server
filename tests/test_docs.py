@@ -34,6 +34,16 @@ def test_real_pages_have_unique_localized_metadata() -> None:
     assert len(titles) == 64
 
 
+@pytest.mark.parametrize("slug", ("configuration", "tools", "guides", "providers", "transports"))
+def test_legacy_github_docs_point_to_the_authored_pages(slug: str) -> None:
+    pointer = REPOSITORY / "docs" / f"{slug}.md"
+    text = pointer.read_text(encoding="utf-8")
+    assert f"]({ORIGIN}/{slug}/)" in text
+    assert f"](./src/content/docs/{slug}.md)" in text
+    assert (DOCS / pointer.name).is_file()
+    assert not CREDENTIAL_EXAMPLE.search(text)
+
+
 @pytest.mark.parametrize("locale", LOCALES)
 def test_localized_agent_index_covers_only_authored_pages(locale: str) -> None:
     root = DOCS / locale
