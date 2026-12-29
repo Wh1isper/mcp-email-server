@@ -11,15 +11,26 @@ English | [简体中文](https://github.com/Wh1isper/mcp-email-server/blob/main/
 [![License](https://img.shields.io/github/license/Wh1isper/mcp-email-server)](https://github.com/Wh1isper/mcp-email-server/blob/main/LICENSE)
 [![Glama](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server/badges/score.svg)](https://glama.ai/mcp/servers/Wh1isper/mcp-email-server)
 
-**Read, search, organize, and send email from your MCP client.**
+**Local multi-account IMAP/SMTP email MCP server for Claude Desktop, Claude Code, Codex, Cursor, OpenClaw, and Hermes Agent.**
 
-- Connect multiple IMAP inboxes, search mail, handle attachments, save drafts, and send threaded SMTP replies.
-- Control mailbox writes per account and restrict outgoing mail with a recipient allowlist.
-- Set up accounts in the local UI on Windows, macOS, or Linux. Managed credentials use macOS Keychain or hardened local SQLite storage on Windows and Linux. MCP exposes no account-management tools or email credentials.
+- Search existing inboxes, handle attachments, save drafts with `save_draft`, revise verified drafts with `update_draft`, and send threaded replies.
+- Control writes per account. MCP exposes neither account management (`add_email_account` was removed) nor credentials. The connected model can still see mail returned by tools.
+- Managed credentials are stored in macOS Keychain or hardened local SQLite on Linux and Windows.
+
+| Capability                  | Boundary                                                                                                                                                                               |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope                       | Connects existing IMAP/SMTP mailboxes; does not host an agent inbox or connect directly to OAuth-only Microsoft 365.                                                                   |
+| Read-only vs. draft-only    | Keep SMTP off. Set `allowed_mutations = []` for strict read-only or grant `draft` to save drafts. Revision-checked `update_draft` also requires `delete`, which permits deleting mail. |
+| Controlled sending          | Requires SMTP, the `send` grant, and an explicit recipient allowlist. An empty allowlist blocks sending.                                                                               |
+| Local credentials & privacy | Enter credentials in the local UI (`uvx mcp-email-server@latest ui`) or an interactive terminal, never in chat or MCP.                                                                 |
+
+Open Fold is the visual identity of mcp-email-server (Wh1isper/mcp-email-server).
 
 ![Accounts view with two fictional email accounts and their receive and send capabilities](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-accounts.png)
 
 _Fictional demo data. See also [Add account](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-add-account.png) and [Settings](https://raw.githubusercontent.com/Wh1isper/mcp-email-server/main/.github/assets/ui-settings.png)._
+
+**Quick links:** [Multi-account Gmail & safety](https://mcp-email-server.wh1isper.top/providers/gmail-imap/) · [Read-only & draft-only recipes](https://mcp-email-server.wh1isper.top/guides/#imap-only-accounts) · [iCloud Mail](https://mcp-email-server.wh1isper.top/providers/icloud-mail/) · [Fastmail](https://mcp-email-server.wh1isper.top/providers/fastmail/) · [Hermes Agent](https://mcp-email-server.wh1isper.top/clients/hermes-agent/) · [Architecture & IMAP quirks](https://mcp-email-server.wh1isper.top/blog/local-email-mcp-architecture-and-imap-quirks/)
 
 <details open>
 <summary><strong>Sponsor</strong></summary>
@@ -108,7 +119,9 @@ allowed recipient in **Settings → Access & safety**.
 
 ## Documentation
 
-[Getting started](https://mcp-email-server.wh1isper.top/getting-started/) · [Configuration](https://mcp-email-server.wh1isper.top/configuration/) · [MCP tools](https://mcp-email-server.wh1isper.top/tools/) · [Security](https://mcp-email-server.wh1isper.top/security/) · [Troubleshooting](https://mcp-email-server.wh1isper.top/troubleshooting/)
+[Getting started](https://mcp-email-server.wh1isper.top/getting-started/) · [Configuration](https://mcp-email-server.wh1isper.top/configuration/) · [MCP tools](https://mcp-email-server.wh1isper.top/tools/) · [Security](https://mcp-email-server.wh1isper.top/security/) · [Troubleshooting](https://mcp-email-server.wh1isper.top/troubleshooting/) · [Architecture & IMAP quirks](https://mcp-email-server.wh1isper.top/blog/local-email-mcp-architecture-and-imap-quirks/)
+
+**Client guides:** [Claude Desktop](https://mcp-email-server.wh1isper.top/clients/claude-desktop/) · [Claude Code](https://mcp-email-server.wh1isper.top/clients/claude-code/) · [Codex](https://mcp-email-server.wh1isper.top/clients/codex/) · [OpenClaw](https://mcp-email-server.wh1isper.top/clients/openclaw/) · [Hermes Agent](https://mcp-email-server.wh1isper.top/clients/hermes-agent/)
 
 <details>
 <summary>Upgrading from 0.x?</summary>
