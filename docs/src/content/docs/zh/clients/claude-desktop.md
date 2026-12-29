@@ -9,7 +9,7 @@ headingId: claude-desktop
 
 ## 添加账户 {#\_1}
 
-安装 [uv](https://docs.astral.sh/uv/)，在自己的终端运行 `uvx mcp-email-server@latest ui`。在本地浏览器选择 **Accounts → Add account**，按[服务商指南](/zh/providers/)填入 IMAP 登录信息。不要在 Claude 对话中粘贴凭据或一次性界面链接。需要限制写入时，使用 **Permissions & tags**。
+安装 [uv](https://docs.astral.sh/uv/)，在自己的终端运行 `uvx mcp-email-server@latest ui`。在本地浏览器选择 **Accounts → Add account**，按[服务商指南](/zh/providers/)填入 IMAP 登录信息；也可以用[本地 CLI](/zh/getting-started/#configure-without-the-ui)配置。不要在 Claude 对话中粘贴凭据或一次性界面链接。需要限制写入时，使用 **Permissions & tags**。
 
 ## 注册本地 stdio {#stdio}
 
@@ -28,11 +28,11 @@ headingId: claude-desktop
 
 彻底退出并重新启动 Claude Desktop。若找不到 `uvx`，在 macOS 用 `which uvx`，在 Windows 用 `where.exe uvx` 查找路径，填入 `command`；Windows 路径的反斜杠要按 JSON 规则转义。Claude Desktop 的本地配置不同于远程 Claude 连接器，也不同于 [Claude Code 插件](/zh/clients/claude-code/)。
 
-参照[三种权限组合](/zh/security/#permission-recipes)，选择严格只读、只存 IMAP 草稿或只向允许的收件人发信。
+参照[只读与草稿权限组合](/zh/security/#permission-recipes)，先决定允许哪些写操作，再按需开放发信。
 
 ## 选择读取、草稿或发信权限 {#\_2}
 
-- **只读：** 用 `list_available_accounts` 找到 `can_receive=true` 的昵称，再用 `list_emails_metadata` 检查收件箱。需要查看正文时，用 `get_emails_content` 并指定 `mark_as_read=false`。把账户的 `allowed_mutations` 设为 `[]` 可禁止写操作。
+- **只读：** 调用 `list_available_accounts()` 找到 `can_receive=true` 的账户，再调用 `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)` 检查收件箱，把 `work` 换成实际昵称。需要查看正文时，用 `get_emails_content` 并指定 `mark_as_read=false`。把账户的 `allowed_mutations` 设为 `[]` 可禁止写操作。
 - **只存草稿：** 授予 `draft` 后，`save_draft` 通过 IMAP 保存，不需要 SMTP，也不发送邮件。即使没有允许收件人，也可以保存不带收件人的草稿。
 - **发信：** 开启 **Outgoing mail (SMTP)**、授予 `send`，并在 **Settings → Access & safety** 加入指定地址或受支持的域名规则。空 `allowed_recipients` 会阻止 `send_email` 和 `forward_email`。
 

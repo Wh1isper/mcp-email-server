@@ -50,15 +50,16 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 使用 `save_draft` 创建草稿需要 `draft`。使用 `update_draft` 修改草稿还需要 `delete`，用于清理被替换的版本。使用 `send_draft` 发送草稿需要 `send` 和 `delete`。修改和发送均会校验当前草稿，并重新检查发件人和收件人策略。只有具备足够 IMAP 证据的有效草稿才会返回 `revision`；它绑定账户、文件夹、UIDVALIDITY、UID 及邮件原始版本，本身不授予权限。SMTP 部分成功或结果不明时保留草稿，重试前先核对。
 
-### 三种权限组合：只读、仅草稿与白名单发信 {#permission-recipes}
+### 四种权限组合：只读、创建草稿、修改草稿与白名单发信 {#permission-recipes}
 
-| 目标       | SMTP | 账户权限与收件人                                                                                                                                                                                                            |
-| ---------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 严格只读   | 关闭 | 显式设置 `allowed_mutations = []`。只关闭 SMTP 仍可能允许 IMAP 写入；省略此设置则会继承策略。                                                                                                                               |
-| 仅草稿     | 关闭 | 设置 `allowed_mutations = ["draft"]`。设置 `drafts_mailbox`，或使用带唯一 `\Drafts` 标记的邮箱文件夹。`save_draft` 可传 `to=[]` 且不传 CC、BCC，由用户在邮件客户端补填并发送。传入的任何 To、CC、BCC 地址均须匹配允许列表。 |
-| 白名单发信 | 配置 | 授予 `send`，在 **设置 → 访问与安全** 添加允许的地址或域名模式，例如 `*@example.com`。先运行 `uvx mcp-email-server@latest account test work outgoing`，仅验证 SMTP，不发送。                                                |
+| 模式                         | SMTP | 账户权限与行为                                                                                                                |
+| ---------------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 严格只读                     | 关闭 | 显式设置 `allowed_mutations = []`。只关闭 SMTP 不会禁用 IMAP 写入；省略该设置会继承策略。                                     |
+| 只能创建草稿                 | 关闭 | 设置 `allowed_mutations = ["draft"]`。`save_draft` 可传 `to=[]` 且不传 Cc、Bcc，即使允许列表为空也能保存；不能通过 MCP 修改。 |
+| 可校验版本并修改草稿，不发信 | 关闭 | 设置 `allowed_mutations = ["draft", "delete"]`。`update_draft` 校验版本后才保存替换稿；`delete` 权限也允许删除其他邮件。      |
+| 白名单发信                   | 开启 | 授予 `send`，在 **设置 → 访问与安全** 配置 `allowed_recipients`。使用 `send_draft` 还需 `delete` 以及草稿当前的 UID 和版本。  |
 
-不配置 SMTP 时，`send_email` 和 `forward_email` 会在访问邮件服务商前因缺少 SMTP 能力而失败。凭据保存在本地，工具返回的邮件内容仍可能进入连接模型的上下文。
+草稿工具使用指定的 `drafts_mailbox`，或唯一带 `\Drafts` 标记的文件夹。传入的 To、Cc、Bcc 地址都必须匹配允许列表。使用虚构邮箱按[关闭 SMTP 的草稿验证流程（英文）](/guides/#verify-draft-edits-with-smtp-off)操作：先用 `save_draft` 保存，再用 `get_emails_content` 读取草稿版本；用同一版本调用 `update_draft`，再给替换稿传旧版本以验证冲突。无 `send` 权限时，`send_email` 先报权限错误；有 `send` 权限但未配置 SMTP 时，则报 SMTP 未配置。两种情况都不会连接邮件服务商。工具返回的邮件内容仍可能进入连接模型的上下文。
 
 ## 发件人允许列表 {#sender-allowlist}
 

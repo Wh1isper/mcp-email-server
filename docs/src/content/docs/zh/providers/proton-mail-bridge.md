@@ -5,7 +5,7 @@ heading: "通过 Proton Mail Bridge 接入邮箱"
 headingId: proton-mail-bridge
 ---
 
-[Proton Mail（ProtonMail）Bridge](https://proton.me/mail/bridge)在本机回环地址提供 IMAP 和 SMTP。Bridge 和 `mcp-email-server` 必须能访问同一个 `127.0.0.1`，容器里的回环不是宿主机的回环。最简单的方式是两者都直接在同一主机运行。先确认你的 Proton 套餐包含 Bridge。
+[Proton Mail Bridge](https://proton.me/mail/bridge) 把现有 Proton 邮箱通过本机 IMAP 和可选的 SMTP 提供给 `mcp-email-server`，不是直连 Proton 网页服务或 API。请用 Bridge 生成的用户名和密码，不要用 Proton 账号密码。遇到连接被拒绝时，确认 Bridge 正在运行，并核对两进程访问的是同一个 `127.0.0.1`：容器回环不是宿主机回环。 请先确认套餐包含 Bridge。
 
 ## 从 Bridge 复制邮箱连接参数 {#bridge}
 

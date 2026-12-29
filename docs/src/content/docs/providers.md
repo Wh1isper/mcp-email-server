@@ -262,7 +262,9 @@ and run `mcp-email-server account test <account> incoming`.
 
 ## Custom IMAP and SMTP {#custom-imap-smtp}
 
-You can enter standard IMAP and SMTP settings for [Namecheap Private Email](https://www.namecheap.com/support/knowledgebase/article.aspx/1179/2175/general-private-email-configuration-for-mail-clients-and-mobile-devices/) (`mail.privateemail.com`), [Purelymail](https://purelymail.com/docs/setup/technical), [Migadu](https://www.migadu.com/guides/), [Hostinger or Titan Email](https://www.hostinger.com/support/1583644-does-hostinger-support-pop3-imap-and-smtp/), or a self-hosted server such as Stalwart or Dovecot paired with SMTP submission. Use the provider or administrator's published hosts, ports, TLS modes, and mailbox or app credentials. The provider or administrator must allow password-based IMAP access and SMTP submission if you need to send.
+`mcp-email-server` is a mail client for existing self-hosted inboxes. For Dovecot (with a companion SMTP submission service), Mailcow, or Stalwart, use your administrator's authenticated IMAP and SMTP client endpoints. The MCP server does not provision mailboxes, configure mail domains, or administer the mail server.
+
+You can enter standard IMAP and SMTP settings for [Namecheap Private Email](https://www.namecheap.com/support/knowledgebase/article.aspx/1179/2175/general-private-email-configuration-for-mail-clients-and-mobile-devices/) (`mail.privateemail.com`), [Purelymail](https://purelymail.com/docs/setup/technical), [Migadu](https://www.migadu.com/guides/), [Hostinger or Titan Email](https://www.hostinger.com/support/1583644-does-hostinger-support-pop3-imap-and-smtp/), or a self-hosted mailbox. Use the provider or administrator's published hosts, ports, TLS modes, and mailbox or app credentials. The provider or administrator must allow password-based IMAP access and SMTP submission if you need to send.
 
 **Requirements.** A password-capable IMAP endpoint and, for sending, an SMTP
 submission endpoint reachable from the MCP process.

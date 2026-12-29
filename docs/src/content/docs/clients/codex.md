@@ -44,8 +44,8 @@ Start a new Codex session to load the entry. Do not enable the plugin and add a 
 
 ## Set up an account and check the tools {#set-up-an-account-and-check-the-tools}
 
-1. Run `uvx mcp-email-server@latest ui` in your own terminal. Add an account in the browser using your [provider's instructions](/providers/). The `safe-email-operations` skill hands credential entry and rotation back to you; do not put credentials or the one-time UI link into chat or MCP configuration.
-2. Ask Codex to call `list_available_accounts`, then `list_emails_metadata` for a nickname with `can_receive=true`. With multiple accounts, pass the exact `account_name` on each request rather than letting the client infer which mailbox to use.
+1. Run `uvx mcp-email-server@latest ui` in your own terminal. Add an account in the browser using your [provider's instructions](/providers/) or use the [managed CLI](/configuration/#managed-cli-setup) in your own terminal. The `safe-email-operations` skill hands credential entry and rotation back to you; do not put credentials or the one-time UI link into chat or MCP configuration.
+2. Call `list_available_accounts()` and choose a nickname with `can_receive=true`. Call `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)`, substituting that nickname. Check the [read-only and draft permission recipes](/guides/#imap-only-accounts) before enabling writes.
 3. For sending, enable SMTP on that account, grant `send`, and add intended recipients under **Settings → Access & safety**. The recipient allowlist is separate from per-account [mutation permissions](/configuration/#mail-mutation-permissions); both must allow the send.
 
 For connection checks and version mismatches, see [Getting Started](/getting-started/#verify-the-connection).

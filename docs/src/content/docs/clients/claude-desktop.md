@@ -17,7 +17,7 @@ uvx mcp-email-server@latest ui
 
 Choose **Accounts → Add account** and follow your [provider's setup instructions](/providers/). Enter the provider credential in the local browser, not in Claude. Configure IMAP first and use **Permissions & tags** to restrict mailbox writes. For a machine without a browser, use the [managed CLI setup](/configuration/#managed-cli-setup) in your own terminal.
 
-Use the [three permission recipes](/guides/#imap-only-accounts) to choose strict read-only, IMAP drafts without sending, or SMTP sending to allowed recipients.
+Use the [read-only and draft permission recipes](/guides/#imap-only-accounts) to choose what Claude can change before you enable sending.
 
 ## 2. Register the stdio server {#2-register-the-stdio-server}
 
@@ -45,8 +45,8 @@ Fully quit Claude Desktop and reopen it. Closing only the window may leave the a
 
 ## 3. Verify with read-only tools, then enable sending if needed {#3-verify-with-read-only-tools-then-enable-sending-if-needed}
 
-1. Ask Claude to list your configured accounts. This calls `list_available_accounts`. Choose a nickname with `can_receive=true`.
-2. Ask Claude to show recent Inbox metadata for that `account_name` using `list_emails_metadata`. This check does not mark messages read or change the mailbox.
+1. Call `list_available_accounts()` and choose a nickname with `can_receive=true`.
+2. Call `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)`, replacing `work` with that nickname. This returns Inbox metadata without marking mail as read.
 3. For sending, enable **Outgoing mail (SMTP)** on the account, give it the effective `send` grant, and add the intended addresses to the **Allowed recipients** list under **Settings → Access & safety**. An empty list blocks sending. Check `can_send=true` before asking Claude to send.
 
 ## Can Claude read, draft, and send emails safely? {#can-claude-read-draft-and-send-emails-safely}

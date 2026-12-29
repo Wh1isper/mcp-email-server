@@ -29,10 +29,10 @@ claude mcp add --transport stdio mcp-email-server -- uvx mcp-email-server@latest
 
 `--` 之后是服务命令及其参数。手动注册不会安装安全技能。有关配置作用域，参见 [Claude Code MCP 文档（英文）](https://code.claude.com/docs/en/mcp)。
 
-参照[三种权限组合](/zh/security/#permission-recipes)，选择严格只读、只存 IMAP 草稿或只向允许的收件人发信。
+参照[只读与草稿权限组合](/zh/security/#permission-recipes)，先决定允许哪些写操作，再按需开放发信。
 
 ## 本地设置与验证 {#\_3}
 
-在自己的终端运行 `uvx mcp-email-server@latest ui`，按[服务商指南](/zh/providers/)添加邮箱。插件把凭据录入交还给用户操作，不会替你启动管理界面或索要密码、令牌和一次性链接。插件入口为 `uvx --from mcp-email-server@latest mcp-email-server-plugin`，旧版缺少入口时会启动失败，不会退回旧的账户管理工具；插件版本与 Python 包版本独立。
+在自己的终端运行 `uvx mcp-email-server@latest ui`，按[服务商指南](/zh/providers/)添加邮箱，也可以用[本地 CLI](/zh/getting-started/#configure-without-the-ui)配置。插件把凭据录入交还给用户操作，不会替你启动管理界面或索要密码、令牌和一次性链接。插件入口为 `uvx --from mcp-email-server@latest mcp-email-server-plugin`，旧版缺少入口时会启动失败，不会退回旧的账户管理工具；插件版本与 Python 包版本独立。
 
-在 Claude Code 运行 `/mcp` 确认服务器状态，再用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。需要发送时再配置 SMTP、`send` 权限和[收件人允许列表](/zh/security/#recipient-allowlist)。
+在 Claude Code 运行 `/mcp` 确认服务器状态，再调用 `list_available_accounts()` 找到 `can_receive=true` 的账户，用实际昵称替换 `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)` 中的 `work`，检查收件箱。需要发送时再配置 SMTP、`send` 权限和[收件人允许列表](/zh/security/#recipient-allowlist)。

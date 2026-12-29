@@ -59,4 +59,6 @@ Bridge 需要支持该功能的 Proton 套餐。在同一网络环境运行 Brid
 
 ## 自定义 IMAP 与 SMTP {#custom-imap-smtp}
 
-Namecheap Private Email（`mail.privateemail.com`）、Purelymail、Migadu、Hostinger 或 Titan 邮箱，以及自建的 Stalwart 或配有 SMTP 提交服务的 Dovecot，都可以按服务商或管理员提供的参数手动添加。必须允许口令式 IMAP；SMTP 仅在需要发信时配置。核对主机、端口、用户名、TLS 方式和应用密码，不要仅凭域名猜测。保存后用 `uvx mcp-email-server@latest account test work incoming` 验证收信，按需再测 `outgoing`。
+`mcp-email-server` 是访问现有自建邮箱的邮件客户端。使用 Dovecot（搭配 SMTP 提交服务）、Mailcow 或 Stalwart 时，按管理员提供的 IMAP 和 SMTP 客户端地址、端口及认证方式连接。它不创建邮箱、不配置邮件域名，也不负责邮件服务器管理。
+
+Namecheap Private Email（`mail.privateemail.com`）、Purelymail、Migadu、Hostinger 或 Titan 邮箱，以及自建邮箱，都可以按服务商或管理员提供的参数手动添加。必须允许口令式 IMAP；SMTP 仅在需要发信时配置。核对主机、端口、用户名、TLS 方式和应用密码，不要仅凭域名猜测。保存后用 `uvx mcp-email-server@latest account test work incoming` 验证收信，按需再测 `outgoing`。

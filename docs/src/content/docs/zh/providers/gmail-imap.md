@@ -5,18 +5,19 @@ heading: "用本地 IMAP 和 SMTP 接入一个或多个 Gmail 账户"
 headingId: imap-smtp-gmail
 ---
 
-`mcp-email-server` 用 Google 应用专用密码登录 Gmail，可在同一个本地目录里管理 Gmail、iCloud、Fastmail 和其他标准 IMAP 邮箱。若 Google Workspace 禁止 IMAP 或要求 OAuth，改用[谷歌的 Gmail MCP 服务](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)或组织认可的 Gmail API 工具；它与本项目的本地 IMAP 方式不同，需要授予相应 OAuth 权限。
+用 `mcp-email-server` 可以让 Claude Desktop 或 Claude Code 通过本地 stdio 接入多个现有 Gmail 邮箱。每个账户使用独立的昵称、Google 应用专用密码和写权限，也可以和 iCloud、Fastmail 等 IMAP 邮箱共用同一个本地目录。
 
 ## 把 Gmail 接入 Claude 安全吗？ {#gmail-claude}
 
 先决定 Claude 需要读哪些邮件、能否写入或发送，再看组织允许哪种连接：
 
-| 方式             | 凭据存放位置                                                                                                                                                                                                                                                                                                                 | 权限边界                                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 远程 Gmail OAuth | 在 Google 授权页面确认范围；[Claude 的 Google Workspace 连接器](https://support.claude.com/en/articles/10166901-use-google-workspace-connectors)使用委托 OAuth 令牌。[Google 的远程 Gmail MCP](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)是支持相应连接的客户端可用的另一种 OAuth 方案。 | Google 和 Workspace 管理员控制可以授权的应用及范围。连接前核对授权页面和连接器的操作权限。                      |
-| 本地 IMAP/SMTP   | 托管模式将应用专用密码保存在 macOS Keychain 或 Linux、Windows 的私有 `SecretStore`，不进入对话或 MCP 工具参数。                                                                                                                                                                                                              | 按账户授予写权限，发信受收件人允许列表约束。本机 stdio 与 Claude 或 Cowork 使用的远程连接器是两种不同接入方式。 |
+| 方式                                                                                                                 | 登录与权限边界                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Claude 的 Google Workspace 连接器](https://support.claude.com/en/articles/10166901-use-google-workspace-connectors) | 在 Google 页面向 Claude 授权。核对连接器可用操作和 Workspace 管理策略。                                                                                            |
+| [Google 的远程 Gmail MCP 服务](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server)        | 由支持的 MCP 客户端连接 Google 托管的 Gmail 端点，并授予所需 OAuth 范围；这不是 Claude 自带的连接器。                                                              |
+| 本地 IMAP/SMTP（`mcp-email-server`）                                                                                 | 每个 Gmail 账户使用自己的应用专用密码和写权限；可关闭 SMTP，开启后仍须明确指定允许的收件人。托管凭据保存在 macOS Keychain 或 Linux、Windows 的私有 `SecretStore`。 |
 
-如果 Workspace 组织只允许 OAuth 或禁用了 IMAP，就用管理员批准的 Gmail OAuth 连接器；本项目没有 OAuth 回退。本地保管凭据不等于本地处理邮件：工具返回的邮件内容仍可能进入连接模型的上下文。建议先关闭 SMTP，显式设置 `allowed_mutations = []`，详见[三种权限组合](/zh/security/#permission-recipes)。
+如果 Workspace 组织只允许 OAuth 或禁用了 IMAP，就用管理员批准的 Gmail OAuth 连接器；本项目没有 OAuth 回退。本地保管凭据不等于本地处理邮件：工具返回的邮件内容仍可能进入连接模型的上下文。建议先关闭 SMTP，显式设置 `allowed_mutations = []`，详见[只读与草稿权限组合](/zh/security/#permission-recipes)。
 
 ## 创建应用专用密码 {#\_1}
 
@@ -46,7 +47,9 @@ uvx mcp-email-server@latest account test work-gmail outgoing
 
 1. **`personal-gmail`：严格只读。** 个人账户开启两步验证，确认能生成应用专用密码。添加后关闭 SMTP，并显式设置 `allowed_mutations = []`。
 2. **`work-gmail`：仅草稿。** 先确认 Workspace 管理员允许 IMAP 和应用专用密码，再生成独立密码并明确选择 Gmail 预设。关闭 SMTP，只授予 `draft`。草稿箱由 `\Drafts` 识别，识别不到时设置 `drafts_mailbox`。
-3. 先调用 `list_available_accounts`，再用 `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", page_size=5)` 查个人邮箱；把 `account_name` 换为 `work-gmail` 就明确选中工作邮箱。`save_draft(account_name="work-gmail", to=[], subject="草稿验证", body="合成示例。")` 只保存草稿，不发信。到自己的邮件客户端检查工作邮箱的草稿箱；个人邮箱没有草稿权限。
+3. 用普通邮件客户端给两个测试收件箱放入主题分别为 `Personal inbox probe` 和 `Work inbox probe` 的测试邮件。调用 `list_available_accounts()`，确认两个昵称都显示 `can_receive: true`、`can_send: false`。
+4. 调用 `list_emails_metadata(account_name="personal-gmail", mailbox="INBOX", subject="Personal inbox probe", page_size=1)`，核对 `emails[0].subject`；再换成 `account_name="work-gmail"` 和 `subject="Work inbox probe"` 重查。每次只查一个收件箱，只返回元数据，不读取正文。
+5. 在测试账户上调用 `save_draft(account_name="personal-gmail", to=[], subject="草稿验证", body="测试内容。")`，预期收到含 `requires the draft permission; no changes made` 的工具错误。换成 `account_name="work-gmail"` 重试，确认 `status: "succeeded"`，再到普通邮件客户端查看草稿；没有通过 SMTP 发信。
 
 ## 避免重复的已发送邮件 {#\_3}
 
