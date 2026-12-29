@@ -3,6 +3,8 @@ title: "メールプロバイダー別の IMAP・SMTP 設定"
 description: "Gmail、iCloud メール、Yahoo、Proton Mail Bridge、QQ メールなどの接続先と、アプリパスワードやクライアント認証コードの取得方法を確認できます。"
 ---
 
+Claude Desktop や Claude Code で手持ちのメールを検索したり、下書きを作成したりする場合は、ローカルの MCP サーバー `mcp-email-server` に Gmail やほかの IMAP メールを登録できます。複数のアカウントをニックネームで区別し、まずは SMTP を無効にして読み取りから試せます。[セットアップ](/ja/getting-started/)と[権限・認証情報の扱い](/ja/security/)を確認してください。
+
 `mcp-email-server ui` を起動し、**アカウント → アカウントを追加** を開きます。メールプロバイダーを選ぶか、メールアドレスを入力して既知のドメインと照合します。会社独自のドメインでは、プロバイダーを直接選んで所定のサーバー設定を適用してください。**設定ガイド** で必要な認証情報を確認し、アプリパスワードやクライアント認証コードも **パスワードまたはアプリパスワード** 欄に入力します。認証情報はローカルの管理画面か、自分で操作する CLI のプロンプトにのみ入力してください。チャットや MCP には渡しません。
 
 **受信サーバー** の設定を確認し、送信する場合だけ **メール送信（SMTP）** を有効にします。送信には `send` 権限と、**設定 → アクセスとセキュリティ → 許可する宛先** への送信先の追加も必要です。
@@ -20,7 +22,7 @@ Google アカウントで 2 段階認証を有効にし、[アプリパスワー
 | IMAP     | `imap.gmail.com` | 993 TLS                     | Gmail または Workspace のメールアドレス全体 |
 | SMTP     | `smtp.gmail.com` | 465 TLS または 587 STARTTLS | Gmail または Workspace のメールアドレス全体 |
 
-独自ドメインの Workspace でも **Gmail** を選びます。送信したメールが Gmail の送信済みフォルダーに自動で入る場合は、重複を避けるため **「送信済み」にコピーを保存** をオフにします。[Gmail の IMAP・SMTP ガイド](/ja/providers/gmail-imap/)には、OAuth が必要な場合の選択肢も掲載しています。
+独自ドメインの Workspace でも **Gmail** を選びます。送信したメールが Gmail の送信済みフォルダーに自動で入る場合は、重複を避けるため **「送信済み」にコピーを保存** をオフにします。複数の Gmail アカウントを Claude で使う手順や、Google の OAuth 接続との違いは、[Gmail の IMAP・SMTP ガイド（英語）](/providers/gmail-imap/)を参照してください。クライアント側は [Claude Desktop（英語）](/clients/claude-desktop/) または [Claude Code（英語）](/clients/claude-code/) の手順に沿って設定します。
 
 ## iCloud メール {#icloud}
 

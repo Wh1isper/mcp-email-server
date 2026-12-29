@@ -3,6 +3,8 @@ title: "E-Mail-Anbieter: IMAP, SMTP und Zugangsdaten"
 description: "Servernamen, Ports, TLS-Modi und Anmeldedaten für Gmail, iCloud, Yahoo, Fastmail, Zoho, Proton Mail Bridge und weitere Anbieter."
 ---
 
+Mit `mcp-email-server` können Claude Desktop, Claude Code und andere MCP-Clients auf Ihre vorhandenen E-Mail-Konten zugreifen. Der lokale Server liest Gmail und andere Postfächer per IMAP. Sie können mehrere Konten getrennt verwalten und SMTP ausgeschaltet lassen, solange Sie keine E-Mails versenden möchten. Siehe [Erste Schritte](/de/getting-started/) und [Sicherheit und Berechtigungen](/de/security/).
+
 Öffnen Sie `mcp-email-server ui` und wählen Sie **Konten → Konto hinzufügen**. Wählen Sie Ihren Anbieter oder geben Sie Ihre E-Mail-Adresse ein, um den Anbieter anhand einer bekannten Domain zu erkennen. Bei einer Firmenadresse mit eigener Domain wählen Sie den Anbieter direkt, damit die passenden Servervorgaben übernommen werden. Die **Einrichtungsanleitung** erklärt, wie Sie das Passwort, App-Passwort oder den für den Mailclient vorgesehenen Autorisierungscode erhalten. Geben Sie den Wert unter **Passwort oder App-Passwort** ein. Prüfen Sie den **Posteingangsserver**. Für den Versand aktivieren Sie **Postausgang (SMTP)** und ergänzen unter **Einstellungen → Zugriff und Sicherheit** einen zulässigen Empfänger.
 
 In den Tabellen bedeutet **TLS**, dass die Verbindung von Anfang an verschlüsselt ist (bei manchen Anbietern „SSL/TLS“). **STARTTLS** schaltet eine bereits aufgebaute Verbindung auf TLS um. Lassen Sie bei öffentlichen Mailservern **Serverzertifikat prüfen** aktiviert. Auch für eigene Domains gelten die vom Anbieter veröffentlichten Hostnamen; `imap.<domain>` und `smtp.<domain>` sind keine allgemeinen Vorgaben.
@@ -20,7 +22,7 @@ Erstellen Sie in Ihrem Google-Konto unter [App-Passwörter](https://support.goog
 | IMAP   | `imap.gmail.com` | 993 TLS                   | Vollständige Gmail- oder Workspace-Adresse |
 | SMTP   | `smtp.gmail.com` | 465 TLS oder 587 STARTTLS | Vollständige Gmail- oder Workspace-Adresse |
 
-Wenn Gmail versandte Nachrichten bereits selbst ablegt, deaktivieren Sie **Kopien in „Gesendet“ speichern**, um Duplikate zu vermeiden. Der [Gmail-Leitfaden](/de/providers/gmail-imap/) erläutert die Einrichtung und OAuth-Alternativen.
+Wenn Gmail versandte Nachrichten bereits selbst ablegt, deaktivieren Sie **Kopien in „Gesendet“ speichern**, um Duplikate zu vermeiden. Der [Gmail-Leitfaden (Englisch)](/providers/gmail-imap/) zeigt, wie Sie mehrere Gmail-Konten per IMAP anbinden und wann stattdessen OAuth nötig ist. Richten Sie anschließend den Client ein: [Claude Desktop (Englisch)](/clients/claude-desktop/) oder [Claude Code (Englisch)](/clients/claude-code/).
 
 ## iCloud {#icloud}
 

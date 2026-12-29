@@ -5,7 +5,7 @@ heading: "Connect QQ Mail and NetEase Mail"
 headingId: connect-qq-mail-and-netease-mail
 ---
 
-Use the **QQ Mail** or **NetEase** preset for personal `qq.com`, `163.com`, `126.com`, or `yeah.net` mail. Enterprise mail uses separate settings even when the provider's name looks similar. Use the full mailbox address as the login name and keep TLS certificate verification on.
+Connect existing QQ Mail and NetEase 163, 126, or Yeah accounts through their IMAP presets. Enter the provider authorization code only in the local UI or interactive terminal, never in chat or MCP. In `auto` encoding mode, QQ uses quoted UTF-8 for non-ASCII searches. For NetEase, IMAP `ID` is sent when advertised (RFC 2971); if server search misses a known header, enable local header search explicitly. Enterprise mail uses separate settings; use the full login address and keep TLS certificate verification on.
 
 | Mailbox                                                   | UI preset      | IMAP, port 993 TLS     | SMTP, port 465 TLS     |
 | --------------------------------------------------------- | -------------- | ---------------------- | ---------------------- |

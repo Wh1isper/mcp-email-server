@@ -5,7 +5,7 @@ heading: "将 Fastmail 通过 IMAP 和 SMTP 接入 MCP"
 headingId: fastmail-imap-smtp-mcp
 ---
 
-需要 Fastmail 专属 API 流程时，选专用的 Fastmail 或 JMAP MCP 集成。如果要在同一个本地目录中使用 Fastmail、Gmail、iCloud 和工作邮箱，可以用 `mcp-email-server` 统一接入：收件人规则共用，写权限按账户设定。
+使用具有 **Mail (IMAP/POP/SMTP)** 权限的 Fastmail 应用密码，即可把 Fastmail 和 Gmail、iCloud 等现有邮箱一起接入。JMAP API 令牌用于专用的 JMAP 集成，不能登录这里的 IMAP 或 SMTP。登录时填实际账户地址；如需用 Fastmail 已授权的别名发信，将它加入 `allowed_from_addresses`，收件人仍须匹配允许列表。
 
 ## 确认套餐支持 IMAP，并生成邮件应用密码 {#imap}
 
@@ -33,4 +33,4 @@ uvx mcp-email-server@latest account test fastmail outgoing
 
 未开启 SMTP 时跳过第二行。出站测试会验证连接、登录和 `MAIL FROM`，不会投递。若登录失败，依次核对套餐、实际登录地址和应用密码的 Mail 权限。
 
-**只读**：关闭 SMTP，显式设 `allowed_mutations = []`。**仅草稿**：同样关闭 SMTP，只授予 `draft`；无法自动识别草稿箱时设置 `drafts_mailbox`。**白名单发信**：配置 SMTP、授予 `send`，明确允许目标收件人。参照[三种权限组合](/zh/security/#permission-recipes)，然后在客户端用 `account_name="fastmail"` 查收件箱，确认没有选错账户。
+**只读**：关闭 SMTP，显式设 `allowed_mutations = []`。**仅草稿**：同样关闭 SMTP，只授予 `draft`；无法自动识别草稿箱时设置 `drafts_mailbox`。**白名单发信**：配置 SMTP、授予 `send`，明确允许目标收件人。参照[只读与草稿权限组合](/zh/security/#permission-recipes)，然后在客户端用 `account_name="fastmail"` 查收件箱，确认没有选错账户。

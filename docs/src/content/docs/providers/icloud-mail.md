@@ -5,7 +5,7 @@ heading: "Connect iCloud Mail to an MCP client"
 headingId: connect-icloud-mail-to-an-mcp-client
 ---
 
-`mcp-email-server` connects directly to iCloud Mail over IMAP and optional SMTP. Unlike an AppleScript wrapper for macOS Mail.app, it works on Windows, Linux, and macOS without launching Mail.app or granting macOS Automation permissions. You choose write permissions per account; the server denies sending to recipients unless you explicitly allow them.
+`mcp-email-server` connects Claude and other MCP clients directly to `imap.mail.me.com` on Windows, Linux, and macOS. It does not control macOS Mail.app through AppleScript or require Automation permission. If login fails, check the username and use an Apple App-Specific Password, not the Apple Account password: IMAP usually takes the part before `@` (try the full address if rejected), while optional SMTP takes the full address.
 
 ## Create an Apple App-Specific Password {#create-an-apple-app-specific-password}
 

@@ -642,6 +642,14 @@ of the assembled message: `subject`, `to`, `cc`, optional `bcc`, `has_html`, and
 find the draft by Message-ID and obtain its current revision with a content read.
 Set `reply_to` to include an outbound Reply-To header.
 
+With SMTP off, `allowed_mutations = []` is strict read-only and `["draft"]`
+allows `save_draft(to=[])` but not `update_draft`. Use `["draft", "delete"]`
+for revision-checked edits without SMTP; `delete` also permits deleting other
+mail. To send, configure SMTP, grant `send`, and set `allowed_recipients`;
+`send_draft` also requires `delete` and the current revision. See the
+[permission matrix](/guides/#three-permission-recipes) and the
+[SMTP-off walkthrough](/guides/#verify-draft-edits-with-smtp-off).
+
 ### `update_draft` {#update_draft}
 
 Requires `draft` + `delete`. Pass `account_name`, `email_id`, `expected_revision`,
@@ -657,8 +665,9 @@ Thread headers and untouched MIME parts stay in place.
 The response includes `previous_email_id` and a summary with the revised
 attachment selectors. If the summary is too large to return, the server rejects
 the edit before changing the draft. Use the returned `email_id` and `revision`, not the old
-pair. On conflict, list Drafts again to find the latest UID, read that draft, and
-merge your edits before retrying. If `cleanup_status`
+pair. An old revision on the replacement UID is rejected with a `conflict:`
+tool error before any changes. On conflict, list Drafts again to find the latest
+UID, read that draft, and merge your edits before retrying. If `cleanup_status`
 is `skipped_conflict`, `skipped_unverified`, `failed`, or `unknown`, reconcile
 Drafts before continuing; both copies can exist. If the provider returns no
 replacement revision, read the new draft by Message-ID.

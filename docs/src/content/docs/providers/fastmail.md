@@ -5,7 +5,7 @@ heading: "Connect Fastmail over IMAP and SMTP"
 headingId: connect-fastmail-over-imap-and-smtp
 ---
 
-Choose a dedicated Fastmail or JMAP MCP integration if you need Fastmail-specific API workflows. Use `mcp-email-server` to put Fastmail alongside Gmail, iCloud, or a work IMAP account in one local catalog, with common recipient rules and per-account write grants.
+Use a Fastmail app password with **Mail (IMAP/POP/SMTP)** access to connect Fastmail alongside Gmail, iCloud, and other IMAP accounts. A Fastmail JMAP API token is for a JMAP integration, not this IMAP/SMTP login. Sign in with the real account address; to send from a Fastmail-authorized alias, add it to `allowed_from_addresses`. Sender permission does not bypass the recipient allowlist.
 
 ## Create a Mail app password on an eligible plan {#create-a-mail-app-password-on-an-eligible-plan}
 

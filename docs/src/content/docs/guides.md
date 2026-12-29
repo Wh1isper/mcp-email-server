@@ -10,25 +10,20 @@ basic UI provides.
 
 ## IMAP-only accounts {#imap-only-accounts}
 
-### Three permission recipes {#three-permission-recipes}
+### Four permission recipes {#three-permission-recipes}
 
-Set mutation grants per account in **Permissions & tags** in the local UI. SMTP off means the server cannot send for that account; it does **not** make the account read-only, because IMAP mutations can still be granted or inherited.
+Set grants per account in **Permissions & tags** in the local UI. Turning SMTP off prevents sending but does not disable IMAP writes. Omitting `allowed_mutations` inherits policy; set it explicitly for restricted accounts.
 
-| Goal                       | SMTP           | Permission and policy settings                                                                                                                                                                                       |
-| -------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Strict read-only           | Off or omitted | Explicitly set `allowed_mutations = []`; omitting the override inherits policy. Leave `mark_as_read=false` when reading message bodies.                                                                              |
-| Draft-only without sending | Off or omitted | Set `allowed_mutations = ["draft"]`. Set `drafts_mailbox` to the real folder name or let the server discover a uniquely marked `\Drafts` mailbox.                                                                    |
-| Allowlisted sending        | Configured     | Grant `send` and set `allowed_recipients` to the intended exact addresses or a supported pattern such as `*@example.com` in **Settings → Access & safety**. First run `mcp-email-server account test work outgoing`. |
+| Mode                                   | SMTP | Grants and behavior                                                                                                                                                             |
+| -------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Strict read-only                       | Off  | `allowed_mutations = []`. Use `mark_as_read=false` when requesting message bodies.                                                                                              |
+| Draft creation only                    | Off  | `allowed_mutations = ["draft"]`. `save_draft(to=[])` can save a recipientless draft even with an empty allowlist; editing through MCP is denied.                                |
+| Revision-checked edits without sending | Off  | `allowed_mutations = ["draft", "delete"]`. `update_draft` checks the revision before saving the replacement. The `delete` grant also permits deleting other mail.               |
+| Allowlisted sending                    | On   | Grant `send` and set `allowed_recipients` in **Settings → Access & safety**. To send an existing draft, also grant `delete` and give `send_draft` the current UID and revision. |
 
-For draft-only, try this tool call on a test account:
+Draft tools use the configured `drafts_mailbox` or the unique mailbox marked `\Drafts`. Any To, Cc, or Bcc addresses you supply must pass the recipient allowlist. To keep review manual, save without recipients and let the user add them in their mail client.
 
-```python
-save_draft(account_name="work", to=[], subject="Status update", body="Draft for review.")
-```
-
-The server appends the draft over IMAP. Open it in your regular mail client, review it, add recipients, and send it yourself. Any To, CC, or BCC address supplied to `save_draft` must match `allowed_recipients`; a draft without any recipients works even if the list is empty.
-
-`send_email` and `forward_email` still appear in the tool catalog. With SMTP off, both fail their SMTP capability check before the server touches any mail provider; even the source message for a forward is not read. With SMTP on, `account test work outgoing` checks authentication and `MAIL FROM` without issuing `RCPT TO` or `DATA`: it doesn't send a message or prove delivery.
+To check that drafts can be revised but not sent, follow the [SMTP-off walkthrough](#verify-draft-edits-with-smtp-off). To test a configured SMTP account, run `mcp-email-server account test work outgoing`. It checks authentication and `MAIL FROM` without issuing `RCPT TO` or `DATA`; it does not deliver mail.
 
 Mailbox passwords stay in local storage in managed mode, but the connected model can receive mail content returned by MCP tools. Choose the accounts and messages you want it to see.
 
@@ -166,6 +161,18 @@ internationalized syntax, the IMAP endpoint must support RFC 6855
 `utf8-append-unsupported` and is not retried.
 
 ## Revise or send a saved draft {#revise-or-send-a-saved-draft}
+
+### Verify draft edits with SMTP off {#verify-draft-edits-with-smtp-off}
+
+Use an isolated synthetic account named `work` with a discoverable Drafts mailbox, SMTP off, and `allowed_mutations = ["draft", "delete"]`. The snippets use MCP tool-call notation; substitute actual values from the structured replies, not fixed UIDs or revisions.
+
+1. Call `save_draft(account_name="work", to=[], subject="Draft check", body="First version.")`. Check `status` and take `email_id` from the reply. If a successful save returns no UID, locate the saved draft in `list_emails_metadata(account_name="work", mailbox_role="drafts")` and confirm its `message_id` with a content read rather than saving again.
+2. Call `get_emails_content(account_name="work", mailbox_role="drafts", email_ids=[draft_uid])`. Take `revision` from `emails[0]`; if the server cannot verify a revision, stop.
+3. Call `update_draft(account_name="work", email_id=draft_uid, expected_revision=observed_revision, body="Revised version.")`. On success, use the replacement `email_id` and `revision`. If cleanup did not return `replaced` or `deleted`, reconcile the copies before continuing.
+4. On the synthetic mailbox only, call `update_draft(account_name="work", email_id=replacement_uid, expected_revision=observed_revision, body="Stale edit.")` to try the **old** revision on the replacement. Expect an MCP tool error containing `conflict:` and `no changes made`. For a real conflict, list Drafts again, read the latest draft, and merge your edits instead of retrying blindly.
+5. Only on the same isolated account, call `send_email(account_name="work", to=["reviewer@example.test"], subject="Send check", body="Synthetic only.")`. Expect `Mutation class 'send' is not allowed for this account` before any provider access. If an IMAP-only account instead has the `send` grant but no SMTP configuration, the error is `capability_unavailable: SMTP is not configured for this account`.
+
+### Review, revise, and send an existing draft {#review-revise-and-send-an-existing-draft}
 
 1. Create the draft with `save_draft`. Set `subject`, `body` or `html_body`, and
    any `to`, `cc`, or `bcc` addresses. Use the returned `email_id` and `revision`

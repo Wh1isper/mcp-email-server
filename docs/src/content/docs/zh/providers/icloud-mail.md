@@ -5,7 +5,7 @@ heading: "将 iCloud 邮件接入 MCP 客户端"
 headingId: icloud-mcp
 ---
 
-`mcp-email-server` 通过 IMAP 直连 iCloud 邮件，需要发信时再配置 SMTP。与用 AppleScript 操作 macOS 邮件 App 的方案不同，它在 Windows、Linux 和 macOS 上均可运行，无须打开邮件 App 或授予 macOS 自动化权限。每个账户可单独配置写权限；未加入允许列表的收件人默认不允许发送。
+`mcp-email-server` 在 Windows、Linux 和 macOS 上通过 `imap.mail.me.com` 直连 iCloud 邮件，不用 AppleScript 操作 macOS 的「邮件」App。遇到登录失败时，先核对用户名和 Apple App 专用密码：IMAP 通常填 `@` 前的部分，不行再试完整邮箱地址；可选的 SMTP 则填完整地址。不要用 Apple 账户的登录密码。
 
 ## 生成 Apple App 专用密码 {#apple-app}
 
@@ -43,6 +43,6 @@ uvx mcp-email-server@latest account test icloud outgoing
 
 - **只读**：关闭 SMTP，显式设置 `allowed_mutations = []`。
 - **仅草稿**：关闭 SMTP，只授予 `draft`。无法通过 `\Drafts` 识别时手动指定文件夹。助手可保存无收件人的草稿，由你在邮件客户端检查、填地址并发送。
-- **白名单发信**：启用 SMTP，授予 `send`，并明确允许目标收件人地址或域名。详见[三种权限组合](/zh/security/#permission-recipes)。
+- **白名单发信**：启用 SMTP，授予 `send`，并明确允许目标收件人地址或域名。详见[只读与草稿权限组合](/zh/security/#permission-recipes)。
 
 在 [Claude Desktop](/zh/clients/claude-desktop/)、[Claude Code](/zh/clients/claude-code/)、[Codex](/zh/clients/codex/)、[Cursor](/zh/getting-started/#cursor)、[OpenClaw](/zh/clients/openclaw/) 或 [Hermes Agent](/zh/clients/hermes-agent/) 中注册本地 stdio，然后将账户昵称传给 `list_emails_metadata`，验证能读取收件箱。

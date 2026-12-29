@@ -51,10 +51,10 @@ The plugin launches `uvx --from mcp-email-server@latest mcp-email-server-plugin`
 
 The skill never launches the management UI for you or asks for or accepts a password, token, or `#bootstrap=` URL in chat. It hands account and credential setup back to your terminal or browser. Beyond checking the package version, its shell diagnostics are limited to validated `config status --json` and `config doctor --json` output. MCP exposes mail operations, not account management.
 
-Use the [three permission recipes](/guides/#imap-only-accounts) to choose strict read-only, IMAP drafts without sending, or SMTP sending to allowed recipients.
+Use the [read-only and draft permission recipes](/guides/#imap-only-accounts) before allowing Claude Code to write or send.
 
 ## Verify the inbox before enabling writes {#verify-the-inbox-before-enabling-writes}
 
 1. Run `/mcp` in Claude Code and check that the server connected.
-2. Ask Claude to use `list_available_accounts`, then `list_emails_metadata` for one account with `can_receive=true`. These checks do not modify mail.
+2. Call `list_available_accounts()` and choose a nickname with `can_receive=true`. Call `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)`, substituting that nickname. Neither call changes your mail.
 3. Enable only the [per-account write grants](/configuration/#mail-mutation-permissions) you need. For sending, configure SMTP, grant `send`, and set the recipient allowlist under **Settings → Access & safety**. An empty recipient list blocks sending.

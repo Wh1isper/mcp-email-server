@@ -32,4 +32,4 @@ args = ["mcp-email-server@latest", "stdio"]
 
 ## 添加账户并验证 {#\_2}
 
-在自己的终端运行 `uvx mcp-email-server@latest ui`，参照[服务商设置](/zh/providers/)在浏览器输入凭据。不要把凭据或一次性界面链接发给 Codex。用 `list_available_accounts` 找到可读取账户，再用 `list_emails_metadata` 读取摘要。多个账户并存时，请明确传入 `account_name`。发信需同时启用 SMTP、授予 `send` 并配置[收件人允许列表](/zh/security/#recipient-allowlist)。
+在自己的终端运行 `uvx mcp-email-server@latest ui`，参照[服务商设置](/zh/providers/)在浏览器输入凭据，也可以用[本地 CLI](/zh/getting-started/#configure-without-the-ui)配置。不要把凭据或一次性界面链接发给 Codex。调用 `list_available_accounts()` 找到 `can_receive=true` 的账户，再调用 `list_emails_metadata(account_name="work", mailbox="INBOX", page_size=5)`，把 `work` 换成实际昵称。先按[只读与草稿权限组合](/zh/security/#permission-recipes)选择权限，再开放写入。发信需同时启用 SMTP、授予 `send` 并配置[收件人允许列表](/zh/security/#recipient-allowlist)。
