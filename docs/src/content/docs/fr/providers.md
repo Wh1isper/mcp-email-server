@@ -133,3 +133,11 @@ Ce mode convient aussi à Namecheap Private Email (`mail.privateemail.com`), Pur
 | SMTP    | Fourni par l’administrateur | 465 TLS ou 587 STARTTLS | Identifiant SMTP fourni par le prestataire |
 
 Faites correspondre le nom d’hôte et le certificat au service choisi, puis testez la réception et, le cas échéant, l’envoi. Si le dossier des messages envoyés ou des brouillons pose problème, vérifiez les noms et attributs renvoyés par `list_mailboxes` et consultez le [guide des dossiers](/fr/guides/#save-messages-to-a-custom-sent-folder).
+
+Pour [Free Custom Domain Email](https://freecustomdomain.email/#setup),
+choisissez la configuration IMAP/SMTP personnalisée. Dans Freemail, ouvrez
+**Mail apps**, créez un mot de passe d’application et copiez le nom du serveur
+affiché. Par défaut, il s’agit de `mail.freecustomdomain.email`. Utilisez
+l’adresse complète de la boîte et ce mot de passe pour IMAP sur le port 993
+avec TLS. Si vous configurez l’envoi, utilisez les mêmes identifiants pour
+SMTP sur le port 465 avec TLS ou le port 587 avec STARTTLS.

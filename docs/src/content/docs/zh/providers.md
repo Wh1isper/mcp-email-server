@@ -62,3 +62,9 @@ Bridge 需要支持该功能的 Proton 套餐。在同一网络环境运行 Brid
 `mcp-email-server` 是访问现有自建邮箱的邮件客户端。使用 Dovecot（搭配 SMTP 提交服务）、Mailcow 或 Stalwart 时，按管理员提供的 IMAP 和 SMTP 客户端地址、端口及认证方式连接。它不创建邮箱、不配置邮件域名，也不负责邮件服务器管理。
 
 Namecheap Private Email（`mail.privateemail.com`）、Purelymail、Migadu、Hostinger 或 Titan 邮箱，以及自建邮箱，都可以按服务商或管理员提供的参数手动添加。必须允许口令式 IMAP；SMTP 仅在需要发信时配置。核对主机、端口、用户名、TLS 方式和应用密码，不要仅凭域名猜测。保存后用 `uvx mcp-email-server@latest account test work incoming` 验证收信，按需再测 `outgoing`。
+
+使用 [Free Custom Domain Email](https://freecustomdomain.email/#setup) 时，选择
+自定义 IMAP/SMTP。在 Freemail 的 **Mail apps** 中生成应用密码，并复制页面显示的
+服务器名。默认服务器为 `mail.freecustomdomain.email`。IMAP 使用 993 端口和 TLS，
+以完整邮箱地址和应用密码登录。如需发信，SMTP 使用相同的认证信息，可选择
+465 端口的 TLS 或 587 端口的 STARTTLS。

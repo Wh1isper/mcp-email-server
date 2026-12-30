@@ -147,3 +147,10 @@ QQ 웹메일의 **설정 → 계정**에서 **POP3/IMAP/SMTP** 또는 타사 클
 | SMTP   | 관리자가 지정한 값 | 465 TLS 또는 587 STARTTLS | 제공업체가 지정한 SMTP 로그인 |
 
 실제 호스트 이름, 포트, 보안 방식, 인증서가 일치하는지 확인하세요. 보낸편지함이나 임시보관함에 문제가 있다면 `list_mailboxes` 결과의 이름과 플래그를 확인하고 [메일함 가이드](/ko/guides/#save-messages-to-a-custom-sent-folder)를 참고하세요. `mcp-email-server account test <account> incoming`을 실행하고 SMTP도 설정했다면 `outgoing`을 확인하세요.
+
+[Free Custom Domain Email](https://freecustomdomain.email/#setup)을 사용하려면
+사용자 지정 IMAP/SMTP 설정을 선택하세요. Freemail의 **Mail apps**에서 앱
+비밀번호를 만들고 표시된 서버 호스트 이름을 복사하세요. 기본값은
+`mail.freecustomdomain.email`입니다. IMAP은 993 포트에서 TLS를 사용하고, 전체
+메일 주소와 앱 비밀번호로 로그인합니다. 발신을 설정할 때는 동일한 인증
+정보로 SMTP 465 포트의 TLS 또는 587 포트의 STARTTLS를 사용하세요.

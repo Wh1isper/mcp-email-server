@@ -283,3 +283,10 @@ and certificate. For Sent or Drafts issues, inspect the returned names and flags
 with `list_mailboxes`; see [mailbox guides](/guides/#save-messages-to-a-custom-sent-folder).
 Run `mcp-email-server account test <account> incoming` and, if configured, the
 `outgoing` check.
+
+For [Free Custom Domain Email](https://freecustomdomain.email/#setup), choose
+**Custom IMAP/SMTP**. Open **Mail apps** in Freemail to create a mail app password
+and copy the server hostname shown there. The default is
+`mail.freecustomdomain.email`. Use the full mailbox address and the app password
+for IMAP on port 993 with TLS. If you set up sending, use the same login for
+SMTP on port 465 with TLS or port 587 with STARTTLS.

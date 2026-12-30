@@ -145,3 +145,10 @@ O processo MCP deve conseguir alcançar um servidor IMAP que aceite senha e, par
 | SMTP    | Indicado pelo administrador | 465 TLS ou 587 STARTTLS | Login SMTP indicado pelo provedor |
 
 Confira o nome do servidor, a porta, o modo de segurança e o certificado. Se houver problemas com Enviados ou Rascunhos, confira os nomes e sinalizadores retornados por `list_mailboxes` e consulte o [guia de pastas](/pt-br/guides/#save-messages-to-a-custom-sent-folder). Teste `incoming` e, se houver SMTP configurado, `outgoing`.
+
+Para [Free Custom Domain Email](https://freecustomdomain.email/#setup), escolha a
+configuração personalizada de IMAP/SMTP. Em **Mail apps** no Freemail, crie uma
+senha de aplicativo e copie o nome de servidor exibido. O padrão é
+`mail.freecustomdomain.email`. Use o endereço completo da caixa e essa senha
+no IMAP pela porta 993 com TLS. Se configurar o envio, use as mesmas
+credenciais no SMTP pela porta 465 com TLS ou pela porta 587 com STARTTLS.

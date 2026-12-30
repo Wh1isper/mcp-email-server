@@ -147,3 +147,11 @@ Fragen Sie Ihren Anbieter oder Ihre Administration nach den veröffentlichten Ho
 | SMTP   | Vom Anbieter oder der Administration | 465 TLS oder 587 STARTTLS | SMTP-Anmeldename |
 
 Der Hostname muss zum Serverzertifikat passen. Prüfen Sie nach dem Einrichten `incoming` und gegebenenfalls `outgoing`. Bei Problemen mit Ordnern für Gesendetes oder Entwürfe prüfen Sie die vom Server gemeldeten Ordnernamen und Flags mit `list_mailboxes`. Siehe [eigenen Ordner für gesendete Nachrichten festlegen](/de/guides/#save-messages-to-a-custom-sent-folder).
+
+Für [Free Custom Domain Email](https://freecustomdomain.email/#setup) wählen Sie
+die benutzerdefinierte IMAP/SMTP-Einrichtung. Erstellen Sie in Freemail unter
+**Mail apps** ein App-Passwort und übernehmen Sie den dort angezeigten Hostnamen.
+Der Standard ist `mail.freecustomdomain.email`. Verwenden Sie die vollständige
+E-Mail-Adresse und das App-Passwort für IMAP über Port 993 mit TLS. Für den
+Versand gelten dieselben Zugangsdaten für SMTP über Port 465 mit TLS oder
+Port 587 mit STARTTLS.
