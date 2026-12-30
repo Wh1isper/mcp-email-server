@@ -541,7 +541,19 @@ async def test_fetch_email_rejects_protocol_metadata_without_literal(email_clien
     result = await email_client._fetch_email_with_formats(imap, "1")
 
     assert result is None
-    assert imap.uid.await_count == 2
+    imap.uid.assert_awaited_once_with("fetch", "1", "(FLAGS BODY.PEEK[])")
+
+
+@pytest.mark.asyncio
+async def test_fetch_missing_uid_sends_no_unparenthesized_retry(email_client: EmailClient) -> None:
+    """A missing UID completes with OK and no data; a malformed retry can hang (#350)."""
+    imap = AsyncMock()
+    imap.uid = AsyncMock(return_value=("OK", [b"UID FETCH completed"]))
+
+    result = await email_client._fetch_email_with_formats(imap, "999999")
+
+    assert result is None
+    imap.uid.assert_awaited_once_with("fetch", "999999", "(FLAGS BODY.PEEK[])")
 
 
 class TestEmailClient:
