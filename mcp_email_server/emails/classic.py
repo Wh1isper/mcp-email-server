@@ -3170,20 +3170,20 @@ class EmailClient:
         return []
 
     async def _fetch_email_with_formats(self, imap, email_id: str) -> list | None:
-        """Try non-mutating fetch formats to get email data."""
-        fetch_formats = ["(FLAGS BODY.PEEK[])", "FLAGS BODY.PEEK[]"]
+        """Fetch flags and the full message without marking it as read."""
+        # RFC 3501 requires parentheses around multiple fetch items. Do not retry without
+        # them: some servers reject that without a tag, so the client waits for its timeout.
+        fetch_format = "(FLAGS BODY.PEEK[])"
+        try:
+            response = await imap.uid("fetch", email_id, fetch_format)
+            _raise_for_imap_error(response, f"FETCH email {email_id} with {fetch_format}")
+            _, data = response
 
-        for fetch_format in fetch_formats:
-            try:
-                response = await imap.uid("fetch", email_id, fetch_format)
-                _raise_for_imap_error(response, f"FETCH email {email_id} with {fetch_format}")
-                _, data = response
+            if data and len(data) > 0 and self._check_email_content(data):
+                return data
 
-                if data and len(data) > 0 and self._check_email_content(data):
-                    return data
-
-            except Exception as e:
-                logger.debug(f"Fetch format {fetch_format} failed: {e}")
+        except Exception as e:
+            logger.debug(f"Fetch format {fetch_format} failed: {e}")
 
         return None
 
@@ -3222,7 +3222,7 @@ class EmailClient:
             # Fetch the specific email by UID without implicitly marking it as read
             data = await self._fetch_email_with_formats(imap, email_id)
             if not data:
-                logger.error(f"Failed to fetch UID {email_id} with any format")
+                logger.error(f"Failed to fetch UID {email_id}")
                 return None
 
             # Extract raw email data
