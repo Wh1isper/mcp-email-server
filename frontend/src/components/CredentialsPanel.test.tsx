@@ -13,6 +13,7 @@ const account = {
   email_address: 'user@example.test',
   enabled: true,
   revision: 4,
+  save_to_sent: null, default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
   has_outgoing: true,
   incoming_binding: 'ACTIVE' as const,
   outgoing_binding: 'ACTIVE' as const,

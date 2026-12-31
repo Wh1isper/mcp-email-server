@@ -185,9 +185,9 @@ sidecar itself is unparseable, repair or restore that sidecar manually; `reset`
 cannot safely infer its mode and therefore does not unlink the independent legacy
 source.
 
-Managed catalogs at v3, v4, v5, v6, v7, or v8 migrate transactionally to v9 on
+Managed catalogs from v3 through v10 migrate transactionally to v11 on
 first access, preserving account, policy, binding, and secret rows and revisions.
-Sender overrides start empty. For sources before v8, local PGP/MIME decryption starts disabled. Sources before v7 also receive the
+Existing Sent choices stay explicit. Sender overrides start empty for sources before v9. For sources before v8, local PGP/MIME decryption starts disabled. Sources before v7 also receive the
 nullable To-only cache field. Sources before v6 receive disabled protocol access.
 Sources before v5 receive full global mutation grants and inheriting account
 overrides; v3 also receives empty tag mappings and a disabled attachment-content
@@ -563,6 +563,15 @@ response strings at every level. Use the provider's own delivery logs when its
 free-form rejection explanation is required.
 
 ## SMTP delivery succeeds but saving to Sent fails {#smtp-delivery-succeeds-but-saving-to-sent-fails}
+
+If you see **two Sent copies**, check **Outgoing mail (SMTP)**. A provider such as
+NetEase or Gmail may archive the submission before the app adds its own copy.
+Upgraded managed accounts preserve the old setting. Select **Use default**, check
+that it shows **Default (Off)**, and save. Clear a custom folder first if needed.
+If `sent_copy.status` is `skipped` and webmail has **no copy**, choose **Always
+save** for future messages. This also preserves Bcc in the app copy. The
+[provider defaults](/configuration/#saving-sent-email) are recommendations;
+`account test work outgoing` sends no `DATA` and cannot test archiving.
 
 SMTP delivery and the IMAP append are separate operations. A result can show
 accepted recipients while `sent_copy.status` is `failed` or `unknown`. Do not

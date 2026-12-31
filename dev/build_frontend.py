@@ -78,6 +78,8 @@ def _frontend_sources() -> dict[str, bytes]:
         if relative.parts[0] in _GENERATED_DIRECTORIES or path.name.endswith(".tsbuildinfo"):
             continue
         sources[f"frontend/{relative.as_posix()}"] = _portable_source_bytes(path)
+    defaults = "mcp_email_server/sent_copy_defaults.json"
+    sources[defaults] = _portable_source_bytes(REPOSITORY / defaults)
     sources["dev/build_frontend.py"] = _portable_source_bytes(Path(__file__))
     return sources
 

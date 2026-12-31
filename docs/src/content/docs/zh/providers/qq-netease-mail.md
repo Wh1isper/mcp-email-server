@@ -25,6 +25,10 @@ headingId: qq
 
 关于搜索和客户端识别的指令格式，以及旧邮件的编码修复，见 [V2 架构与国内邮箱 IMAP 踩坑实录](/zh/blog/local-email-mcp-architecture-and-imap-quirks/)。
 
+## 已发送邮件重复或缺失 {#sent-copy}
+
+收发登录名相同时，`smtp.qq.com`、`smtp.163.com`、`smtp.126.com`、`smtp.yeah.net` 和网易企业邮箱 `smtp.qiye.163.com` 的默认设置是 **默认（关闭）**，应用不再额外追加副本。实际归档取决于网页邮箱设置。升级后如果出现两份，请在发件服务器设置里清空自定义目录，选择 **默认** 并保存。若服务商未归档，或需要保留密送（Bcc）收件人，请选 **始终保存**。指定目录会让默认值变为开启；显式选择 **关闭** 则不追加。`account test work outgoing` 只用 `MAIL FROM` 和 `RSET` 检查发信，不发送 `DATA`，无法验证归档。
+
 ## QQ 邮箱：中文主题搜索 {#qq_1}
 
 默认的非 ASCII 搜索编码为 `auto`。对 `imap.qq.com`，服务器将中文关键词作为带引号的 UTF-8 发送，例如 `UID SEARCH CHARSET UTF-8 SUBJECT "会议"`。其他主机默认使用同步 UTF-8 字面量。QQ 邮箱可能误解字面量并返回错误结果；这与下面的本地邮件头搜索是两项不同的设置。

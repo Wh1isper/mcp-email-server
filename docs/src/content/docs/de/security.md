@@ -56,7 +56,7 @@ Bei einem Passwortwechsel wird der neue Wert zunächst gespeichert und nur bei u
 
 Die Bootstrap-Auswahl liegt separat neben der Konfiguration (`config.bootstrap.toml` neben `config.toml`). Katalog, SQLite-Begleitdateien und Sperren müssen private reguläre Dateien mit stabiler Identität sein. Auf POSIX gehören dazu Eigentümer- und Modusprüfungen, Zugriff über Verzeichnis-Deskriptoren ohne Folgen von Symlinks, Prüfung auf einen einzelnen Dateilink und zeitlich begrenzte `fcntl`-Sperren. Änderungen der Katalogauswahl sind an eine Revision gebunden. Die Oberfläche prüft bei Änderungen die Katalogidentität und Revision der geladenen Ansicht; ein späterer Statusabruf kann die vorhandene Ansicht nicht auf einen anderen Katalog umlenken.
 
-Vor einer Aktualisierung schließen Sie alle Katalognutzer und erstellen eine private, konsistente Sicherung. Die Migration von Version 3 bis 8 auf Version 9 prüft das vorhandene und das neue Schema, kopiert keine Zugangsdaten und übernimmt die neue Version erst am Ende der Transaktion. Ältere Programme können Version 9 nicht öffnen. Siehe [Katalog aktualisieren](/de/configuration/#upgrading-a-managed-catalog-to-v9).
+Vor einer Aktualisierung schließen Sie alle Katalognutzer und erstellen eine private, konsistente Sicherung. Die Migration von Version 3 bis 10 auf Version 11 prüft das vorhandene und das neue Schema, kopiert keine Zugangsdaten und übernimmt die neue Version erst am Ende der Transaktion. Ältere Programme können Version 11 nicht öffnen. Siehe [Katalog aktualisieren](/de/configuration/#upgrading-a-managed-catalog-to-v9).
 
 ### Windows-Dateisystemgrenze {#windows-filesystem-boundary}
 

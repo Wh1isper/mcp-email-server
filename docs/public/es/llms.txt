@@ -4,6 +4,8 @@
 
 Pide al usuario que ejecute `uvx mcp-email-server@latest ui` en su propio terminal. Las credenciales solo se introducen en la interfaz local o en el terminal interactivo. Nunca solicites ni compartas credenciales ni enlaces de un solo uso por chat o MCP. La versión V2 eliminó `add_email_account`.
 
+Copias de mensajes enviados (`save_to_sent`: `null` / `true` / `false`). Con el mismo usuario en los servidores siguientes, Predeterminado evita una copia IMAP adicional salvo que indiques una carpeta. Guardar siempre conserva los destinatarios Cco (Bcc) que el proveedor podría omitir. No evita la copia de la aplicación incluso con una carpeta personalizada. `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. Los ajustes del proveedor varían. `account test work outgoing` no envía `DATA` ni comprueba el archivado.
+
 El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío.
 
 Los catálogos gestionados nuevos bloquean los adjuntos locales. Usa rutas del servidor habilitadas en la configuración local; con varios directorios autorizados, usa una ruta absoluta.

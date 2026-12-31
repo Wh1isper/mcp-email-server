@@ -9,11 +9,12 @@ import time
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 from threading import Lock
 from typing import Literal, Protocol, Self
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, computed_field
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_controlled_string
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass, validate_mutations
@@ -21,6 +22,7 @@ from mcp_email_server.application.senders import SenderEntries
 from mcp_email_server.attachment_sources import AttachmentSourcePolicy, LocalAttachmentAccess
 from mcp_email_server.config import EmailServer, EmailSettings, normalize_pattern_list, normalize_recipient_patterns
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
+from mcp_email_server.sent_copy import SentCopyDecision, SentCopyReason, resolve_sent_copy
 
 BindingRole = Literal["incoming", "outgoing"]
 SecretSourceClass = Literal["plaintext", "keyring", "environment"]
@@ -107,19 +109,46 @@ class AccountSummary:
     incoming_binding: str
     outgoing_binding: str | None
     allowed_from_addresses: SenderEntries = ()
+    save_to_sent: bool | None = None
+    effective_save_to_sent: bool = True
+    default_save_to_sent: bool = True
+    save_to_sent_default_reason: SentCopyReason = "app_default"
 
 
 @dataclass(frozen=True)
-class AccountDetails:
+class SentCopySettings:
+    incoming: EndpointSummary
+    outgoing: EndpointSummary | None
+    save_to_sent: bool | None
+    sent_folder_name: str | None
+
+    @cached_property
+    def _sent_copy(self) -> SentCopyDecision:
+        return resolve_sent_copy(self.incoming, self.outgoing, self.save_to_sent, self.sent_folder_name)
+
+    @computed_field
+    @property
+    def effective_save_to_sent(self) -> bool:
+        return self._sent_copy.effective
+
+    @computed_field
+    @property
+    def default_save_to_sent(self) -> bool:
+        return self._sent_copy.default
+
+    @computed_field
+    @property
+    def save_to_sent_default_reason(self) -> SentCopyReason:
+        return self._sent_copy.reason
+
+
+@dataclass(frozen=True)
+class AccountDetails(SentCopySettings):
     name: str
     full_name: str
     email_address: str
     enabled: bool
     revision: int
-    save_to_sent: bool
-    sent_folder_name: str | None
-    incoming: EndpointSummary
-    outgoing: EndpointSummary | None
     incoming_binding: str
     outgoing_binding: str | None
     tags: tuple[ImapKeywordTag, ...] = ()
@@ -276,7 +305,7 @@ class CreateAccountCommand:
     incoming_secret: SecretStr = field(repr=False, compare=False)
     outgoing: EndpointSummary | None = None
     outgoing_secret: SecretStr | None = field(default=None, repr=False, compare=False)
-    save_to_sent: bool = True
+    save_to_sent: bool | None = None
     sent_folder_name: str | None = None
     tags: tuple[ImapKeywordTag, ...] = ()
     allowed_from_addresses: SenderEntries = ()
@@ -336,6 +365,7 @@ class UpdateAccountCommand:
     outgoing: EndpointPatch | None = None
     remove_outgoing: bool = False
     save_to_sent: bool | None = None
+    update_save_to_sent: bool = False
     sent_folder_name: str | None = None
     update_sent_folder: bool = False
     tags: tuple[ImapKeywordTag, ...] | None = None
@@ -350,16 +380,12 @@ class UpdateAccountCommand:
 
 
 @dataclass(frozen=True)
-class LegacyAccountSnapshot:
+class LegacyAccountSnapshot(SentCopySettings):
     name: str
     full_name: str
     email_address: str
-    incoming: EndpointSummary
     incoming_secret_source: SecretSourceClass
-    outgoing: EndpointSummary | None
     outgoing_secret_source: SecretSourceClass | None
-    save_to_sent: bool
-    sent_folder_name: str | None
     tags: tuple[ImapKeywordTag, ...] = ()
     allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
@@ -503,7 +529,7 @@ class ManagedCatalogPort(Protocol):
         email_address: str,
         incoming: EmailServer | EndpointSummary,
         outgoing: EmailServer | EndpointSummary | None,
-        save_to_sent: bool = True,
+        save_to_sent: bool | None = None,
         sent_folder_name: str | None = None,
         tags: tuple[ImapKeywordTag, ...] = (),
         allowed_from_addresses: SenderEntries = (),
@@ -541,6 +567,7 @@ class ManagedCatalogPort(Protocol):
         outgoing: EndpointSummary | None = None,
         remove_outgoing: bool = False,
         save_to_sent: bool | None = None,
+        update_save_to_sent: bool = False,
         sent_folder_name: str | None = None,
         update_sent_folder: bool = False,
         tags: tuple[ImapKeywordTag, ...] | None = None,
@@ -1003,6 +1030,7 @@ class ManagedAccountService(_ConfiguredCatalogService):
             remove_outgoing=command.remove_outgoing,
             save_to_sent=command.save_to_sent,
             sent_folder_name=command.sent_folder_name,
+            update_save_to_sent=command.update_save_to_sent,
             update_sent_folder=command.update_sent_folder,
             update_allowed_mutations=command.update_allowed_mutations,
             update_drafts_mailbox=command.update_drafts_mailbox,

@@ -4,6 +4,8 @@
 
 Lassen Sie den Benutzer `uvx mcp-email-server@latest ui` im eigenen Terminal ausführen. Zugangsdaten gehören nur in die lokale Oberfläche oder das interaktive Terminal. Fordern oder teilen Sie weder Zugangsdaten noch Einmallinks im Chat oder über MCP. V2 hat `add_email_account` entfernt.
 
+Kopien gesendeter Nachrichten (`save_to_sent`: `null` / `true` / `false`). Bei gleichem Anmeldenamen speichert Standard auf den folgenden Servern keine zweite IMAP-Kopie. Ein eigener Ordner aktiviert das Speichern. Immer speichern behält Bcc-Empfänger bei, die beim Anbieter fehlen können. Aus verhindert die App-Kopie auch mit eigenem Ordner. `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. Die Einstellungen des Anbieters variieren. `account test work outgoing` sendet kein `DATA` und prüft die Ablage nicht.
+
 Der Client startet `uvx mcp-email-server@latest stdio` und kann abgerufene Nachrichten sehen. Der Versand erfordert SMTP, die Berechtigung `send` und erlaubte Empfänger. Eine leere Empfängerliste blockiert den Versand.
 
 Neue verwaltete Kataloge sperren lokale Dateianhänge. Nur im lokalen Setup freigegebene Serverpfade verwenden; bei mehreren zulässigen Verzeichnissen sind absolute Pfade erforderlich.

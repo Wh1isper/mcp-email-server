@@ -430,6 +430,11 @@ APPEND, save a failed/unknown submission, or bypass freshly checked effective
 Revocation after SMTP success skips the copy with a warning while preserving
 SMTP success; it never triggers resubmission.
 
+`send_email`, `forward_email` and `send_draft` use spec 04's effective decision,
+never the truthiness of a nullable override. A disabled copy reports `skipped`;
+it says nothing about provider-side archiving. The application copy can retain
+Bcc even though SMTP DATA omits it. A provider copy may lack those recipients.
+
 SMTP delivery and IMAP sent-copy APPEND are independent effects:
 
 ```mermaid
@@ -442,13 +447,17 @@ sequenceDiagram
     alt SMTP known success
       S-->>A: accepted evidence
       A->>A: revalidate sent-copy policy and authority
-      A->>I: append identical logical message to Sent
-      alt APPEND success
-        I-->>A: placement evidence
-        A-->>A: delivered + sent_copy_saved
-      else APPEND failure or unknown
-        I-->>A: failure or ambiguity
-        A-->>A: delivered + sent_copy_failed_or_unknown
+      alt application copy enabled and authorized
+        A->>I: append identical logical message to Sent
+        alt APPEND success
+          I-->>A: placement evidence
+          A-->>A: delivered + sent_copy_saved
+        else APPEND failure or unknown
+          I-->>A: failure or ambiguity
+          A-->>A: delivered + sent_copy_failed_or_unknown
+        end
+      else copy disabled or authority changed
+        A-->>A: delivered + sent_copy_skipped
       end
     else SMTP failure or unknown
       S-->>A: failure or ambiguity

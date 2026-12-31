@@ -96,12 +96,14 @@ test('shows protocol access and PGP decryption before import confirmation', asyn
       name: 'work', full_name: 'Work', email_address: 'work@example.test',
       incoming: { host: 'imap.example.test', port: 993, use_ssl: true, start_ssl: false, verify_ssl: true, user_name: 'work' },
       incoming_secret_source: 'plaintext', outgoing: null, outgoing_secret_source: null,
-      save_to_sent: false, sent_folder_name: null, allow_protocol_commands: true,
+      default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default',
+      save_to_sent: null, sent_folder_name: null, allow_protocol_commands: true,
     },
   }]
   vi.mocked(api.previewImport).mockResolvedValue(plan)
   render(<ImportPanel api={api} onChanged={vi.fn()} />)
   expect(await screen.findByText(/This account allows advanced protocol commands/)).toBeVisible()
+  expect(screen.getByText(/Default \(On\)/)).toBeInTheDocument()
   expect(screen.getByText(/Imported settings allow local PGP\/MIME decryption/)).toBeVisible()
   expect(screen.getByRole('button', { name: 'Import settings' })).toBeDisabled()
 })

@@ -13,6 +13,12 @@ Claude Desktop や Claude Code で手持ちのメールを検索したり、下�
 
 保存したら、`mcp-email-server account test <account> incoming` の `<account>` をアカウントのニックネームに置き換えて実行します。SMTP も設定した場合は `outgoing` も確認します。このテストでメールは送信されません。最後に MCP クライアントで最近のメールを一覧表示します。認証や TLS のエラーは[接続のトラブルシューティング](/ja/troubleshooting/#managed-mode-does-not-start)を参照してください。
 
+**送信済みメールのコピー.** 以下のサーバーで送受信のログイン名が同じ場合、**既定** では IMAP のコピーを追加しません。フォルダーを指定すると既定で保存します。**常に保存** はプロバイダーのコピーに残らない場合がある Bcc の宛先を保持します。**オフ** ではフォルダーを指定しても追加しません。
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+プロバイダーの設定により動作は異なります。`account test work outgoing` は `DATA` を送らないため、保存の確認はできません。
+
 ## Gmail {#gmail}
 
 Google アカウントで 2 段階認証を有効にし、[アプリパスワード](https://support.google.com/accounts/answer/185833)を開いて `mcp-email-server` 用に生成します。個人向け Gmail では IMAP を有効にする操作は不要です。Google Workspace では組織の IMAP と認証ポリシーを確認し、アプリパスワードが表示されない場合は管理者に問い合わせてください。OAuth 専用のポリシーには、このパスワード認証では接続できません。
@@ -22,7 +28,7 @@ Google アカウントで 2 段階認証を有効にし、[アプリパスワー
 | IMAP     | `imap.gmail.com` | 993 TLS                     | Gmail または Workspace のメールアドレス全体 |
 | SMTP     | `smtp.gmail.com` | 465 TLS または 587 STARTTLS | Gmail または Workspace のメールアドレス全体 |
 
-独自ドメインの Workspace でも **Gmail** を選びます。送信したメールが Gmail の送信済みフォルダーに自動で入る場合は、重複を避けるため **「送信済み」にコピーを保存** をオフにします。複数の Gmail アカウントを Claude で使う手順や、Google の OAuth 接続との違いは、[Gmail の IMAP・SMTP ガイド（英語）](/providers/gmail-imap/)を参照してください。クライアント側は [Claude Desktop（英語）](/clients/claude-desktop/) または [Claude Code（英語）](/clients/claude-code/) の手順に沿って設定します。
+独自ドメインの Workspace でも **Gmail** を選びます。複数の Gmail アカウントを Claude で使う手順や、Google の OAuth 接続との違いは、[Gmail の IMAP・SMTP ガイド（英語）](/providers/gmail-imap/)を参照してください。クライアント側は [Claude Desktop（英語）](/clients/claude-desktop/) または [Claude Code（英語）](/clients/claude-code/) の手順に沿って設定します。
 
 ## iCloud メール {#icloud}
 

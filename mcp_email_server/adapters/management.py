@@ -52,6 +52,7 @@ from mcp_email_server.config import (
     compose_legacy_policy_environment,
     delete_settings,
     environment_account_attachment_directories,
+    environment_save_to_sent,
     get_settings,
 )
 from mcp_email_server.emails.classic import ClassicEmailHandler, ImapAuthenticationError
@@ -380,7 +381,7 @@ class LocalManagementBackend:
                 smtp_password=_PREVIEW_REDACTED,
                 imap_user_name=os.getenv("MCP_EMAIL_SERVER_IMAP_USER_NAME", user_name),
                 imap_password=_PREVIEW_REDACTED,
-                save_to_sent=cls._bool_environment("MCP_EMAIL_SERVER_SAVE_TO_SENT", True),
+                save_to_sent=environment_save_to_sent(),
                 sent_folder_name=os.getenv("MCP_EMAIL_SERVER_SENT_FOLDER_NAME"),
                 drafts_mailbox=os.getenv("MCP_EMAIL_SERVER_DRAFTS_MAILBOX"),
                 attachment_source_directories=environment_account_attachment_directories(),

@@ -9,6 +9,12 @@ description: "Gmail, iCloud Mail, Fastmail, QQ Mail, NetEase 등에서 필요한
 
 저장한 뒤 `<account>`를 계정 별칭으로 바꿔 `mcp-email-server account test <account> incoming`을 실행하세요. SMTP도 설정했다면 `outgoing`으로 테스트하세요. 인증은 수행하지만 메일을 보내지는 않습니다. 이후 MCP 클라이언트에서 최근 메시지를 조회하세요. 인증이나 TLS에 실패하면 [연결 문제 해결](/ko/troubleshooting/#managed-mode-does-not-start)을 참고하세요. 인증 정보는 로컬 UI나 CLI 입력 프롬프트에만 입력하세요.
 
+**보낸 메일 사본.** 아래 서버에서 수신 및 발신 로그인 이름이 같으면 **기본값** 은 IMAP 사본을 추가하지 않습니다. 폴더를 지정하면 기본적으로 저장됩니다. **항상 저장** 은 제공업체 사본에서 빠질 수 있는 숨은 참조(Bcc)를 보존합니다. **꺼짐** 은 폴더를 지정해도 앱에서 사본을 저장하지 않습니다.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+제공업체 설정은 다를 수 있습니다. `account test work outgoing`은 `DATA`를 보내지 않으므로 보관 여부를 확인할 수 없습니다.
+
 ## Gmail {#gmail}
 
 Google 계정에서 2단계 인증을 설정하고 앱 비밀번호를 사용할 수 있어야 합니다. Google Workspace는 조직의 IMAP 및 인증 정책을 확인하세요. 개인 Gmail은 IMAP을 별도로 켤 필요가 없습니다.
@@ -20,7 +26,7 @@ Google 계정의 [앱 비밀번호](https://support.google.com/accounts/answer/1
 | IMAP   | `imap.gmail.com` | 993 TLS                   | Gmail 또는 Workspace 이메일 주소 전체 |
 | SMTP   | `smtp.gmail.com` | 465 TLS 또는 587 STARTTLS | Gmail 또는 Workspace 이메일 주소 전체 |
 
-Workspace의 사용자 지정 도메인에는 **Gmail**을 선택하세요. 발신 메일이 Gmail 보낸편지함에 이미 표시된다면 **보낸편지함에 사본 저장**을 꺼서 중복을 방지하세요. [Gmail 연결 가이드](/ko/providers/gmail-imap/)와 Google의 [IMAP](https://support.google.com/mail/answer/7126229)·[SMTP](https://support.google.com/a/answer/176600) 설정을 참고하세요.
+Workspace의 사용자 지정 도메인에는 **Gmail**을 선택하세요. [Gmail 연결 가이드](/ko/providers/gmail-imap/)와 Google의 [IMAP](https://support.google.com/mail/answer/7126229)·[SMTP](https://support.google.com/a/answer/176600) 설정을 참고하세요.
 
 ## iCloud {#icloud}
 

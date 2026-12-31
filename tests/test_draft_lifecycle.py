@@ -32,8 +32,15 @@ from mcp_email_server.application.mutations import (
     UpdateDraftCommand,
 )
 from mcp_email_server.attachment_sources import AttachmentSourcePolicy
+from mcp_email_server.config import EmailSettings
 from mcp_email_server.emails import draft_imap, mime_document
-from mcp_email_server.emails.classic import EmailClient, MetadataProviderObservationError, _append_uid, _ImapAppendMode
+from mcp_email_server.emails.classic import (
+    ClassicEmailHandler,
+    EmailClient,
+    MetadataProviderObservationError,
+    _append_uid,
+    _ImapAppendMode,
+)
 from mcp_email_server.emails.mailbox_roles import resolve_mailbox_role
 from mcp_email_server.emails.mime_document import (
     DraftEdits,
@@ -712,3 +719,34 @@ def test_draft_summary_lists_preserved_inline_parts_and_renumbers_removed_attach
             "content_id": "<picture>",
         }
     ]
+
+
+@pytest.mark.parametrize("override,expected", [(None, "skipped"), (False, "skipped"), (True, "succeeded")])
+async def test_netease_send_draft_obeys_sent_copy_setting(lifecycle_ports, override, expected):
+    ports = lifecycle_ports
+    settings = EmailSettings.init(
+        account_name="primary",
+        full_name="Original",
+        email_address="original@example.test",
+        user_name="original@example.test",
+        password="fixture",
+        imap_host="imap.qiye.163.com",
+        smtp_host="smtp.qiye.163.com",
+        save_to_sent=override,
+    )
+    handler = ClassicEmailHandler(settings)
+    handler.incoming_client = ports.handler.incoming_client
+    handler.outgoing_client = ports.handler.outgoing_client
+    ports.providers.open.return_value = MutationProviderAccess(
+        ports.account, adapter_module.ClassicMutationProvider(handler)
+    )
+    ports.submit.return_value = DeliveryMutationOutcome(
+        tuple(TargetMutationOutcome(address, "succeeded") for address in ("old@example.test", "hidden@example.test")),
+        parse_document(ports.raw),
+        "<original@example.test>",
+    )
+    result = await ports.service.send(DraftTarget("primary", "17", "rev1_original"))
+    assert result.sent_copy.status == expected
+    assert ports.sent_copy.await_count == int(expected == "succeeded")
+    ports.submit.assert_awaited_once()
+    ports.cleanup.assert_awaited_once()

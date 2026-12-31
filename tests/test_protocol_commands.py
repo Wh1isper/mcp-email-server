@@ -329,12 +329,10 @@ async def test_full_prevalidation_precedes_backend_access():
 def test_v5_migration_defaults_off_and_preserves_rows(tmp_path):
     import sqlite3
 
-    from tests.test_managed_catalog import _v3_catalog
+    from tests.test_managed_catalog import _historical_catalog
 
-    catalog = _v3_catalog(tmp_path)
+    catalog = _historical_catalog(tmp_path, 5)
     with closing(sqlite3.connect(catalog.path)) as db:
-        db.executescript(managed_module._SCHEMA_V4_ADDITIONS + managed_module._SCHEMA_V5_ADDITIONS)
-        db.execute("UPDATE schema_metadata SET version = 5")
         db.execute("UPDATE managed_account SET drafts_mailbox = 'Drafts', allowed_mutations_json = '[\"organize\"]'")
         db.commit()
     details = catalog.show_account("alice")
@@ -484,13 +482,9 @@ async def test_imap_receive_cap_precedes_dependency_buffering():
 def test_v6_migration_failure_rolls_back_and_retries(tmp_path, monkeypatch):
     import sqlite3
 
-    from tests.test_managed_catalog import _v3_catalog
+    from tests.test_managed_catalog import _historical_catalog
 
-    catalog = _v3_catalog(tmp_path)
-    with closing(sqlite3.connect(catalog.path)) as db:
-        db.executescript(managed_module._SCHEMA_V4_ADDITIONS + managed_module._SCHEMA_V5_ADDITIONS)
-        db.execute("UPDATE schema_metadata SET version = 5")
-        db.commit()
+    catalog = _historical_catalog(tmp_path, 5)
     original = managed_module._execute_schema
 
     def fail(connection, schema):

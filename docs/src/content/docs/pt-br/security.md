@@ -53,7 +53,7 @@ A seleção entre o modo gerenciado e o legado fica no arquivo auxiliar privado 
 
 A rotação grava um novo valor e só o ativa se a revisão da conta ainda for a mesma. A troca é transacional no SQLite; no macOS, a nova entrada é gravada antes da ativação e uma falha não muda a credencial em uso. O valor antigo fica marcado como `CLEANUP_REQUIRED` até a remoção confirmada. A remoção de uma credencial exige desativar a conta primeiro; o vínculo é desfeito antes da tentativa de exclusão. `config doctor` aponta pendências, e `config cleanup-credentials` limpa até 100 registros por vez, sem excluir vínculos ativos. A exclusão lógica de conta revoga o acesso ao provedor, reserva o apelido e também acompanha a limpeza das credenciais.
 
-O catálogo v3 a v8 migra para v9 em uma transação que valida a origem e o resultado, sem copiar nem resolver segredos. A atualização preserva a configuração e inicia o envio somente pelo endereço principal. Versões antigas não abrem o v9. Pare os processos e faça um backup privado e consistente antes de atualizar; siga as [instruções de migração do catálogo](/pt-br/configuration/#upgrading-a-managed-catalog-to-v9).
+O catálogo v3 a v10 migra para v11 em uma transação que valida a origem e o resultado, sem copiar nem resolver segredos. A atualização preserva a configuração inclusive a opção de cópia em Enviados. Versões antigas não abrem o v11. Pare os processos e faça um backup privado e consistente antes de atualizar; siga as [instruções de migração do catálogo](/pt-br/configuration/#upgrading-a-managed-catalog-to-v9).
 
 ### Limites do sistema de arquivos no Windows {#windows-filesystem-boundary}
 

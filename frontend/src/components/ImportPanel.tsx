@@ -3,6 +3,7 @@ import { Download, RefreshCw } from 'lucide-react'
 
 import { noticeText, useMessages, type Messages, type Notice } from '../i18n/messages'
 
+import { sentCopyLabel } from '../sentCopy'
 import type { ManagementApi } from '../api'
 import type { Endpoint, LegacyAccountSource, LegacyImportPlan, LegacyPolicySource } from '../types'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
@@ -126,7 +127,7 @@ export function ImportPanel({ api, hasLegacySource = true, onChanged, onReloadTa
                     <p><strong>{m.outgoingSource}</strong> {item.source.outgoing ? `${endpointSummary(item.source.outgoing, m)} · ${m.passwordFrom(passwordSourceLabel(item.source.outgoing_secret_source, m))}` : m.notConfigured}</p>
                     <p><strong>{m.senderAddressSource}</strong> {item.source.allowed_from_addresses?.length ? item.source.allowed_from_addresses.map((entry) => m.senderIdentity(entry.address, entry.full_name === '' ? m.noSenderDisplayName : entry.full_name ?? m.useAccountName)).join(', ') : m.primaryAddressOnly}</p>
                     <p className="bounded-text"><strong>{m.attachmentSourceDirectories}</strong> {item.source.attachment_source_directories == null ? m.inheritsDefaults : item.source.attachment_source_directories.join(' · ') || m.localAttachmentsDisabled}</p>
-                    <p><strong>{m.sentCopy}</strong> {item.source.save_to_sent ? item.source.sent_folder_name ?? m.defaultSentFolder : m.off}</p>
+                    <p><strong>{m.sentCopy}</strong> {sentCopyLabel(item.source, m)}{item.source.effective_save_to_sent ? ` · ${item.source.sent_folder_name ?? m.defaultSentFolder}` : null}</p>
                   </div>
                 </details>
               </article>

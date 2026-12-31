@@ -528,24 +528,26 @@ Managed storage uses one exact current schema for account authority, the
 platform-selected secret binding, and the operational projection. On Linux and
 Windows, any copy, snapshot, or backup of this database includes plaintext values
 from `managed_secret`; protect every copy with private access equivalent to the
-original and never treat the catalog as a non-secret database. Schema v3, v4,
-v5, v6, v7, and v8 catalogs migrate automatically to v9 on the first catalog access. The
-transaction preserves accounts, policy, bindings, secrets, and revisions; it adds
-empty per-account sender identity lists. Sources before v8 receive default-disabled local PGP/MIME decryption. Sources before v7 also receive
+original and never treat the catalog as a non-secret database. Catalogs from v3 through v10 migrate automatically to v11 on the first catalog access. The
+transaction preserves accounts, policy, bindings, secrets, and revisions; it preserves existing Sent copy choices and adds empty per-account sender identity lists for versions before v9. Sources before v8 receive default-disabled local PGP/MIME decryption. Sources before v7 also receive
 a nullable To-only address field in the metadata cache. Sources before v6
 receive default-disabled protocol access. Sources before v5 also receive all five global
 mutation grants, inheriting account overrides, and an unset draft mailbox. A v3
 source additionally receives empty account tag mappings and the disabled
-attachment-content policy. Exact schema and invariant checks finish before v9
+attachment-content policy. Exact schema and invariant checks finish before v11
 is recorded; failure leaves the original version intact. Other unsupported
 versions, corrupt storage, and insecure storage fail closed. Legacy TOML,
 environment, and keyring sources remain supported through explicit import. In
 legacy mode, an unavailable or unsafe operational database produces a bounded
 warning and the metadata query uses its bounded IMAP fallback instead.
 
-### Upgrading a managed catalog to v9 {#upgrading-a-managed-catalog-to-v9}
+### Upgrading a managed catalog to v11 {#upgrading-a-managed-catalog-to-v9}
 
-Managed v3/v4/v5/v6/v7/v8 catalogs migrate transactionally to v9. Existing accounts keep their primary sender only. In upgrades from before v7, the To-only cache field
+Managed catalogs from v3 through v10 migrate transactionally to v11. Existing
+`save_to_sent` values stay explicit, even when they match the former default.
+To follow the new recommendation, choose **Default** in the SMTP editor.
+Catalogs older than v10 retain unrestricted local attachment access; new catalogs
+start with it disabled. In upgrades from before v7, the To-only cache field
 starts as unknown and local To queries refetch missing headers. Legacy operational databases at v1 or v6 receive the same
 cache-field migration. Account grants and other configuration remain intact.
 Migration never reads credential values.
@@ -559,7 +561,7 @@ Migration never reads credential values.
 3. Upgrade UI, CLI, and MCP together to the same release, then restart each MCP
    client. Do not leave an older process sharing the newly migrated catalog.
 
-Versions that only understand v3/v4/v5/v6/v7/v8 cannot open v9. Downgrading only the package
+Older versions cannot open v11. Downgrading only the package
 is therefore insufficient: stop the new processes and restore the matching
 pre-upgrade catalog and bootstrap with the older application. This restores
 local configuration to the backup point, not provider-side email effects or
@@ -739,8 +741,35 @@ See [IMAP-only accounts](/guides/#imap-only-accounts) for examples.
 
 ## Saving sent email {#saving-sent-email}
 
-After SMTP delivery, `save_to_sent = true` asks the server to append the sent
-message to an IMAP Sent folder. This is enabled by default.
+In **Outgoing mail (SMTP)**, choose whether the app appends an IMAP copy after
+SMTP accepts a message. This applies to new mail, forwards, and sent drafts.
+
+- **Default** (`null` in JSON; omit the TOML key or unset the environment variable): a custom `sent_folder_name` turns the copy on. Otherwise, the app skips it for the matching accounts below and saves one for other accounts.
+- **Always save** (`true`) requests the app copy even if your provider also archives the message. Use this to keep Bcc recipients or choose a custom folder. Provider copies may omit Bcc.
+- **Off** (`false`) skips the app copy even with a custom folder. It does not change webmail settings.
+
+With matching IMAP and SMTP logins, the app expects automatic archiving at
+`smtp.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qiye.163.com`, `smtp.qq.com`,
+`smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, and `smtp.gmail.com`
+(the last requires `imap.gmail.com`). Hosts and logins are trimmed and compared
+case-insensitively. Host matching is exact. A different relay login or a local
+bridge keeps the app copy on. Provider policies vary; check webmail if a copy is
+missing or appears twice. `account test work outgoing` checks SMTP with `MAIL FROM`
+and `RSET` but sends no `DATA`, so it cannot verify archiving.
+
+`account show work --json` and import preview show the raw `save_to_sent`,
+`effective_save_to_sent`, `default_save_to_sent`, and `save_to_sent_default_reason`
+(`custom_sent_folder`, `provider_auto_saves`, or `app_default`). Use the current
+revision from `account show` in place of `3`:
+
+```bash
+mcp-email-server account update work --expected-revision 3 --clear-save-to-sent
+```
+
+`account add` and `account update` also accept `--save-to-sent` and
+`--no-save-to-sent`. Omit both when adding to follow the default. Omission on
+update preserves the current choice. Use `--clear-sent-folder` to clear an old
+custom destination as well.
 
 The server attempts to detect common folders, including:
 
@@ -948,7 +977,7 @@ after changing legacy TOML.
 | `MCP_EMAIL_SERVER_SMTP_VERIFY_SSL`           | `true`                    | No       | Verify the SMTP TLS certificate.                                                                                                            |
 | `MCP_EMAIL_SERVER_SMTP_USER_NAME`            | Shared username           | No       | SMTP-specific username.                                                                                                                     |
 | `MCP_EMAIL_SERVER_SMTP_PASSWORD`             | Shared password           | No       | Non-empty SMTP-specific password; empty uses shared.                                                                                        |
-| `MCP_EMAIL_SERVER_SAVE_TO_SENT`              | `true`                    | No       | Append sent messages to an IMAP Sent folder.                                                                                                |
+| `MCP_EMAIL_SERVER_SAVE_TO_SENT`              | Provider-aware            | No       | Override the provider-aware IMAP Sent copy (`true` or `false`).                                                                             |
 | `MCP_EMAIL_SERVER_SENT_FOLDER_NAME`          | Auto-detected             | No       | Override the Sent folder name.                                                                                                              |
 | `MCP_EMAIL_SERVER_ACCOUNT_ALLOWED_MUTATIONS` | Inherit global            | No       | CSV grants for the environment-created account; empty means read-only. Omit to inherit; `inherit` is a CLI value, not an environment value. |
 | `MCP_EMAIL_SERVER_DRAFTS_MAILBOX`            | Unique special-use Drafts | No       | Exact existing draft mailbox for the environment-created account; omit for discovery.                                                       |

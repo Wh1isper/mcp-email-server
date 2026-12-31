@@ -168,17 +168,16 @@ backups include plaintext `managed_secret.secret_value` values. Keep every copy
 under protection equivalent to the private original; do not upload, share, or
 treat it as a non-secret account database.
 
-The declared v3/v4/v5/v6/v7/v8-to-v9 catalog migration runs only after the existing catalog
+The v3–v10 to v11 catalog migration runs only after the existing catalog
 and sidecars pass the same private-file checks as a normal managed open. One
-bounded SQLite write transaction validates the exact source schema and adds
-a primary-only sender policy. Sources before v8 also receive default-disabled local PGP/MIME decryption. Sources before v7 also receive
+bounded SQLite write transaction validates the exact source schema, preserves explicit Sent choices and checks all endpoint and binding references. Sources before v9 receive a primary-only sender policy. Sources before v8 also receive default-disabled local PGP/MIME decryption. Sources before v7 also receive
 a nullable To-only projection field. Sources before v6 receive default-disabled
 protocol access. Sources before v5 also receive fixed-five global
 grants, inheriting account overrides, and an unset draft mailbox; v3 additionally
 receives default-disabled attachment content and empty tag mappings. It validates
-the resulting v9 schema and invariants and records version 9 last. It neither
+the resulting v11 schema and invariants and records version 11 last. It neither
 resolves nor copies secret values; failure rolls back without changing the
-advertised source version. Older runtimes reject v9. Stop all catalog users and
+advertised source version. Older runtimes reject v11. Stop all catalog users and
 retain a private, consistent backup before the first new-version open; see
 [managed catalog upgrades](/configuration/#upgrading-a-managed-catalog-to-v9).
 
@@ -645,6 +644,8 @@ Effective permissions and account authority are checked freshly at independent
 effect boundaries. Revoking `send` after SMTP acceptance prevents a subsequent
 Sent copy but never erases delivery success or causes resubmission. `send`
 authorizes only that successful message's Sent copy, not general APPEND.
+An app-created copy retains Bcc recipients in the destination mailbox. See
+[Sent copy settings](/configuration/#saving-sent-email) before choosing a shared folder.
 `organize` cannot expunge unrelated deleted messages. `draft` authorizes only
 `save_draft` with a configured or unique special-use draft destination and fixed
 `\Draft` flag; the caller cannot choose a mailbox or flags. No mailbox is

@@ -77,7 +77,7 @@ class CreateAccountRequest(CatalogTargetRequest):
     name: str = Field(min_length=1, max_length=65535)
     full_name: str = Field(min_length=1, max_length=65535)
     email_address: str = Field(min_length=1, max_length=65535)
-    save_to_sent: bool
+    save_to_sent: bool | None = None
     sent_folder_name: str | None = Field(default=None, max_length=65535)
     incoming: EndpointInput
     outgoing: EndpointInput | None
@@ -105,7 +105,7 @@ class UpdateAccountRequest(CatalogTargetRequest):
     name: str = Field(min_length=1, max_length=65535)
     full_name: str = Field(min_length=1, max_length=65535)
     email_address: str = Field(min_length=1, max_length=65535)
-    save_to_sent: bool
+    save_to_sent: bool | None = None
     sent_folder_name: str | None = Field(default=None, max_length=65535)
     incoming: EndpointInput
     outgoing: EndpointInput | None
@@ -127,6 +127,7 @@ class UpdateAccountRequest(CatalogTargetRequest):
             outgoing=self.outgoing.patch() if self.outgoing is not None else None,
             remove_outgoing=had_outgoing and self.outgoing is None,
             save_to_sent=self.save_to_sent,
+            update_save_to_sent="save_to_sent" in self.model_fields_set,
             sent_folder_name=self.sent_folder_name,
             update_sent_folder=True,
             update_allowed_mutations=True,

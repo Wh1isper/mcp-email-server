@@ -38,6 +38,8 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 ### 旧配置与迁移 {#\_3}
 
+托管目录升级到 v11 会保留已发送副本设置，事务提交前会检查账户、端点和凭据绑定之间的引用。应用副本会保留密送收件人，选择共享目录时请留意谁能读取。
+
 旧模式可以从 TOML、环境变量或系统 Keyring 读取凭据。旧模式 `auto` 在没有可用 Keyring 时可回退到 TOML；这不适用于托管模式。导入先给出不含凭据的预览，并要求用户明确确认，不修改原 TOML 或原 Keyring 条目。失败时保留原运行模式。了解[迁移步骤](/zh/getting-started/#upgrading-to-local-email-app-v2)和[高级配置（英文）](https://mcp-email-server.wh1isper.top/configuration/)。
 
 ## 收件人允许列表 {#recipient-allowlist}

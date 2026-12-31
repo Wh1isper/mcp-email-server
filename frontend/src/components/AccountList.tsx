@@ -3,6 +3,7 @@ import { KeyRound, Mail, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } fro
 import { useMessages } from '../i18n/messages'
 
 import { resolveProvider } from '../providerPresets'
+import { sentCopyLabel } from '../sentCopy'
 import type { AccountSummary } from '../types'
 import { ProviderIcon } from './ProviderIcons'
 
@@ -39,7 +40,7 @@ export function AccountList({ accounts, busy, onAdd, onEdit, onPassword, onToggl
         return (
           <li key={account.name}>
             <article className="account-card" aria-label={account.email_address}>
-              <div className="account-identity"><span className="account-avatar" aria-hidden="true">{provider ? <ProviderIcon provider={provider.id} size={20} /> : <Mail size={20} />}</span><div><h2>{account.email_address}</h2><p>{account.name}</p></div></div>
+              <div className="account-identity"><span className="account-avatar" aria-hidden="true">{provider ? <ProviderIcon provider={provider.id} size={20} /> : <Mail size={20} />}</span><div><h2>{account.email_address}</h2><p>{account.name}</p>{account.has_outgoing ? <p>{m.sentCopy} {sentCopyLabel(account, m)}</p> : null}</div></div>
               <span className={status ? `status-pill ${status === 'paused' ? 'status-muted' : 'status-attention'}` : 'capability'}>{status ? m[status] : account.has_outgoing ? m.receiveAndSend : m.receiveOnly}</span>
               <div className="account-actions">
                 <button type="button" className="secondary with-icon" disabled={busy} onClick={() => onEdit(account.name)}><Pencil size={15} aria-hidden="true" />{m.edit}</button>

@@ -60,7 +60,7 @@ uvx mcp-email-server@latest ui
 
 ## 升级到 Local Email App V2 {#upgrading-to-local-email-app-v2}
 
-V2 已移除 `add_email_account`，没有替代的 MCP 账户管理工具。删除调用它的提示词和自动化，升级后重启客户端以刷新工具列表。旧 TOML 环境仍可按 legacy 模式使用；若要转入托管模式，在界面选择 **导入旧版设置**，先看预览再确认导入。导入不修改原 TOML 或旧 Keyring 条目。已有托管目录升级时，先停止旧进程并保留一致的私密备份，再同时升级 UI、CLI、MCP；不要把只降级 Python 包当成目录回滚。
+V2 已移除 `add_email_account`，没有替代的 MCP 账户管理工具。删除调用它的提示词和自动化，升级后重启客户端以刷新工具列表。旧 TOML 环境仍可按 legacy 模式使用；若要转入托管模式，在界面选择 **导入旧版设置**，先看预览再确认导入。导入不修改原 TOML 或旧 Keyring 条目。托管目录从 v3–v10 升级到 v11 时会保留原有的已发送副本设置。若出现重复副本，请在发件服务器设置中选择 **恢复默认** 并保存。升级时，先停止旧进程并保留一致的私密备份，再同时升级 UI、CLI、MCP；不要把只降级 Python 包当成目录回滚。
 
 ## 运行官方容器镜像 {#run-the-official-container-image}
 

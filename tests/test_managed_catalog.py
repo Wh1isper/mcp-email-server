@@ -109,14 +109,14 @@ def _catalog(tmp_path: Path, store: FakeSecretStore | None = None) -> ManagedCat
     return ManagedCatalog(initialized.path, secret_store=store) if store is not None else initialized
 
 
-def _v3_catalog(tmp_path: Path) -> ManagedCatalog:
-    parent = _private_directory(tmp_path / "managed-v3")
+def _historical_catalog(tmp_path: Path, version: int = 3, *, save: bool = True) -> ManagedCatalog:
+    parent = _private_directory(tmp_path / f"managed-v{version}")
     path = parent / "catalog.sqlite3"
     path.touch(mode=0o600)
     _harden_private_test_file(path)
     with closing(sqlite3.connect(path)) as connection:
-        connection.executescript(managed_module._SCHEMA_V3)
-        connection.execute("INSERT INTO schema_metadata(singleton, version) VALUES (1, 3)")
+        connection.executescript(managed_module._migration_schema(version))
+        connection.execute("INSERT INTO schema_metadata(singleton, version) VALUES (1, ?)", (version,))
         connection.execute(
             """INSERT INTO catalog(
                    id, revision, enable_attachment_download,
@@ -129,8 +129,9 @@ def _v3_catalog(tmp_path: Path) -> ManagedCatalog:
                    enabled, revision, save_to_sent, sent_folder_name, removed_at
                ) VALUES (
                    'account-1', 'local', 'alice', 'alice', 'Alice', 'alice@example.test',
-                   1, 5, 1, 'Sent', NULL
-               )"""
+                   1, 5, ?, 'Sent', NULL
+               )""",
+            (save,),
         )
         connection.execute(
             """INSERT INTO endpoint(
@@ -272,9 +273,18 @@ def test_initialize_rejects_foreign_existing_file_without_modifying_it(tmp_path:
     assert path.read_bytes() == original
 
 
-def test_v3_catalog_migrates_to_v5_without_losing_accounts_policy_or_secrets(tmp_path: Path) -> None:
-    catalog = _v3_catalog(tmp_path)
+@pytest.mark.parametrize("version", range(3, 11))
+@pytest.mark.parametrize("save", [False, True])
+def test_migration_preserves_explicit_sent_copy_accounts_policy_and_secrets(
+    tmp_path: Path, version: int, save: bool
+) -> None:
+    catalog = _historical_catalog(tmp_path, version, save=save)
 
+    with catalog._connection() as connection:
+        assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE managed_account SET save_to_sent = 2")
     assert catalog.catalog_revision() == 7
     policy = catalog.policy()
     assert policy.enable_attachment_download is True
@@ -288,6 +298,9 @@ def test_v3_catalog_migrates_to_v5_without_losing_accounts_policy_or_secrets(tmp
     details = catalog.show_account("alice")
     assert details.revision == 5
     assert details.sent_folder_name == "Sent"
+    assert details.save_to_sent is account.save_to_sent is save
+    assert details.default_save_to_sent and details.effective_save_to_sent is save
+    assert details.save_to_sent_default_reason == "custom_sent_folder"
 
     with closing(sqlite3.connect(catalog.path)) as connection:
         assert connection.execute("SELECT version FROM schema_metadata").fetchone()[0] == managed_module.SCHEMA_VERSION
@@ -296,7 +309,7 @@ def test_v3_catalog_migrates_to_v5_without_losing_accounts_policy_or_secrets(tmp
 
 
 def test_v3_migration_rolls_back_before_advertising_v5(monkeypatch, tmp_path: Path) -> None:
-    catalog = _v3_catalog(tmp_path)
+    catalog = _historical_catalog(tmp_path)
 
     def fail_after_first_addition(connection: sqlite3.Connection, _schema: str) -> None:
         connection.execute(
@@ -1415,59 +1428,40 @@ def test_import_cutover_guard_detects_account_only_credential_drift(tmp_path: Pa
             pytest.fail("stale account authority must not enter the cutover critical section")
 
 
-def _drop_attachment_source_columns(connection: sqlite3.Connection) -> None:
-    connection.execute("ALTER TABLE managed_account DROP COLUMN attachment_source_directories_json")
-    connection.execute("ALTER TABLE catalog DROP COLUMN attachment_source_directories_json")
-    connection.execute("ALTER TABLE catalog DROP COLUMN local_attachment_access")
+def test_v10_migration_rolls_back_column_and_bindings_on_failure(monkeypatch, tmp_path: Path) -> None:
+    catalog = _historical_catalog(tmp_path, 10)
+    rebuild = managed_module._migrate_sent_copy
 
+    def fail_after_changes(connection: sqlite3.Connection) -> None:
+        rebuild(connection)
+        raise RuntimeError("synthetic migration failure")
 
-def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path: Path) -> None:
-    store = FakeSecretStore()
-    catalog = _catalog(tmp_path, store)
-    _add_account(catalog)
-    catalog.set_secret("alice", "incoming", "migration-fixture")
-    revision = catalog.catalog_revision()
-    with closing(sqlite3.connect(catalog.path)) as connection, connection:
-        # Reconstruct the exact v7 catalog shape.
-        _drop_attachment_source_columns(connection)
-        connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
-        connection.execute("ALTER TABLE catalog DROP COLUMN enable_pgp_decryption")
-        connection.execute("UPDATE schema_metadata SET version = 7")
-
-    policy = catalog.policy()
-    assert not policy.enable_pgp_decryption
-    assert policy.revision == revision
-    assert catalog.load_account("alice").incoming.password.get_secret_value() == "migration-fixture"
+    with monkeypatch.context() as scoped, pytest.raises(RuntimeError, match="synthetic migration failure"):
+        scoped.setattr(managed_module, "_migrate_sent_copy", fail_after_changes)
+        catalog.catalog_revision()
     with closing(sqlite3.connect(catalog.path)) as connection:
-        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (managed_module.SCHEMA_VERSION,)
+        connection.row_factory = sqlite3.Row
+        managed_module._validate_managed_schema(connection, managed_module._SCHEMA_V10)
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone()[0] == 10
+    assert catalog.load_account("alice").incoming.password.get_secret_value() == "stored-secret"
 
 
-def test_v8_migration_preserves_account_revision_and_defaults_to_primary(tmp_path: Path) -> None:
-    catalog = _catalog(tmp_path, FakeSecretStore())
-    _add_account(catalog)
-    revision = catalog.show_account("alice").revision
-    with closing(sqlite3.connect(catalog.path)) as connection, connection:
-        _drop_attachment_source_columns(connection)
-        connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
-        connection.execute("UPDATE schema_metadata SET version = 8")
-    account = catalog.show_account("alice")
-    assert account.revision == revision
-    assert account.allowed_from_addresses == ()
+def test_pre_v8_migration_starts_pgp_disabled(tmp_path: Path) -> None:
+    assert not _historical_catalog(tmp_path, 7).policy().enable_pgp_decryption
+
+
+def test_v8_migration_defaults_to_primary(tmp_path: Path) -> None:
+    catalog = _historical_catalog(tmp_path, 8)
+    assert catalog.show_account("alice").allowed_from_addresses == ()
     assert catalog.list_accounts()[0].allowed_from_addresses == ()
 
 
 def test_v9_migration_preserves_legacy_access_but_new_catalog_is_disabled(tmp_path: Path) -> None:
-    catalog = _catalog(tmp_path, FakeSecretStore())
-    _add_account(catalog)
-    catalog.set_secret("alice", "incoming", "migration-fixture")
-    assert catalog.policy().local_attachment_access == "disabled"
-    revision = catalog.catalog_revision()
-    with closing(sqlite3.connect(catalog.path)) as connection, connection:
-        _drop_attachment_source_columns(connection)
-        connection.execute("UPDATE schema_metadata SET version = 9")
+    assert _catalog(tmp_path).policy().local_attachment_access == "disabled"
+    catalog = _historical_catalog(tmp_path, 9)
     policy = catalog.policy()
     assert policy.local_attachment_access == "unrestricted"
     assert policy.attachment_source_directories == ()
-    assert policy.revision == revision
+    assert policy.revision == 7
     assert catalog.show_account("alice").attachment_source_directories is None
     assert catalog.load_account("alice", roles=()).attachment_source_directories is None

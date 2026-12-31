@@ -4,6 +4,8 @@
 
 利用者自身の端末で `uvx mcp-email-server@latest ui` を実行し、認証情報はローカル画面か対話式の端末でのみ入力します。チャットや MCP で認証情報やワンタイムリンクを求めたり共有したりしないでください。V2 では `add_email_account` が削除されました。
 
+送信済みメールのコピー (`save_to_sent`: `null` / `true` / `false`). 以下のサーバーで送受信のログイン名が同じ場合、既定 では IMAP のコピーを追加しません。フォルダーを指定すると既定で保存します。常に保存 はプロバイダーのコピーに残らない場合がある Bcc の宛先を保持します。オフ ではフォルダーを指定しても追加しません。 `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. プロバイダーの設定により動作は異なります。`account test work outgoing` は `DATA` を送らないため、保存の確認はできません。
+
 クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。
 
 新規の管理カタログではローカルファイルを添付できません。ローカル設定で許可したサーバーパスを使い、許可ディレクトリが複数の場合は絶対パスを指定します。

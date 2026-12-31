@@ -328,14 +328,12 @@ def test_migration_preserves_full_default_inheritance_and_existing_rows(tmp_path
     import sqlite3
 
     from mcp_email_server import managed as managed_module
-    from tests.test_managed_catalog import _tag, _v3_catalog
+    from tests.test_managed_catalog import _historical_catalog, _tag
 
-    catalog = _v3_catalog(tmp_path)
+    catalog = _historical_catalog(tmp_path, source_version)
     with closing(sqlite3.connect(catalog.path)) as connection:
         connection.row_factory = sqlite3.Row
         if source_version == 4:
-            connection.executescript(managed_module._SCHEMA_V4_ADDITIONS)
-            connection.execute("UPDATE schema_metadata SET version = 4")
             connection.execute("UPDATE catalog SET enable_attachment_content = 1")
             connection.execute("UPDATE managed_account SET tags_json = ?", (json.dumps([_tag().model_dump()]),))
         connection.commit()
@@ -378,15 +376,11 @@ def test_v5_migration_failure_rolls_back_source_schema_and_can_retry(monkeypatch
     import sqlite3
 
     from mcp_email_server import managed as managed_module
-    from tests.test_managed_catalog import _v3_catalog
+    from tests.test_managed_catalog import _historical_catalog
 
-    catalog = _v3_catalog(tmp_path)
+    catalog = _historical_catalog(tmp_path, source_version)
     with closing(sqlite3.connect(catalog.path)) as connection:
         connection.row_factory = sqlite3.Row
-        if source_version == 4:
-            connection.executescript(managed_module._SCHEMA_V4_ADDITIONS)
-            connection.execute("UPDATE schema_metadata SET version = 4")
-            connection.commit()
         original_schema = managed_module._schema_objects(connection)
     execute_schema = managed_module._execute_schema
 

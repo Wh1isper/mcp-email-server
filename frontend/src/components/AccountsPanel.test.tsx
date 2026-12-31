@@ -64,7 +64,20 @@ test('matches an email-first provider and derives editable connection details', 
 
   await user.click(screen.getByText('Outgoing mail (SMTP)'))
   await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
-  expect(screen.getByLabelText('Outgoing mail server')).toHaveValue('smtp.gmail.com')
+  const host = screen.getByLabelText('Outgoing mail server')
+  expect(host).toHaveValue('smtp.gmail.com')
+  expect(screen.getByRole('radio', { name: 'Default (Off)' })).toBeChecked()
+  expect(screen.getByText(/smtp.gmail.com usually saves/)).toBeVisible()
+  expect(screen.queryByLabelText('Sent folder (optional)')).toBeNull()
+  await user.click(screen.getByRole('radio', { name: 'Always save' }))
+  await user.type(screen.getByLabelText('Sent folder (optional)'), 'Sent Work')
+  await user.click(screen.getByRole('radio', { name: 'Default (On)' }))
+  expect(screen.getByText(/A custom folder/)).toBeVisible()
+  await user.clear(screen.getByLabelText('Sent folder (optional)'))
+  expect(screen.getByRole('radio', { name: 'Default (Off)' })).toBeChecked()
+  await user.clear(host)
+  await user.type(host, '127.0.0.1')
+  expect(screen.getByRole('radio', { name: 'Default (On)' })).toBeChecked()
   await user.type(screen.getByLabelText('Outgoing mail password'), 'temporary-smtp-secret')
   await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
   await user.click(screen.getByRole('checkbox', { name: 'Enable sending' }))
@@ -176,7 +189,8 @@ test('adapts an explicit NetEase selection while retaining an overridden host', 
 test('uses a provider icon for recognized account domains and a neutral avatar otherwise', async () => {
   const api = createMockApi()
   const account = {
-    name: 'work', email_address: 'fiction@pm.me', enabled: true, revision: 3,
+    save_to_sent: null, name: 'work', email_address: 'fiction@pm.me', enabled: true, revision: 3,
+    default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
     has_outgoing: false, incoming_binding: 'ACTIVE' as const, outgoing_binding: null,
   }
   vi.mocked(api.accounts).mockResolvedValue([account, { ...account, name: 'other', email_address: 'fiction@example.test' }])
@@ -338,6 +352,7 @@ test('edits existing account tags and includes them in the update payload', asyn
   const api = createMockApi()
   const account = {
     name: 'work', email_address: 'alice@example.test', enabled: true, revision: 3,
+    default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
     has_outgoing: false, incoming_binding: 'ACTIVE' as const, outgoing_binding: null,
     full_name: 'Alice Example', save_to_sent: true, sent_folder_name: null,
     tags: [{ name: 'todo', keyword: '$label4', description: '', writable: false }],
@@ -377,6 +392,7 @@ test('editing an email address does not silently rename hidden account identity'
     email_address: 'alice@example.test',
     enabled: true,
     revision: 3,
+    default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
     has_outgoing: false,
     incoming_binding: 'ACTIVE' as const,
     outgoing_binding: null,
@@ -411,6 +427,7 @@ test('hides stale account actions when a post-write refresh fails', async () => 
   const api = createMockApi()
   const account = {
     name: 'work', email_address: 'alice@example.test', enabled: true, revision: 3,
+    default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
     has_outgoing: false, incoming_binding: 'ACTIVE' as const, outgoing_binding: null,
     full_name: 'Alice Example', save_to_sent: true, sent_folder_name: null, tags: [],
     incoming: {
@@ -513,6 +530,7 @@ test('editing preserves explicit read-only grants despite global read/write, and
   const api = createMockApi()
   const account = {
     name: 'readonly', email_address: 'read@example.test', enabled: true, revision: 3,
+    default_save_to_sent: true, effective_save_to_sent: true, save_to_sent_default_reason: 'app_default' as const,
     has_outgoing: false, incoming_binding: 'ACTIVE' as const, outgoing_binding: null,
     full_name: 'Read Example', save_to_sent: true, sent_folder_name: null,
     allowed_mutations: [], drafts_mailbox: null, tags: [], allow_protocol_commands: true,

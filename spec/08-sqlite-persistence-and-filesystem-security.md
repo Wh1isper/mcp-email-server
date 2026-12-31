@@ -59,9 +59,9 @@ A new catalog is created at the current exact schema version. Opening:
 - records the new version only after all migration work succeeds;
 - leaves no partially advertised version on rollback or crash.
 
-No startup path silently drops/recreates authoritative tables. Projection-only
-rebuild is explicit and isolated. Schemas v3 through v9 are the declared migration
-sources for v10. Opening a source first validates its exact schema, then uses
+Startup changes authority tables only through the declared migrations. Projection-only
+rebuild is explicit and isolated. Schemas v3 through v10 are the declared migration
+sources for v11. Opening a source first validates its exact schema, then uses
 one bounded `BEGIN IMMEDIATE` transaction. A v3 source first receives the disabled
 attachment-content policy and empty account tag mappings from v4. Sources below
 v5 receive the fixed-five global mutation grants, nullable account overrides that
@@ -77,8 +77,14 @@ in the catalog. All pre-v9 sources receive `managed_account.allowed_from_address
 Version 10 adds the global `local_attachment_access` and non-null JSON root list
 plus a nullable account JSON root list (NULL inherits; an empty list denies).
 Migration initializes the global mode to `unrestricted` and both root lists to
-unset/empty; new catalogs insert `disabled` explicitly. The exact v10 schema and
-invariants are validated before recording version 10 as the final write. Failure or process
+unset/empty; new catalogs insert `disabled` explicitly. Version 11 permits NULL in
+`managed_account.save_to_sent`, alongside explicit 0 and 1. The migration
+rebuilds only the parent table with the same column order. Preserve every old
+value as explicit, including 1, because the old default and an intentional
+choice cannot be distinguished. Disable cascading foreign keys on the migration
+connection before the transaction, check references and exact schema before
+recording version 11 as the final write, and restore enforcement after commit
+or rollback. New accounts may store NULL for the default in spec 04. Failure or process
 interruption rolls back all additions and leaves the original source version
 advertised; account, policy, binding, secret, and projection rows retain their
 identifiers and revisions. Migration does not resolve or copy secret values.
@@ -315,7 +321,7 @@ remain separate operator procedures outside this delivery.
 5. Concurrent initialization/open, application-lock timeout, crash release, and
    SQLite busy timeout behavior is deterministic and bounded on POSIX and native
    Windows.
-6. Exact schemas v3/v4/v5/v6/v7/v8 migrate transactionally to v9 without losing authority or secret rows; rollback never advertises a partially migrated schema, and every other unsupported pre-release version is rejected without mutation.
+6. Exact schemas v3 through v10 migrate transactionally to v11 without losing explicit Sent choices, endpoints, bindings, authority or secret rows; rollback never advertises a partially migrated schema, and every other unsupported pre-release version is rejected without mutation.
 7. External network, system-keyring, and large filesystem work is absent from
    SQLite transaction scopes; Linux secret insertion and binding activation are
    atomic in one bounded transaction.

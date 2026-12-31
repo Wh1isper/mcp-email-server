@@ -26,6 +26,12 @@ that check authenticates without sending a message. Then list recent messages in
 your MCP client. See [connection troubleshooting](/troubleshooting/#managed-mode-does-not-start)
 if authentication or TLS fails. Enter credentials in the local UI or CLI prompt.
 
+**Sent copies.** **Default** skips the extra IMAP copy on matching logins at the hosts below. A custom folder turns it on. **Always save** keeps Bcc recipients, which a provider copy may omit. **Off** skips the app copy even with a custom folder.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+Provider settings vary. `account test work outgoing` sends no `DATA` and cannot verify archiving.
+
 ## Gmail {#gmail}
 
 See the [Gmail IMAP and SMTP guide](/providers/gmail-imap/) for setup, OAuth alternatives, and duplicate Sent copies.
@@ -44,9 +50,7 @@ this password-based setup.
 | IMAP    | `imap.gmail.com` | 993 TLS                 | Full Gmail or Workspace address |
 | SMTP    | `smtp.gmail.com` | 465 TLS or 587 STARTTLS | Full Gmail or Workspace address |
 
-**Notes & verification.** Select **Gmail** for a Workspace custom domain. If
-sends already appear in Gmail's Sent folder, turn off **Save copies
-in Sent** to avoid duplicates. [Google's Gmail client settings](https://support.google.com/mail/answer/7126229)
+**Notes & verification.** Select **Gmail** for a Workspace custom domain. [Google's Gmail client settings](https://support.google.com/mail/answer/7126229)
 and [SMTP settings](https://support.google.com/a/answer/176600) provide more detail.
 Run `mcp-email-server account test <account> incoming`.
 

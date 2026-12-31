@@ -199,6 +199,27 @@ least:
 - relevant request/result limits where configurable;
 - sent-copy behavior and safe fallback choices.
 
+`save_to_sent` is a nullable per-account override for the optional IMAP copy
+(spec 07). True requests an application copy; false skips it. Null means use
+the following default, computed independently of the override:
+
+1. A nonblank `sent_folder_name` enables the copy (`custom_sent_folder`).
+2. Otherwise, matching nonblank incoming and outgoing login names plus an exact
+   SMTP host in `mcp_email_server/sent_copy_defaults.json` disable it
+   (`provider_auto_saves`). A non-null table value also requires that exact IMAP
+   host (Gmail). Compare hosts and login names after trimming and lowercasing.
+3. All other configurations enable it (`app_default`), including an absent
+   outgoing endpoint, a distinct relay login, and loopback hosts.
+
+This is a local recommendation, not evidence of an archive. The backend resolver
+owns the decision. Account details, UI summaries and import previews carry the
+raw `save_to_sent`, `default_save_to_sent`, `effective_save_to_sent` and
+`save_to_sent_default_reason`. Legacy TOML and the environment account preserve
+omission as null through preview and apply. `account add` defaults to null;
+`account update` preserves omission and accepts `--clear-save-to-sent` to reset,
+exclusive with `--save-to-sent` and `--no-save-to-sent`. `account show` exposes
+all four values in text and JSON. Connectivity tests never submit a message.
+
 The global `enable_pgp_decryption` boolean MUST default to `false`. Managed
 mode owns it in the catalog; the revision-checked CLI and loopback policy API/UI
 edit it. Legacy mode composes the stored TOML value with the optional

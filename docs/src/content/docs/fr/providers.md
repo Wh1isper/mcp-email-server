@@ -9,6 +9,12 @@ Dans les tableaux, **TLS** chiffre la connexion dès son ouverture (certains fou
 
 Après l’enregistrement, remplacez `<compte>` par le nom court du compte dans `mcp-email-server account test <compte> incoming`. Si vous avez configuré SMTP, répétez la commande avec `outgoing` : elle s’authentifie sans envoyer de message. Demandez ensuite au client MCP de lister les messages récents. En cas d’échec, consultez le [dépannage](/fr/troubleshooting/). Saisissez les secrets uniquement dans l’interface locale ou à l’invite de votre terminal, jamais dans une conversation ni via MCP.
 
+**Copies des messages envoyés.** Avec le même identifiant sur les serveurs ci-dessous, **Par défaut** évite une copie IMAP supplémentaire, sauf si un dossier est spécifié. **Toujours enregistrer** conserve les destinataires Cci (Bcc) que le fournisseur peut omettre. **Désactivé** empêche la copie même avec un dossier personnalisé.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+Les réglages du fournisseur varient. `account test work outgoing` ne transmet pas de `DATA` et ne vérifie pas l’archivage.
+
 ## Gmail {#gmail}
 
 Activez la validation en deux étapes sur le compte Google, puis générez un [mot de passe d’application](https://support.google.com/accounts/answer/185833) pour `mcp-email-server`. Sur Google Workspace, l’administrateur doit autoriser IMAP et ce mode d’authentification : une politique imposant OAuth seul n’est pas compatible avec cette configuration. Pour un compte Gmail personnel, il n’y a pas d’option IMAP à activer.
@@ -18,7 +24,7 @@ Activez la validation en deux étapes sur le compte Google, puis générez un [m
 | IMAP    | `imap.gmail.com` | 993 TLS                 | Adresse Gmail ou Workspace complète |
 | SMTP    | `smtp.gmail.com` | 465 TLS ou 587 STARTTLS | Adresse Gmail ou Workspace complète |
 
-Pour un domaine Workspace personnalisé, choisissez **Gmail**. Si Gmail classe déjà les messages envoyés, décochez **Conserver une copie dans les messages envoyés** pour éviter les doublons. Voir le [guide Gmail et les possibilités avec OAuth](/fr/providers/gmail-imap/).
+Pour un domaine Workspace personnalisé, choisissez **Gmail**. Voir le [guide Gmail et les possibilités avec OAuth](/fr/providers/gmail-imap/).
 
 ## iCloud {#icloud}
 
