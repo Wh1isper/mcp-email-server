@@ -1,0 +1,22 @@
+name: Native macOS attachment source security
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-attachment-sources:
+    name: Native macOS attachment source security
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+
+      - name: Set up the Python environment
+        uses: ./.github/actions/setup-python-env
+
+      - name: Exercise native no-follow source reads and temporary aliases
+        run: uv run pytest -q tests/test_attachment_sources.py
