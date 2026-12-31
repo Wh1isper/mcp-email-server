@@ -180,7 +180,7 @@ inherits; an explicit list replaces; `[]` means read-only.
 | `draft`    | `save_draft` with fixed destination resolution and `\Draft` flag                           |
 | `organize` | mark-read/unread, `set_email_flags`, `set_email_tags`, move, archive, and `create_mailbox` |
 | `delete`   | `delete_emails` and its scoped deletion/expunge                                            |
-| `send`     | `send_email`, `forward_email`, and narrowly their successful-message Sent copy             |
+| `send`     | `send_email`, `forward_email`, their Sent copy, and `$Forwarded` on a forwarded source     |
 | `append`   | `save_to_mailbox` with caller mailbox and flags                                            |
 
 `get_emails_content(mark_as_read=true)` also requires `organize`; use the
@@ -806,8 +806,9 @@ does not; mislabeled or binary source parts fail with the shared
 `smtp-mime-transport-invalid` and `smtp-binarymime-unsupported` diagnostics
 before `MAIL FROM`.
 
-A forward performs three independent provider effects: the IMAP read of the
-source message, SMTP delivery, and the IMAP Sent copy. Current account authority
+A forward performs four independent provider effects: the IMAP read of the
+source message, SMTP delivery, the IMAP Sent copy, and marking the source as
+`$Forwarded`. Current account authority
 is resolved for each effect. Send capability and recipient policy are checked
 before the source read and again before SMTP; the source sender is also checked
 against the freshly resolved sender policy before SMTP. Sent-copy follows the
@@ -819,6 +820,22 @@ and `sent_copy` outcomes are reported separately under the same rules as
 replayed automatically. The forwarded message's `Message-Id` is reported under
 the same rule: named once the provider accepted the message data, and omitted
 for an ambiguous delivery.
+
+Once SMTP has accepted at least one recipient, the server adds the standard IMAP
+keyword `$Forwarded` (RFC 5788) to the source message, so mail clients that
+support it can show the message as forwarded. No other flag changes, and the
+message is not marked as read. This is part of `send`, needs no `organize` grant,
+and has no setting. `source_mark_status` reports the outcome:
+
+| Value       | Meaning                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `succeeded` | The server accepted the change.                                                                                                                  |
+| `skipped`   | Nothing was changed: the mailbox cannot store the keyword, the source could not be identified safely, or the account's permissions have changed. |
+| `failed`    | The mailbox could not be opened, or the server rejected the change.                                                                              |
+| `unknown`   | The change may or may not have been applied. `reconciliation_needed` is also set.                                                                |
+
+The field is absent when no recipient was accepted. The mark never changes the
+delivery result and is not retried. Do not forward the message again to repair it.
 
 Reading the source message is a mail read. When a sender allowlist is
 configured, a message from a blocked sender is indistinguishable from a missing

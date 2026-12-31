@@ -263,6 +263,9 @@ including when a sender allowlist hides it, the call fails before any SMTP
 session is opened, so a forward is never sent without the attachments it was
 supposed to carry.
 
+After an accepted forward, the source message gets the IMAP keyword `$Forwarded`
+when its mailbox can store it. See [`forward_email`](/tools/#forward_email).
+
 ## Read a long message in chunks {#read-a-long-message-in-chunks}
 
 `get_emails_content` returns at most `max_body_length` characters for each

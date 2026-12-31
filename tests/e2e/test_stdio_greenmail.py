@@ -1368,6 +1368,67 @@ async def test_recipient_globs_against_greenmail(tmp_path: Path, pattern: str) -
             assert _find_message(BOB, "INBOX", f"draft-{subject}") is None
 
 
+@pytest.mark.asyncio
+async def test_forward_marks_only_its_source_under_send_alone_against_greenmail(tmp_path: Path) -> None:
+    """An accepted forward adds $Forwarded to its source and changes nothing else."""
+    _wait_until_ready()
+    run_id = uuid.uuid4().hex
+    mailbox = f"Forward-{run_id}"
+    _ensure_empty_mailboxes(ALICE, [mailbox, "Sent"])
+    _ensure_empty_mailboxes(BOB, ["INBOX"])
+    source_subject, other_subject = f"source-{run_id}", f"other-{run_id}"
+    for subject in (source_subject, other_subject):
+        _append_message_at(
+            ALICE,
+            mailbox,
+            sender=BOB[0],
+            recipient=ALICE[0],
+            subject=subject,
+            body="Synthetic forward source",
+            internal_date=datetime.now(UTC),
+        )
+    source, other = (_find_message(ALICE, mailbox, subject) for subject in (source_subject, other_subject))
+    assert source is not None and other is not None
+    # A keyword already known to the mailbox follows "\*" in GreenMail's PERMANENTFLAGS.
+    with _imap_session(ALICE) as client:
+        assert client.select(mailbox)[0] == "OK"
+        assert client.uid("store", other.uid, "+FLAGS.SILENT", "($label4)")[0] == "OK"
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        CONFIG_TEMPLATE.replace(
+            'allowed_recipients = ["bob@example.test"]',
+            'allowed_recipients = ["bob@example.test"]\nallowed_mutations = ["send"]',
+        )
+    )
+    config_path.chmod(0o600)
+    server_env = _server_environment()
+    server_env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING"})
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")),
+        args=["stdio"],
+        env=server_env,
+        cwd=Path.cwd(),
+    )
+    async with stdio_client(server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
+            await session.initialize()
+            result = await _call_tool(
+                session,
+                "forward_email",
+                {"account_name": "alice", "email_id": source.uid, "to": [BOB[0]], "source_mailbox": mailbox},
+            )
+
+    assert result["delivery"][0]["status"] == "succeeded"
+    assert result["source_mark_status"] == "succeeded"
+    assert result["warnings"] == []
+    _wait_for_message(BOB, "INBOX", f"Fwd: {source_subject}")
+    marked, unmarked = (_find_message(ALICE, mailbox, subject) for subject in (source_subject, other_subject))
+    assert marked is not None and unmarked is not None
+    # GreenMail sets the Recent flag on its own.
+    assert {flag.casefold() for flag in marked.flags} - {r"\recent"} == {"$forwarded"}
+    assert {flag.casefold() for flag in unmarked.flags} - {r"\recent"} == {"$label4"}
+
+
 async def _assert_draft_only_denials(session: ClientSession, grants: list[str] | None, draft: Any) -> None:
     if grants != ["draft"]:
         return

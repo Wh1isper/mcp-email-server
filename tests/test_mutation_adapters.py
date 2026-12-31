@@ -295,6 +295,7 @@ def _forward_source_payload(parts: list[Message] | None = None) -> dict[str, obj
         "date": "Mon, 01 Jul 2026 09:00:00 +0000",
         "body": "---------- Forwarded message ----------\nFrom: author@example.test\n\noriginal body",
         "parts": [] if parts is None else parts,
+        "uidvalidity": 7,
     }
 
 
@@ -339,6 +340,7 @@ async def test_mutation_adapter_threads_allowlist_and_attachment_choice_into_for
     assert source.subject == "Quarterly report"
     assert source.sender == "author@example.test"
     assert source.body_text.endswith("original body")
+    assert source.uidvalidity == 7
     # The provider decides what to retain; the adapter reports exactly what it returned.
     assert [item.byte_size for item in source.parts] == [_forward_wire_size(part)]
     assert source.parts[0].raw_part is part
@@ -462,6 +464,29 @@ async def test_mutation_adapter_submits_forward_body_verbatim_with_reattached_pa
         extra_parts=[part],
         html_body=None,
     )
+
+
+@pytest.mark.asyncio
+async def test_mutation_adapter_marks_the_source_in_the_epoch_it_was_read() -> None:
+    handler = MagicMock()
+    handler.incoming_client.mark_forwarded_with_outcome = AsyncMock(return_value="succeeded")
+    source = ForwardSource("Subject", "author@example.test", "body", (), uidvalidity=7)
+    account = replace(_account(), allowed_mutations=("send",))
+
+    assert await ClassicMutationProvider(handler).mark_forwarded(_forward_command(), source, account) == "succeeded"
+    handler.incoming_client.mark_forwarded_with_outcome.assert_awaited_once_with("42", "Archive", 7)
+
+
+@pytest.mark.asyncio
+async def test_mutation_adapter_denies_the_mark_without_send() -> None:
+    handler = MagicMock()
+    handler.incoming_client.mark_forwarded_with_outcome = AsyncMock()
+    source = ForwardSource("Subject", "author@example.test", "body", (), uidvalidity=7)
+    account = replace(_account(), allowed_mutations=("organize",))
+
+    with pytest.raises(PermissionError):
+        await ClassicMutationProvider(handler).mark_forwarded(_forward_command(), source, account)
+    handler.incoming_client.mark_forwarded_with_outcome.assert_not_awaited()
 
 
 @pytest.mark.asyncio

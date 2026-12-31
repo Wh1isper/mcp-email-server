@@ -644,6 +644,9 @@ Effective permissions and account authority are checked freshly at independent
 effect boundaries. Revoking `send` after SMTP acceptance prevents a subsequent
 Sent copy but never erases delivery success or causes resubmission. `send`
 authorizes only that successful message's Sent copy, not general APPEND.
+After an accepted forward, `send` also adds the fixed keyword `$Forwarded` to
+the source message; other flag and tag changes still require `organize`. In a
+shared mailbox, other users may see that the message was forwarded.
 An app-created copy retains Bcc recipients in the destination mailbox. See
 [Sent copy settings](/configuration/#saving-sent-email) before choosing a shared folder.
 `organize` cannot expunge unrelated deleted messages. `draft` authorizes only

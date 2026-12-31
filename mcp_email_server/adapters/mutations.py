@@ -65,7 +65,7 @@ from mcp_email_server.emails.mime_document import (
     submission_bytes,
     submission_message_id,
 )
-from mcp_email_server.emails.mutation_results import DraftCleanupStatus
+from mcp_email_server.emails.mutation_results import DraftCleanupStatus, SourceMarkStatus
 from mcp_email_server.emails.revision import DraftConflictError, account_fingerprint
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 from mcp_email_server.metadata_index import MetadataIndex, MetadataIndexError
@@ -464,6 +464,7 @@ class ClassicMutationProvider:
                 )
                 for part in source["parts"]
             ),
+            uidvalidity=source["uidvalidity"],
         )
 
     async def fetch_forward_source(
@@ -491,6 +492,21 @@ class ClassicMutationProvider:
         # The application layer already derived the subject and prefixed the
         # caller's note above the composed block: submit both verbatim.
         return await self._submit(command, account, reply_to=None, extra_parts=extra_parts)
+
+    async def mark_forwarded(
+        self,
+        command: ForwardCommand,
+        source: ForwardSource,
+        account: MutationAccountSnapshot,
+    ) -> SourceMarkStatus:
+        self._guard(account, "send", command)
+        return await _bounded_mutation_call(
+            self._handler.incoming_client.mark_forwarded_with_outcome(
+                command.source_email_id,
+                command.source_mailbox,
+                source.uidvalidity,
+            )
+        )
 
     async def save_sent_copy(
         self,

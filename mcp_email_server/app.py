@@ -73,6 +73,7 @@ from mcp_email_server.emails.models import (
 from mcp_email_server.emails.mutation_results import (
     DRAFT_RECONCILE_WARNING,
     DRAFT_REREAD_WARNING,
+    SOURCE_MARK_WARNING,
     AppendMutationResult,
     DraftMutationResult,
     DraftSummary,
@@ -245,6 +246,9 @@ def _tagged_batch_result(outcome: BatchMutationOutcome) -> str:
 
 
 def _send_result(outcome: SendMutationOutcome) -> SendMutationResult:
+    warnings = ["Reconcile provider state before retrying."] if outcome.reconciliation_needed else []
+    if outcome.source_mark_status in ("failed", "unknown"):
+        warnings.append(SOURCE_MARK_WARNING)
     return SendMutationResult(
         delivery=[
             RecipientDelivery(
@@ -262,8 +266,9 @@ def _send_result(outcome: SendMutationOutcome) -> SendMutationResult:
             mailbox=outcome.sent_copy.mailbox,
             detail=outcome.sent_copy.detail if outcome.sent_copy.detail in _PUBLIC_APPEND_DETAILS else None,
         ),
+        source_mark_status=outcome.source_mark_status,
         reconciliation_needed=outcome.reconciliation_needed,
-        warnings=["Reconcile provider state before retrying."] if outcome.reconciliation_needed else [],
+        warnings=warnings,
     )
 
 
@@ -830,7 +835,9 @@ async def send_email(
         "SMTP delivery reports per-recipient succeeded/failed/unknown status and reports the independent "
         "Sent-copy outcome separately; ambiguous effects are not retried automatically. The response names the "
         "delivered message's RFC Message-Id once the provider accepts the message data, and reports no "
-        "identifier for an ambiguous delivery."
+        "identifier for an ambiguous delivery. After an accepted forward the source message gets the IMAP keyword "
+        "$Forwarded where the mailbox can store it; source_mark_status reports that separately and never "
+        "changes the delivery result."
     ),
     annotations=_NONDESTRUCTIVE_REMOTE_MUTATION,
 )

@@ -17,7 +17,7 @@ mutation route. The static MCP catalog does not change with effective grants.
 | `draft`    | `save_draft` only: append composed MIME to the resolved draft mailbox with fixed `\Draft` flag |
 | `organize` | mark-read/unread, approved flags and semantic tags, move, archive, and mailbox creation        |
 | `delete`   | explicit delete and its UID-scoped deletion/expunge effects                                    |
-| `send`     | send/forward SMTP submission and narrowly their successful-message Sent copy                   |
+| `send`     | send/forward SMTP submission, their successful-message Sent copy, and `$Forwarded` on a source |
 | `append`   | general `save_to_mailbox`, including caller-selected mailbox and flags                         |
 
 Organization may use deletion only as a scoped move fallback; it MUST NOT
@@ -480,16 +480,17 @@ delivery evidence.
 
 ### Forward
 
-Forwarding an existing message is a send workflow with one additional preceding
-provider effect. It performs three independent effects, each preceded by a fresh
-resolution of current account authority. Send capability and recipient policy
-are revalidated before the source read and again before SMTP delivery; the
-sent copy follows the pre-existing authority-change rules below, which skip it
-on lifecycle loss while never erasing reported SMTP success:
+Forwarding an existing message is a send workflow with one additional provider
+effect before it and one after it. It performs four independent effects, each
+preceded by a fresh resolution of current account authority. Send capability and
+recipient policy are revalidated before the source read and again before SMTP
+delivery; the sent copy follows the pre-existing authority-change rules below,
+which skip it on lifecycle loss while never erasing reported SMTP success:
 
 1. a bounded IMAP read of the source message in the requested source mailbox;
 2. SMTP delivery of the newly composed message;
-3. the IMAP sent-copy APPEND described above.
+3. the IMAP sent-copy APPEND described above;
+4. a UID STORE adding only `$Forwarded` to the source message.
 
 A forward is a submission: the workflow MUST reject an account without send
 capability before the source read performs any provider I/O. That precondition
@@ -536,6 +537,28 @@ the recipient allowlist before any provider effect. Delivery and sent-copy
 outcomes are represented independently under the rules above; an ambiguous SMTP
 outcome is `unknown`, sets `reconciliation_needed`, and is never automatically
 replayed.
+
+RFC 5788 section 3.4.2 assigns `$Forwarded` to the client that successfully
+forwards a message. The mark runs once, after the sent copy and regardless of its
+outcome, when SMTP accepted at least one recipient. It never runs for a failed or
+wholly unknown delivery, or once the caller has cancelled. It is a narrow part of
+`send`, like the Sent copy: only the message just forwarded, only this fixed
+keyword, only added. It authorizes no other flag or tag change, which remains
+`organize`. There is no setting.
+
+Reopen current authority and require the incoming endpoint identity of the source
+read; recheck lifecycle, `send`, recipient and sender policy again immediately
+before STORE. SELECT must report the UIDVALIDITY of that read; a missing value
+never matches. If PERMANENTFLAGS is present, it must list `$Forwarded` or `\*`,
+because a server may acknowledge and ignore other keywords; if it is absent, RFC
+3501 section 6.3.1 permits the STORE unless SELECT reported READ-ONLY. When any
+of these conditions is not met, the mark is `skipped` without a STORE.
+
+`source_mark_status` reports `succeeded`, `skipped`, `failed`, or `unknown`
+without changing delivery or sent-copy evidence, and is absent when no recipient
+was accepted. `failed` and `unknown` add a warning not to forward again; `unknown`
+also sets `reconciliation_needed`. The STORE is not retried. A succeeded or
+unknown mark invalidates the source mailbox projection.
 
 ## Authority Changes Between Effects
 
@@ -640,7 +663,7 @@ response schemas and removed `html` switch are owned by spec 10.
     transfer encoding, NUL, bare line endings, and overlong DATA lines fail
     before `MAIL`, `RCPT`, or `DATA` without MIME
     rewriting or automatic replay.
-13. Forward executes source read, SMTP delivery, and sent copy as three
+13. Forward executes source read, SMTP delivery, sent copy, and source mark as four
     independent effects with authority revalidated before each. Tests prove that a
     send-incapable account performs no provider I/O, that a failed, denied, or
     allowlist-blocked source read aborts before any SMTP session opens, that a
@@ -650,7 +673,10 @@ response schemas and removed `html` switch are owned by spec 10.
     source is re-attached without its envelope headers, that re-attached parts
     preserve source MIME type and parameters, that forwarded-part size evidence
     includes SMTP CRLF expansion, and that an existing `Fwd:` subject prefix is
-    not duplicated.
+    not duplicated. Tests also prove that an accepted forward adds only
+    `$Forwarded` under `send` alone, that no STORE follows an unaccepted delivery,
+    a changed or missing UIDVALIDITY, an unsupported keyword, or withdrawn
+    authority, and that a failed or unknown mark preserves delivery without replay.
 14. Tag mutation tests prove add, per-message replacement, empty replacement,
     multiple UIDs, non-writable rejection, and preservation of system,
     read-only, and unknown keywords with the same effect evidence and metadata

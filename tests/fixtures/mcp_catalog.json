@@ -1699,6 +1699,25 @@
                         "default": null,
                         "title": "Draft Cleanup Status"
                     },
+                    "source_mark_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "succeeded",
+                                    "skipped",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Outcome of marking the forwarded source as $Forwarded; present only for an accepted forward.",
+                        "title": "Source Mark Status"
+                    },
                     "reconciliation_needed": {
                         "title": "Reconciliation Needed",
                         "type": "boolean"
@@ -1729,7 +1748,7 @@
         },
         {
             "name": "forward_email",
-            "description": "Forward an existing message to new recipients using the specified account. The source message is read over IMAP first: if it cannot be read, the call fails before any SMTP session is opened, so a forward is never delivered without the content it was supposed to carry. The subject is derived from the source as 'Fwd: <original subject>' without stacking a second prefix, the caller's note is placed above a plain-text forwarded block re-composed from the source's parsed text body, and the source's attachments are re-attached with their original MIME types unless include_attachments is false. Partial or ambiguous SMTP delivery reports per-recipient succeeded/failed/unknown status and reports the independent Sent-copy outcome separately; ambiguous effects are not retried automatically. The response names the delivered message's RFC Message-Id once the provider accepts the message data, and reports no identifier for an ambiguous delivery.",
+            "description": "Forward an existing message to new recipients using the specified account. The source message is read over IMAP first: if it cannot be read, the call fails before any SMTP session is opened, so a forward is never delivered without the content it was supposed to carry. The subject is derived from the source as 'Fwd: <original subject>' without stacking a second prefix, the caller's note is placed above a plain-text forwarded block re-composed from the source's parsed text body, and the source's attachments are re-attached with their original MIME types unless include_attachments is false. Partial or ambiguous SMTP delivery reports per-recipient succeeded/failed/unknown status and reports the independent Sent-copy outcome separately; ambiguous effects are not retried automatically. The response names the delivered message's RFC Message-Id once the provider accepts the message data, and reports no identifier for an ambiguous delivery. After an accepted forward the source message gets the IMAP keyword $Forwarded where the mailbox can store it; source_mark_status reports that separately and never changes the delivery result.",
             "inputSchema": {
                 "properties": {
                     "account_name": {
@@ -1953,6 +1972,25 @@
                         ],
                         "default": null,
                         "title": "Draft Cleanup Status"
+                    },
+                    "source_mark_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "succeeded",
+                                    "skipped",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Outcome of marking the forwarded source as $Forwarded; present only for an accepted forward.",
+                        "title": "Source Mark Status"
                     },
                     "reconciliation_needed": {
                         "title": "Reconciliation Needed",
@@ -3143,6 +3181,25 @@
                         ],
                         "default": null,
                         "title": "Draft Cleanup Status"
+                    },
+                    "source_mark_status": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "succeeded",
+                                    "skipped",
+                                    "failed",
+                                    "unknown"
+                                ],
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "default": null,
+                        "description": "Outcome of marking the forwarded source as $Forwarded; present only for an accepted forward.",
+                        "title": "Source Mark Status"
                     },
                     "reconciliation_needed": {
                         "title": "Reconciliation Needed",

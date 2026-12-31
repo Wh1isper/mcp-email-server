@@ -106,7 +106,7 @@ Les modifications exigent la catégorie effective dans `allowed_mutations`, en p
 
 La révision d’un brouillon identifie le compte, le dossier et la version du message ; elle ne confère aucun droit. `update_draft` exige `draft` et `delete`, et `send_draft` exige `send` et `delete`. En cas de remise SMTP partielle ou incertaine, le brouillon est conservé. Vérifiez le résultat avant de réessayer.
 
-- `send` autorise aussi la copie du même message dans les envois après acceptation par SMTP, mais pas les autres commandes IMAP `APPEND`. L’autorisation est revérifiée avant cette copie : la révoquer peut empêcher la copie, sans annuler l’envoi ni le relancer.
+- `send` autorise aussi la copie du même message dans les envois après acceptation par SMTP, mais pas les autres commandes IMAP `APPEND`. L’autorisation est revérifiée avant cette copie : la révoquer peut empêcher la copie, sans annuler l’envoi ni le relancer. Après un transfert accepté, `send` ajoute aussi le mot-clé fixe `$Forwarded` au message d’origine ; les autres changements d’indicateurs et d’étiquettes exigent toujours `organize`. Dans une boîte partagée, d’autres personnes peuvent voir que le message a été transféré.
 - `organize` n’autorise pas la purge de messages sans rapport avec l’opération. La création d’un dossier exige l’appel explicite à `create_mailbox` ; les autres outils ne devinent ni ne créent de destination.
 
 ### Changement de comportement lors de la mise à jour {#recipient-policy-upgrade-note}

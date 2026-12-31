@@ -54,7 +54,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
-from mcp_email_server.emails.mutation_results import DraftMutationResult
+from mcp_email_server.emails.mutation_results import SOURCE_MARK_WARNING, DraftMutationResult, SourceMarkStatus
 from mcp_email_server.emails.revision import DraftConflictError
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
@@ -1117,6 +1117,29 @@ async def test_forward_tool_reports_partial_delivery_and_sent_copy_separately() 
     ]
     assert (result.sent_copy.status, result.sent_copy.mailbox) == ("failed", "Sent")
     assert result.reconciliation_needed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "warned"), [("succeeded", False), ("skipped", False), ("failed", True), ("unknown", True)]
+)
+async def test_forward_tool_reports_the_source_mark_without_inviting_a_resend(
+    status: SourceMarkStatus, warned: bool
+) -> None:
+    command_handler = AsyncMock(
+        return_value=SendMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", "succeeded"),),
+            SentCopyMutationOutcome("skipped"),
+            source_mark_status=status,
+        )
+    )
+    with patch("mcp_email_server.app.forward_email_command", command_handler):
+        result = await forward_email("test_account", "12345", ["recipient@example.test"])
+
+    assert result.delivery[0].status == "succeeded"
+    assert result.model_dump()["source_mark_status"] == status
+    assert (SOURCE_MARK_WARNING in result.warnings) is warned
+    assert result.reconciliation_needed is (status == "unknown")
 
 
 @pytest.mark.asyncio

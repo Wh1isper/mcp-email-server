@@ -101,7 +101,13 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
-from mcp_email_server.emails.revision import account_fingerprint, observe_revision, selected_uidvalidity
+from mcp_email_server.emails.mutation_results import SourceMarkStatus
+from mcp_email_server.emails.revision import (
+    account_fingerprint,
+    observe_revision,
+    permits_keyword,
+    selected_uidvalidity,
+)
 from mcp_email_server.log import log_safe_failure, logger
 
 # GB2312 labels decode as GB18030, including in encoded-word headers (see charsets).
@@ -124,6 +130,7 @@ MAX_TOTAL_ATTACHMENT_BYTES = APPLICATION_LIMITS.total_attachment_bytes
 # the compose byte limit guarantees any truncated forward body already exceeds that
 # limit and is rejected by application validation instead of being sent shortened.
 FORWARD_SOURCE_BODY_WINDOW = APPLICATION_LIMITS.body_bytes + 1
+FORWARDED_KEYWORD = "$Forwarded"
 _HIGH_BIT_OCTET = re.compile(rb"[\x80-\xff]")
 _METADATA_FETCH_ROW = re.compile(rb"(?:\* )?([0-9]+) FETCH\b", re.IGNORECASE)
 _FETCH_ATOM = rb'[^ ()\[\]{}"\x00-\x1f\x7f]+'
@@ -3424,9 +3431,10 @@ class EmailClient:
 
         Returns:
             ``subject``, ``from``, ``recipients`` and ``date`` from the source headers,
-            ``body`` holding the complete composed forwarded-message block, and
+            ``body`` holding the complete composed forwarded-message block,
             ``parts`` holding the source's attachment parts normalized for
-            re-attachment (empty when ``include_attachments`` is False).
+            re-attachment (empty when ``include_attachments`` is False), and
+            ``uidvalidity`` observed by this read (None when not reported).
 
         Raises:
             ValueError: The UID is malformed, the message is missing or blocked, the
@@ -3506,6 +3514,7 @@ class EmailClient:
                     email_data["from"], recipients, date, email_data["subject"], email_data["body"]
                 ),
                 "parts": parts,
+                "uidvalidity": selected_uidvalidity(select_response),
             }
         finally:
             try:
@@ -4464,6 +4473,44 @@ class EmailClient:
         finally:
             await _best_effort_imap_logout(imap)
         return BatchMutationOutcome(tuple(outcomes))
+
+    async def mark_forwarded_with_outcome(
+        self,
+        email_id: str,
+        mailbox: str,
+        uidvalidity: int | None,
+    ) -> SourceMarkStatus:
+        """Add only $Forwarded (RFC 5788) to a source read under ``uidvalidity``.
+
+        ``skipped`` means no STORE was sent: the UID may name another message, the
+        mailbox cannot keep the keyword, or authority was withdrawn.
+        """
+        validate_imap_uid(email_id)
+        if uidvalidity is None:
+            return "skipped"
+        imap = await self._connect_imap()
+        try:
+            await _imap_login(imap, self.email_server.user_name, self.email_server.password.get_secret_value())
+            await _send_imap_id(imap)
+            select_response = await imap.select(_quote_mailbox(mailbox))
+            _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
+            if selected_uidvalidity(select_response) != uidvalidity:
+                return "skipped"
+            if not permits_keyword(select_response, FORWARDED_KEYWORD):
+                return "skipped"
+            try:
+                self._check_mutation_authority()
+            except PermissionError:
+                return "skipped"
+            try:
+                response = await imap.uid("store", email_id, "+FLAGS.SILENT", f"({FORWARDED_KEYWORD})")
+            except (asyncio.CancelledError, Exception):
+                # A graceful logout would first wait for the unanswered STORE.
+                _discard_metadata_imap(imap)
+                return "unknown"
+            return _imap_effect_status(response)
+        finally:
+            await _best_effort_imap_logout(imap)
 
     async def mark_emails_as_read_with_outcome(
         self,

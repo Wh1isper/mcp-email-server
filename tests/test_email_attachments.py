@@ -1383,7 +1383,7 @@ class TestFetchForwardSource:
         mock_imap._client_task.set_result(None)
         mock_imap.wait_hello_from_server = AsyncMock()
         mock_imap.login = AsyncMock(return_value=MagicMock(result="OK", lines=[]))
-        mock_imap.select = AsyncMock(return_value=("OK", [b"1"]))
+        mock_imap.select = AsyncMock(return_value=("OK", [b"1 EXISTS", b"OK [UIDVALIDITY 7] UIDs valid"]))
         mock_imap.logout = AsyncMock()
         return mock_imap
 
@@ -1406,7 +1406,8 @@ class TestFetchForwardSource:
     async def test_returns_headers_body_and_parts(self, email_client):
         result = await self._run(email_client, _build_forward_source_email())
 
-        assert set(result) == {"subject", "from", "recipients", "date", "body", "parts"}
+        assert set(result) == {"subject", "from", "recipients", "date", "body", "parts", "uidvalidity"}
+        assert result["uidvalidity"] == 7
         assert result["subject"] == "Quarterly package"
         assert result["from"] == "Sender Name <sender@example.com>"
         assert result["recipients"] == ["rcpt@example.com", "cc@example.com"]

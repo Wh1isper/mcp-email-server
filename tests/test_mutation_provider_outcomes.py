@@ -123,6 +123,117 @@ async def test_set_email_tags_adds_or_removes_keywords_with_silent_store(
     imap.select.assert_awaited_once_with('"Archive"')
 
 
+_EPOCH = b"OK [UIDVALIDITY 7] UIDs valid"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "permanent_flags",
+    [
+        [rb"OK [PERMANENTFLAGS (\Seen \*)] Limited"],
+        [rb"OK [PERMANENTFLAGS (\Seen $forwarded)] Limited"],
+        # aioimaplib delivers "(\* $Work)" and "(\* \Seen)" in this form.
+        [rb"OK [PERMANENTFLAGS (\$Work)] Limited"],
+        [rb"OK [PERMANENTFLAGS (\\Seen)] Limited"],
+        [],
+    ],
+    ids=["new-keywords", "listed", "wildcard-before-keyword", "wildcard-before-flag", "not-reported"],
+)
+async def test_mark_forwarded_adds_only_the_forwarded_keyword(email_server, permanent_flags: list[bytes]) -> None:
+    client = EmailClient(email_server)
+    imap = _imap()
+    imap.select.return_value = ("OK", [_EPOCH, *permanent_flags])
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await client.mark_forwarded_with_outcome("8", "Archive", 7) == "succeeded"
+
+    imap.select.assert_awaited_once_with('"Archive"')
+    imap.uid.assert_awaited_once_with("store", "8", "+FLAGS.SILENT", "($Forwarded)")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "select_lines",
+    [
+        [_EPOCH, rb"OK [PERMANENTFLAGS (\Seen \Answered)] Limited"],
+        [_EPOCH, b"OK [PERMANENTFLAGS ()] No permanent flags permitted"],
+        [_EPOCH, b"[READ-ONLY] SELECT completed"],
+        [b"OK [UIDVALIDITY 8] UIDs valid"],
+        [],
+    ],
+    ids=["keyword-unsupported", "no-permanent-flags", "read-only", "epoch-changed", "epoch-not-reported"],
+)
+async def test_mark_forwarded_skips_without_store(email_server, select_lines: list[bytes]) -> None:
+    client = EmailClient(email_server)
+    imap = _imap()
+    imap.select.return_value = ("OK", select_lines)
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await client.mark_forwarded_with_outcome("8", "INBOX", 7) == "skipped"
+
+    imap.uid.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_mark_forwarded_skips_an_unbound_source_before_connect(email_server) -> None:
+    client = EmailClient(email_server)
+    connect = AsyncMock()
+    with patch.object(client, "_connect_imap", connect):
+        assert await client.mark_forwarded_with_outcome("8", "INBOX", None) == "skipped"
+
+    connect.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_mark_forwarded_rechecks_authority_immediately_before_store(email_server) -> None:
+    client = EmailClient(email_server)
+    imap = _imap()
+    imap.select.return_value = ("OK", [_EPOCH])
+
+    def revoked_after_select() -> None:
+        imap.select.assert_awaited_once()
+        raise PermissionError("revoked")
+
+    client.mutation_guard = revoked_after_select
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await client.mark_forwarded_with_outcome("8", "INBOX", 7) == "skipped"
+
+    imap.uid.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_mark_forwarded_releases_a_connection_with_an_unanswered_store(email_server) -> None:
+    client = EmailClient(email_server)
+    imap = _imap()
+    imap.select.return_value = ("OK", [_EPOCH])
+    imap.uid.side_effect = ConnectionError("lost after write")
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await client.mark_forwarded_with_outcome("8", "INBOX", 7) == "unknown"
+
+    assert imap.protocol is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("store", "expected"),
+    [
+        ({"return_value": ("NO", [b"provider detail"])}, "failed"),
+        ({"return_value": ("BYE", [])}, "unknown"),
+        ({"side_effect": ConnectionError("lost after write")}, "unknown"),
+        ({"side_effect": asyncio.CancelledError()}, "unknown"),
+    ],
+)
+async def test_mark_forwarded_classifies_store_evidence_without_replay(
+    email_server, store: dict[str, object], expected: str
+) -> None:
+    client = EmailClient(email_server)
+    imap = _imap()
+    imap.select.return_value = ("OK", [_EPOCH])
+    imap.uid = AsyncMock(**store)
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await client.mark_forwarded_with_outcome("8", "INBOX", 7) == expected
+
+    assert imap.uid.await_count == 1
+
+
 @pytest.mark.asyncio
 async def test_set_email_tags_rejects_empty_tags_before_connect(email_server) -> None:
     client = EmailClient(email_server)

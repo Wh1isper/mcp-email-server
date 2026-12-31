@@ -177,7 +177,7 @@ Jede Adresse in An, CC und BCC muss passen. Der Vergleich ignoriert Groß- und K
 
 Eine Entwurfsrevision ist an Konto, Ordner und Nachrichtenversion gebunden und erteilt keine Berechtigungen. `update_draft` benötigt `draft` und `delete`, `send_draft` benötigt `send` und `delete`. Bei teilweiser oder unklarer SMTP-Zustellung bleibt der Entwurf erhalten. Prüfen Sie den Versandstatus vor einem erneuten Versuch.
 
-- `send` erlaubt nach bestätigter SMTP-Annahme die Kopie genau dieser Nachricht in „Gesendet“, aber kein allgemeines `APPEND`. Ein Entzug nach der SMTP-Annahme kann die spätere Kopie verhindern, macht die Zustellung aber nicht rückgängig und löst keinen erneuten Versand aus.
+- `send` erlaubt nach bestätigter SMTP-Annahme die Kopie genau dieser Nachricht in „Gesendet“, aber kein allgemeines `APPEND`. Ein Entzug nach der SMTP-Annahme kann die spätere Kopie verhindern, macht die Zustellung aber nicht rückgängig und löst keinen erneuten Versand aus. Nach einer angenommenen Weiterleitung setzt `send` außerdem das feste Schlüsselwort `$Forwarded` an der Ausgangsnachricht; andere Änderungen an Flags und Tags erfordern weiterhin `organize`. In einem gemeinsamen Postfach können andere sehen, dass die Nachricht weitergeleitet wurde.
 - `organize` erlaubt nur die gezielten Operationen, nicht das endgültige Löschen fremder vorgemerkter Nachrichten. Ein neuer Ordner entsteht nur über das ausdrücklich aufgerufene `create_mailbox`, nicht durch andere Arbeitsabläufe.
 
 Der Server prüft Rechte und Kontoautorität an getrennten Änderungsgrenzen erneut. Weitere Zuordnungen stehen unter [Berechtigungen konfigurieren](/de/configuration/#mail-mutation-permissions) und [Berechtigungen der MCP-Werkzeuge](/de/tools/#mail-mutation-permissions).
