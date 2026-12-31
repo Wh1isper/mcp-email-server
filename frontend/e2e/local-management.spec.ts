@@ -449,6 +449,9 @@ test('real browser keeps selected enterprise settings and matches email-first Gm
     await page.getByText('Outgoing mail (SMTP)', { exact: true }).click()
     await page.getByRole('checkbox', { name: 'Enable sending' }).check()
     await expect(page.getByLabel('Outgoing mail server')).toHaveValue('smtp.qiye.aliyun.com')
+    await expect(page.getByRole('radio', { name: 'Default (Off)' })).toBeChecked()
+    await page.getByRole('radio', { name: 'Always save' }).check()
+    await expect(page.getByLabel('Sent folder (optional)')).toBeVisible()
     expect(requests.slice(startingRequestCount)).toEqual([])
 
     await password.fill(incomingSecret)
@@ -456,6 +459,13 @@ test('real browser keeps selected enterprise settings and matches email-first Gm
     await page.getByRole('button', { name: 'Add account' }).click()
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(picker).toHaveCount(0)
+    await expect(page.getByText(/You may get two copies/)).toBeVisible()
+    await page.getByRole('button', { name: 'Use default' }).click()
+    await expect(page.getByRole('radio', { name: 'Default (Off)' })).toBeChecked()
+    await expect(page.getByLabel('Sent folder (optional)')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Sent copy: Default (Off)')).toBeVisible()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(page.getByRole('link', { name: 'Alibaba Mail setup guide' })).toHaveAttribute('href', 'https://mcp-email-server.wh1isper.top/providers/#aliyun-mail')
     expect(requests.every((url) => new URL(url).origin === new URL(launchUrl).origin)).toBe(true)
   } finally {

@@ -1,11 +1,13 @@
 """Tests for the save_to_sent feature."""
 
 import asyncio
+import json
 from dataclasses import replace
 from email.headerregistry import Address, AddressHeader
 from email.mime.text import MIMEText
 from email.parser import BytesParser
 from email.policy import default
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -97,8 +99,8 @@ def email_settings_default_sent_folder():
 class TestEmailSettingsSaveToSent:
     """Tests for save_to_sent config options."""
 
-    def test_save_to_sent_default_true(self):
-        """Test that save_to_sent defaults to True."""
+    def test_save_to_sent_defaults_to_automatic(self):
+        """Unknown providers keep an application copy by default."""
         settings = EmailSettings(
             account_name="test",
             full_name="Test",
@@ -106,7 +108,8 @@ class TestEmailSettingsSaveToSent:
             incoming=EmailServer(user_name="test", password="pass", host="imap.test.com", port=993),
             outgoing=EmailServer(user_name="test", password="pass", host="smtp.test.com", port=465),
         )
-        assert settings.save_to_sent is True
+        assert settings.save_to_sent is None
+        assert settings.sent_copy == (True, True, "app_default")
 
     def test_sent_folder_name_default_none(self):
         """Test that sent_folder_name defaults to None."""
@@ -807,3 +810,41 @@ class TestHandlerErrorHandling:
                 mock_send.assert_called_once()
                 # Append was attempted
                 mock_append.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "case", json.loads((Path(__file__).parents[1] / "frontend/src/test/sentCopyCases.json").read_text(encoding="utf-8"))
+)
+@pytest.mark.parametrize("override", [None, True, False])
+def test_sent_copy_matches_editor_preview(case, override):
+    settings = EmailSettings.init(
+        account_name="primary",
+        full_name="Alice",
+        email_address="alice@example.test",
+        user_name="alice",
+        password="fixture",
+        imap_host=case.get("imap", "imap.example.test"),
+        smtp_host=case["smtp"],
+        smtp_user_name=case.get("user"),
+        sent_folder_name=case.get("folder"),
+        save_to_sent=override,
+    )
+    default_enabled = case["reason"] != "provider_auto_saves"
+    effective = default_enabled if override is None else override
+    assert settings.sent_copy == (effective, default_enabled, case["reason"])
+    assert ClassicEmailHandler(settings).save_to_sent is effective
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override,expected", [(None, False), (False, False), (True, True)])
+async def test_netease_send_email_appends_only_with_override(email_settings_with_save_to_sent, override, expected):
+    settings = email_settings_with_save_to_sent
+    settings.outgoing.host = "smtp.163.com"
+    settings.sent_folder_name = None
+    settings.save_to_sent = override
+    handler = ClassicEmailHandler(settings)
+    handler.outgoing_client.send_email = AsyncMock(return_value=MIMEText("Test body"))
+    handler.outgoing_client.append_to_sent = AsyncMock()
+    await handler.send_email(recipients=["recipient@example.test"], subject="Test", body="Test body")
+    handler.outgoing_client.send_email.assert_awaited_once()
+    assert handler.outgoing_client.append_to_sent.await_count == int(expected)

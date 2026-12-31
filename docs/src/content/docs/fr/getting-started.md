@@ -90,7 +90,7 @@ Les comptes TOML restent disponibles en mode `legacy`. Pour passer au mode gér�
 
 ### Mettre à jour un catalogue géré {#upgrading-an-existing-managed-catalog}
 
-Au premier accès de la nouvelle application, les catalogues v3 à v8 migrent vers la v9. Les paramètres sont conservés et seule l’adresse principale de chaque compte est autorisée à l’envoi par défaut. Arrêtez les anciens processus, gardez une sauvegarde privée et cohérente, puis mettez à jour l’interface, le CLI et le serveur MCP ensemble. Un ancien exécutable ne lit pas la v9 : rétrograder le paquet ne restaure pas le catalogue. Les installations historiques TOML ou par variables d’environnement ne basculent pas automatiquement. Voir la [procédure de migration vers la v9](/fr/configuration/#upgrading-a-managed-catalog-to-v9).
+Au premier accès de la nouvelle application, les catalogues v3 à v10 migrent vers la v11. Les paramètres sont conservés y compris le choix d’enregistrer ou non une copie des messages envoyés. Arrêtez les anciens processus, gardez une sauvegarde privée et cohérente, puis mettez à jour l’interface, le CLI et le serveur MCP ensemble. Un ancien exécutable ne lit pas la v11 : rétrograder le paquet ne restaure pas le catalogue. Les installations historiques TOML ou par variables d’environnement ne basculent pas automatiquement. Voir la [procédure de migration vers la v11](/fr/configuration/#upgrading-a-managed-catalog-to-v9).
 
 Si vos messages utilisent OpenPGP/MIME, consultez le [déchiffrement local PGP/MIME](/fr/configuration/#local-pgpmime-decryption), facultatif et réservé à stdio.
 

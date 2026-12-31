@@ -9,6 +9,12 @@ Nas tabelas, **TLS** significa que a conexão é criptografada desde o início (
 
 Depois de salvar, execute `mcp-email-server account test <account> incoming`, substituindo `<account>` pelo apelido da conta. Se configurou SMTP, teste também com `outgoing`: esse comando autentica sem enviar mensagens. Em seguida, peça ao cliente MCP que liste as mensagens recentes. Se a autenticação ou o TLS falhar, consulte [Solução de problemas](/pt-br/troubleshooting/#imap-or-smtp-tls-fails). Informe as credenciais somente na interface local ou no prompt da CLI, nunca no chat ou via MCP.
 
+**Cópias de mensagens enviadas.** Com o mesmo login nos servidores abaixo, **Padrão** evita uma cópia IMAP extra, exceto quando uma pasta é especificada. **Sempre salvar** preserva os destinatários Cco (Bcc) que o provedor pode omitir. **Desativado** impede a cópia do aplicativo mesmo com uma pasta personalizada.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+As configurações do provedor variam. `account test work outgoing` não envia `DATA` e não verifica o arquivamento.
+
 ## Gmail {#gmail}
 
 Ative a verificação em duas etapas na Conta do Google e [gere uma senha de app](https://support.google.com/accounts/answer/185833) com o nome `mcp-email-server`. O Gmail pessoal não exige ativar o IMAP separadamente. No Google Workspace, confirme com o administrador se o IMAP e senhas de app são permitidos. Uma política que exige OAuth não é compatível com esta configuração por senha.
@@ -18,7 +24,7 @@ Ative a verificação em duas etapas na Conta do Google e [gere uma senha de app
 | IMAP    | `imap.gmail.com` | 993 TLS                 | Endereço completo do Gmail ou Workspace |
 | SMTP    | `smtp.gmail.com` | 465 TLS ou 587 STARTTLS | Endereço completo do Gmail ou Workspace |
 
-Para um domínio próprio do Workspace, selecione **Gmail**. Se o Gmail já salvar as mensagens enviadas, desative **Salvar cópias em Enviados** para evitar duplicatas. Consulte o [guia de IMAP e SMTP do Gmail](/pt-br/providers/gmail-imap/) para alternativas com OAuth e as [configurações IMAP](https://support.google.com/mail/answer/7126229) e [SMTP](https://support.google.com/a/answer/176600) do Google.
+Para um domínio próprio do Workspace, selecione **Gmail**. Consulte o [guia de IMAP e SMTP do Gmail](/pt-br/providers/gmail-imap/) para alternativas com OAuth e as [configurações IMAP](https://support.google.com/mail/answer/7126229) e [SMTP](https://support.google.com/a/answer/176600) do Google.
 
 ## iCloud Mail {#icloud}
 

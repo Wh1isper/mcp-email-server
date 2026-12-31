@@ -4,6 +4,8 @@
 
 Demandez à la personne de lancer `uvx mcp-email-server@latest ui` dans son propre terminal. Les identifiants se saisissent uniquement dans l’interface locale ou le terminal interactif. Ne demandez et ne partagez jamais d’identifiants ni de lien à usage unique dans le chat ou via MCP. La V2 a supprimé `add_email_account`.
 
+Copies des messages envoyés (`save_to_sent`: `null` / `true` / `false`). Avec le même identifiant sur les serveurs ci-dessous, Par défaut évite une copie IMAP supplémentaire, sauf si un dossier est spécifié. Toujours enregistrer conserve les destinataires Cci (Bcc) que le fournisseur peut omettre. Désactivé empêche la copie même avec un dossier personnalisé. `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. Les réglages du fournisseur varient. `account test work outgoing` ne transmet pas de `DATA` et ne vérifie pas l’archivage.
+
 Le client lance `uvx mcp-email-server@latest stdio` et peut lire les messages récupérés. L’envoi exige SMTP, le droit `send` et des destinataires autorisés. Une liste vide bloque tout envoi.
 
 Les nouveaux catalogues gérés bloquent les fichiers locaux en pièce jointe. Utilisez uniquement des chemins serveur autorisés dans les paramètres locaux, et des chemins absolus si plusieurs répertoires sont autorisés.

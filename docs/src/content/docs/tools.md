@@ -609,6 +609,10 @@ submit `BINARYMIME` through `CHUNKING`/`BDAT` and does not silently rewrite MIME
 parts to downgrade them. Both transport failures occur before `MAIL FROM`,
 `RCPT TO`, or message data is sent.
 
+`sent_copy.status = skipped` describes the app's copy only. The provider may
+archive mail independently. [Sent copy settings](/configuration/#saving-sent-email)
+control whether the app saves a copy with Bcc recipients.
+
 Saving the Sent copy is a second IMAP effect and is reported in its own
 `sent_copy` field; a failed or unknown copy never changes an accepted delivery
 into a failure. A successful-message-only Sent copy is permitted by `send`

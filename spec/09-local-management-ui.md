@@ -257,6 +257,15 @@ enter the Bridge username. Known personal Outlook, Hotmail, and Live addresses
 show the OAuth2 requirement and a manual entry path when no preset was selected.
 Outlook / M365 guidance is also available as a standalone documentation link.
 
+The SMTP editor offers **Default**, **Always save**, and **Off**. Account cards
+and import previews display the server-resolved Sent copy. The editor uses the
+same JSON host table to preview unsaved changes to actual endpoints, login names
+and the folder (spec 04), independent of the selected preset. Show the folder
+only when effective saving is on. Explain duplicate copies and Bcc retention;
+offer a reset to Default for an existing explicit true when the default is off.
+Creating with no choice stores null. An omitted update preserves the override;
+an explicit null clears it. No probe, self-mail or provider request is involved.
+
 The local preset table supplies credential hints and placeholders. Edit mode
 omits the picker and links to a guide inferred from the incoming endpoint or
 address. The **Password** workflow links to the matching provider guide when the

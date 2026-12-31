@@ -4916,7 +4916,7 @@ class ClassicEmailHandler(EmailHandler):
             if email_settings.outgoing
             else None
         )
-        self.save_to_sent = email_settings.save_to_sent
+        self.save_to_sent = email_settings.sent_copy.effective
         self.sent_folder_name = email_settings.sent_folder_name
 
     async def get_emails_metadata(

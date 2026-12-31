@@ -216,6 +216,11 @@ summary::-webkit-details-marker { display: none; }
 .details-body > .field + .field { margin-top: .65rem; }
 .form-grid > .field + .field { margin-top: 0; }
 .form-actions { margin-top: 1rem; }
+.sent-copy { margin: 1rem 0 .65rem; min-width: 0; padding: 0; border: 0; font-size: .875rem; overflow-wrap: anywhere; }
+.sent-copy legend { font-weight: 650; padding: 0; }
+.sent-choices { display: flex; flex-wrap: wrap; column-gap: 1.3rem; }
+.sent-copy p { margin: .15rem 0; }
+.sent-copy .warning { margin-top: .65rem; }
 .permission-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--ink-muted); font-size: .85rem; }
 .permission-block { padding-top: .8rem; margin-top: .85rem; border-top: 1px solid var(--hairline); }
 .tag-list { display: grid; gap: .65rem; margin: .6rem 0; }

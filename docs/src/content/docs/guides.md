@@ -119,7 +119,7 @@ outgoing tables.
 
 ## Save messages to a custom Sent folder {#save-messages-to-a-custom-sent-folder}
 
-If Sent folder auto-detection does not select the provider's folder, set it
+A custom destination enables the [app copy](/configuration/#saving-sent-email) by default. Choose **Always save** to reveal the folder field if needed. If auto-detection selects the wrong folder, set it
 explicitly:
 
 ```toml

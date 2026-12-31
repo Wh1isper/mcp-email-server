@@ -46,7 +46,7 @@ port each time.
    local storage. If earlier settings are found,
    choose **Import legacy settings** to review and copy them.
 2. Check the suggestions under **Incoming server**. For sending, enable
-   **Outgoing mail (SMTP)** and enter that service's credential. Add an allowed
+   **Outgoing mail (SMTP)** and enter that service's credential. **Default** shows whether the app will save an extra [Sent copy](/configuration/#saving-sent-email). Add an allowed
    recipient under **Settings → Access & safety**; an empty recipient list
    disables sending. New managed setups also block adding files from the server.
    If you need them, choose **Attach files from this server → Allowed directories
@@ -171,11 +171,10 @@ apply. Do not pass them through MCP or chat.
 
 ### Upgrading an existing managed catalog {#upgrading-an-existing-managed-catalog}
 
-Managed v3/v4/v5/v6/v7/v8 catalogs migrate to v9 on the first access by the new application.
-Existing configuration is preserved, and all accounts start with primary-only sending;
+Managed v3–v10 catalogs migrate to v11 on first access. Existing Sent copy choices are preserved;
 no account re-entry is required. Stop all older catalog users, keep a private
 consistent backup, and upgrade UI, CLI, and MCP together before restarting the
-clients. An older runtime cannot read v9, so a package-only downgrade is not a
+clients. An older runtime cannot read v11, so a package-only downgrade is not a
 rollback. See the [managed upgrade steps](/configuration/#upgrading-a-managed-catalog-to-v9).
 Legacy TOML/environment users are not automatically switched to managed mode.
 

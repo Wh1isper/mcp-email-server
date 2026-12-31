@@ -5,6 +5,7 @@ import { useMessages, type Notice } from '../i18n/messages'
 
 import { ApiError, type ManagementApi } from '../api'
 import { blankEndpoint, customProvider, mailSuggestion, outlookProvider, providerName, providerPresets, resolveProvider, type ProviderPreset } from '../providerPresets'
+import { previewSentCopy } from '../sentCopy'
 import type { SenderIdentity, AccountDetails, AccountInput, AccountTag, CatalogTarget, LocalAttachmentAccess, MutationClass } from '../types'
 import { AttachmentSourceMode, SourceDirectories } from './SourceDirectories'
 import { ConflictNotice, errorMessage, isConflict, StatusMessage } from './Feedback'
@@ -37,7 +38,7 @@ const blankAccount = (): AccountInput => ({
   name: '',
   full_name: '',
   email_address: '',
-  save_to_sent: true,
+  save_to_sent: null,
   sent_folder_name: null,
   incoming: blankEndpoint(993),
   outgoing: null,
@@ -218,6 +219,9 @@ export function AccountEditor({
     && current.outgoing_binding !== null
     && current.outgoing_binding !== 'MISSING',
   )
+  const sent = current && current.incoming === input.incoming && current.outgoing === input.outgoing
+    && current.sent_folder_name === input.sent_folder_name && current.save_to_sent === input.save_to_sent
+    ? current : previewSentCopy(input)
   const outgoingToggleDisabled = addingOutgoingBlocked || removingOutgoingBlocked
   const configuredGrants = input.allowed_mutations ?? globalGrants
 
@@ -320,7 +324,7 @@ export function AccountEditor({
           <summary>{m.incomingServer}</summary>
           <div className="details-body"><EndpointFields id="incoming" value={input.incoming} portTouched={touches.incoming.port} onChange={(value, field) => { touchEndpoint('incoming', field); update('incoming', value) }} /></div>
         </details>
-        <details className="setup-details">
+        <details className="setup-details" open={current?.save_to_sent === true && !current.default_save_to_sent}>
           <summary>{m.outgoingMailSmtp}</summary>
           <div className="details-body">
             <label className="field-checkbox"><input type="checkbox" checked={input.outgoing !== null} disabled={outgoingToggleDisabled} onChange={(event) => {
@@ -334,8 +338,22 @@ export function AccountEditor({
               <>
                 <EndpointFields id="outgoing" value={input.outgoing} portTouched={touches.outgoing.port} onChange={(value, field) => { touchEndpoint('outgoing', field); update('outgoing', value) }} />
                 {!editing ? <div className="field"><label htmlFor="outgoing-secret">{m.outgoingPassword}</label><ValidatedInput id="outgoing-secret" type="password" autoComplete="current-password" value={outgoingSecret} onChange={(event) => setOutgoingSecret(event.target.value)} required /></div> : current.outgoing === null ? <p className="hint">{m.addOutgoingPasswordAfterSave}</p> : null}
-                <label className="field-checkbox"><input type="checkbox" checked={input.save_to_sent} onChange={(event) => update('save_to_sent', event.target.checked)} /> {m.saveToSent}</label>
-                {input.save_to_sent ? <div className="field"><label htmlFor="sent-folder">{m.sentFolder}</label><ValidatedInput id="sent-folder" value={input.sent_folder_name ?? ''} onChange={(event) => update('sent_folder_name', event.target.value || null)} maxLength={255} placeholder={m.chooseAutomatically} /></div> : null}
+                <fieldset className="sent-copy">
+                  <legend>{m.saveToSent}</legend>
+                  <div className="sent-choices">
+                    <label><input type="radio" name="sent-copy" checked={input.save_to_sent === null} onChange={() => update('save_to_sent', null)} />{m.sentDefault} ({sent.default_save_to_sent ? m.on : m.off})</label>
+                    <label><input type="radio" name="sent-copy" checked={input.save_to_sent === true} onChange={() => update('save_to_sent', true)} />{m.sentAlways}</label>
+                    <label><input type="radio" name="sent-copy" checked={input.save_to_sent === false} onChange={() => update('save_to_sent', false)} />{m.off}</label>
+                  </div>
+                  <p aria-live="polite">{sent.save_to_sent_default_reason === 'provider_auto_saves'
+                    ? m.sentProvider(input.outgoing.host.trim().toLowerCase())
+                    : sent.save_to_sent_default_reason === 'custom_sent_folder' ? m.sentCustom : m.sentApp}</p>
+                  <p className="hint">{m.sentBcc}</p>
+                  {current?.save_to_sent === true && input.save_to_sent === true && !sent.default_save_to_sent ? (
+                    <div className="warning">{m.sentDuplicate} <button type="button" className="secondary" onClick={() => update('save_to_sent', null)}>{m.sentReset}</button></div>
+                  ) : null}
+                </fieldset>
+                {sent.effective_save_to_sent ? <div className="field"><label htmlFor="sent-folder">{m.sentFolder}</label><ValidatedInput id="sent-folder" value={input.sent_folder_name ?? ''} onChange={(event) => update('sent_folder_name', event.target.value || null)} maxLength={255} placeholder={m.chooseAutomatically} /></div> : null}
               </>
             ) : null}
           </div>

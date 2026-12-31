@@ -1,0 +1,31 @@
+[
+    {
+        "smtp": " smtp.GMAIL.com ",
+        "imap": " IMAP.gmail.com ",
+        "reason": "provider_auto_saves"
+    },
+    { "smtp": "smtp.gmail.com", "reason": "app_default" },
+    { "smtp": "smtp.163.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.126.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.yeah.net", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.qiye.163.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.qq.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.zoho.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.qiye.aliyun.com", "reason": "provider_auto_saves" },
+    { "smtp": "smtp.office365.com", "reason": "provider_auto_saves" },
+    {
+        "smtp": "smtp.163.com",
+        "folder": "Sent Work",
+        "reason": "custom_sent_folder"
+    },
+    {
+        "smtp": "smtp.163.com",
+        "folder": "  ",
+        "user": " ALICE ",
+        "reason": "provider_auto_saves"
+    },
+    { "smtp": "smtp.163.com", "user": "relay", "reason": "app_default" },
+    { "smtp": "smtp.163.com.example.test", "reason": "app_default" },
+    { "smtp": "127.0.0.1", "reason": "app_default" },
+    { "smtp": null, "reason": "app_default" }
+]

@@ -88,7 +88,7 @@ Vorhandene TOML-Konten bleiben im Modus `legacy` nutzbar. Für den Wechsel initi
 
 ### Verwalteten Katalog aktualisieren {#upgrading-an-existing-managed-catalog}
 
-Die Anwendung migriert Kataloge der Versionen 3 bis 8 beim ersten Zugriff auf Version 9. Vorhandene Einstellungen bleiben erhalten; alle Konten dürfen zunächst nur von ihrer primären Adresse senden. Beenden Sie alte Prozesse, erstellen Sie eine konsistente private Sicherung und aktualisieren Sie Weboberfläche, CLI und MCP gemeinsam. Ältere Versionen können das neue Schema nicht lesen: Ein Paket-Downgrade allein macht die Migration nicht rückgängig. Beachten Sie die [Upgrade-Anleitung](/de/configuration/#upgrading-a-managed-catalog-to-v9). TOML- und Umgebungskonten werden nicht automatisch umgestellt.
+Die Anwendung migriert Kataloge der Versionen 3 bis 10 beim ersten Zugriff auf Version 11. Vorhandene Einstellungen bleiben erhalten; die bisherige Einstellung für gesendete Kopien bleibt explizit gesetzt. Beenden Sie alte Prozesse, erstellen Sie eine konsistente private Sicherung und aktualisieren Sie Weboberfläche, CLI und MCP gemeinsam. Ältere Versionen können das neue Schema nicht lesen: Ein Paket-Downgrade allein macht die Migration nicht rückgängig. Beachten Sie die [Upgrade-Anleitung](/de/configuration/#upgrading-a-managed-catalog-to-v9). TOML- und Umgebungskonten werden nicht automatisch umgestellt.
 
 Wenn Sie OpenPGP/MIME nutzen, lesen Sie den Abschnitt zur [lokalen PGP/MIME-Entschlüsselung](/de/configuration/#local-pgpmime-decryption). Sie steht nur über stdio zur Verfügung und ist standardmäßig aus.
 

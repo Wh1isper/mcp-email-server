@@ -177,7 +177,6 @@ async def test_create_account_passes_secret_once_and_never_echoes_it() -> None:
                 name="alice",
                 full_name="Alice",
                 email_address="alice@example.test",
-                save_to_sent=True,
                 sent_folder_name=None,
                 incoming={
                     "host": "imap.example.test",
@@ -249,7 +248,6 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
                 name="alice",
                 full_name="Alice",
                 email_address="alice@example.test",
-                save_to_sent=True,
                 sent_folder_name=None,
                 incoming={
                     "host": "imap.example.test",
@@ -289,6 +287,10 @@ async def test_create_account_persists_mutation_grants_and_drafts_mailbox(
         assert policy_response.status_code == 200, policy_response.text
     finally:
         await client.aclose()
+    assert readback.json()["save_to_sent"] is None
+    assert readback.json()["effective_save_to_sent"] is True
+    assert readback.json()["default_save_to_sent"] is True
+    assert readback.json()["save_to_sent_default_reason"] == "app_default"
     assert readback.json()["allowed_mutations"] == grants
     assert readback.json()["attachment_source_directories"] == list(account_roots)
     assert policy_response.json()["attachment_source_directories"] == list(roots)
@@ -372,6 +374,7 @@ async def test_update_account_and_policy_requests_include_tags_and_attachment_co
     ]
     command = management.accounts.update.call_args.args[0]
     assert command.tags == (tag,)
+    assert command.update_save_to_sent and command.save_to_sent is True
     assert command.allow_protocol_commands is None  # Omission preserves the current opt-in.
     assert not command.update_attachment_source_directories
     assert updated_policy.status_code == 200, updated_policy.text

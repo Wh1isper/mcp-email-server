@@ -64,7 +64,14 @@ export interface SenderIdentity {
 
 export type LocalAttachmentAccess = 'disabled' | 'restricted' | 'unrestricted'
 
-export interface AccountSummary {
+export interface SentCopySettings {
+  save_to_sent: boolean | null
+  effective_save_to_sent: boolean
+  default_save_to_sent: boolean
+  save_to_sent_default_reason: 'custom_sent_folder' | 'provider_auto_saves' | 'app_default'
+}
+
+export interface AccountSummary extends SentCopySettings {
   allowed_from_addresses?: SenderIdentity[]
   allowed_mutations?: MutationClass[] | null
   drafts_mailbox?: string | null
@@ -81,7 +88,6 @@ export interface AccountSummary {
 
 export interface AccountDetails extends AccountSummary {
   full_name: string
-  save_to_sent: boolean
   sent_folder_name: string | null
   incoming: Endpoint
   outgoing: Endpoint | null
@@ -97,7 +103,7 @@ export interface AccountInput {
   name: string
   full_name: string
   email_address: string
-  save_to_sent: boolean
+  save_to_sent: boolean | null
   sent_folder_name: string | null
   incoming: Endpoint
   outgoing: Endpoint | null
@@ -121,7 +127,7 @@ export interface ManagedPolicy {
   report_blocked_mutations: boolean
 }
 
-export interface LegacyAccountSource {
+export interface LegacyAccountSource extends SentCopySettings {
   attachment_source_directories?: string[] | null
   allowed_from_addresses?: SenderIdentity[]
   name: string
@@ -132,7 +138,6 @@ export interface LegacyAccountSource {
   outgoing: Endpoint | null
   outgoing_secret_source: 'plaintext' | 'keyring' | 'environment' | null
   allow_protocol_commands?: boolean
-  save_to_sent: boolean
   sent_folder_name: string | null
 }
 

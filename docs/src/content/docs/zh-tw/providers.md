@@ -9,6 +9,12 @@ description: "查詢 Gmail、iCloud、Fastmail、QQ Mail 等服務的 IMAP／SMT
 
 儲存後執行 `mcp-email-server account test <account> incoming`，將 `<account>` 換成帳號暱稱。若已設定 SMTP，也可用 `outgoing` 檢查登入，不會寄出郵件。接著在 MCP 用戶端列出近期郵件。若 TLS 或登入失敗，請參考[連線疑難排解](/zh-tw/troubleshooting/#imap-or-smtp-tls-fails)（英文）。
 
+**寄件備份.** 下列伺服器的收發登入名稱相同時，**預設** 不另存 IMAP 副本；指定資料夾後預設會儲存。選擇 **一律儲存** 可保留密件副本（Bcc）收件者，服務商的副本可能省略這些資訊。選擇 **關閉** 則即使指定資料夾也不另存。
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+服務商設定可能不同。`account test work outgoing` 不傳送 `DATA`，無法驗證寄件備份。
+
 ## Gmail {#gmail}
 
 Google 帳戶必須開啟兩步驟驗證，並可建立應用程式密碼。Google Workspace 帳戶還須符合組織的 IMAP 和驗證規則；個人 Gmail 不必另外開啟 IMAP。
@@ -20,7 +26,7 @@ Google 帳戶必須開啟兩步驟驗證，並可建立應用程式密碼。Goog
 | IMAP | `imap.gmail.com` | 993 TLS                 | 完整 Gmail 或 Workspace 地址 |
 | SMTP | `smtp.gmail.com` | 465 TLS 或 587 STARTTLS | 完整 Gmail 或 Workspace 地址 |
 
-Workspace 自訂網域同樣選用 **Gmail**。若 Gmail 已自動把寄出的郵件放進「寄件備份」，請關閉 **在「寄件備份」中保留副本**，避免重複。另見 [Gmail IMAP／SMTP 指南](/zh-tw/providers/gmail-imap/)（英文）、Google 的 [Gmail 用戶端設定](https://support.google.com/mail/answer/7126229)和 [SMTP 設定](https://support.google.com/a/answer/176600)。
+Workspace 自訂網域同樣選用 **Gmail**。另見 [Gmail IMAP／SMTP 指南](/zh-tw/providers/gmail-imap/)（英文）、Google 的 [Gmail 用戶端設定](https://support.google.com/mail/answer/7126229)和 [SMTP 設定](https://support.google.com/a/answer/176600)。
 
 ## iCloud {#icloud}
 

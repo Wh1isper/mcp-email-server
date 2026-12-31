@@ -265,6 +265,8 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
     )
     assert len([name for name in wheel_names if name.endswith(".dist-info/licenses/LICENSE")]) == 1
 
+    defaults = "mcp_email_server/sent_copy_defaults.json"
+    assert wheel_runtime[defaults] == (REPOSITORY / defaults).read_bytes()
     packaged = _static_files(wheel)
     staged = {
         path.relative_to(REPOSITORY / STATIC_PREFIX).as_posix(): path.read_bytes()
@@ -284,6 +286,7 @@ def test_distribution_is_node_free_and_embeds_reproducible_ui(tmp_path: Path) ->
         archive.extractall(extracted, filter="data")
     source = next(extracted.iterdir())
     for required in (
+        defaults,
         "frontend/package.json",
         "frontend/package-lock.json",
         "frontend/THIRD_PARTY_NOTICES.md",

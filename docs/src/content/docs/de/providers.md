@@ -11,6 +11,12 @@ In den Tabellen bedeutet **TLS**, dass die Verbindung von Anfang an verschlüsse
 
 Führen Sie nach dem Speichern `mcp-email-server account test <account> incoming` aus und ersetzen Sie `<account>` durch das Kontokürzel. Wenn Sie SMTP eingerichtet haben, prüfen Sie auch `outgoing`; die Prüfung meldet sich beim Anbieter an, ohne eine Nachricht zu versenden. Lassen Sie danach Ihren MCP-Client aktuelle Nachrichten auflisten. Bei Problemen mit TLS oder der Anmeldung hilft die [Fehlerbehebung](/de/troubleshooting/). Geben Sie Zugangsdaten nur lokal in der Weboberfläche oder am eigenen Terminal ein, nie im Chat oder über MCP.
 
+**Kopien gesendeter Nachrichten.** Bei gleichem Anmeldenamen speichert **Standard** auf den folgenden Servern keine zweite IMAP-Kopie. Ein eigener Ordner aktiviert das Speichern. **Immer speichern** behält Bcc-Empfänger bei, die beim Anbieter fehlen können. **Aus** verhindert die App-Kopie auch mit eigenem Ordner.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+Die Einstellungen des Anbieters variieren. `account test work outgoing` sendet kein `DATA` und prüft die Ablage nicht.
+
 ## Gmail {#gmail}
 
 Sie benötigen ein Google-Konto mit Bestätigung in zwei Schritten und Zugriff auf App-Passwörter. In privaten Gmail-Konten gibt es keinen separaten Schalter für IMAP. Bei Google Workspace gelten die IMAP- und Anmelderichtlinien Ihrer Organisation. Wählen Sie auch für eine eigene Workspace-Domain die Vorlage **Gmail**.
@@ -22,7 +28,7 @@ Erstellen Sie in Ihrem Google-Konto unter [App-Passwörter](https://support.goog
 | IMAP   | `imap.gmail.com` | 993 TLS                   | Vollständige Gmail- oder Workspace-Adresse |
 | SMTP   | `smtp.gmail.com` | 465 TLS oder 587 STARTTLS | Vollständige Gmail- oder Workspace-Adresse |
 
-Wenn Gmail versandte Nachrichten bereits selbst ablegt, deaktivieren Sie **Kopien in „Gesendet“ speichern**, um Duplikate zu vermeiden. Der [Gmail-Leitfaden (Englisch)](/providers/gmail-imap/) zeigt, wie Sie mehrere Gmail-Konten per IMAP anbinden und wann stattdessen OAuth nötig ist. Richten Sie anschließend den Client ein: [Claude Desktop (Englisch)](/clients/claude-desktop/) oder [Claude Code (Englisch)](/clients/claude-code/).
+Der [Gmail-Leitfaden (Englisch)](/providers/gmail-imap/) zeigt, wie Sie mehrere Gmail-Konten per IMAP anbinden und wann stattdessen OAuth nötig ist. Richten Sie anschließend den Client ein: [Claude Desktop (Englisch)](/clients/claude-desktop/) oder [Claude Code (Englisch)](/clients/claude-code/).
 
 ## iCloud {#icloud}
 

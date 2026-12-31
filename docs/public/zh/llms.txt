@@ -4,6 +4,8 @@
 
 在自己的终端运行 `uvx mcp-email-server@latest ui`，仅在本地界面或交互式终端输入密码、应用专用密码和授权码。不要在聊天或 MCP 中请求、分享或保存凭据，也不要转发一次性界面链接。V2 已移除 `add_email_account`，MCP 不提供账户管理或凭据读取。连接的客户端可以看到返回的邮件内容。
 
+已发送副本 (`save_to_sent`: `null` / `true` / `false`). 下列服务器的收发登录名相同时，默认 不额外保存 IMAP 副本；指定文件夹后默认保存。选择 始终保存 可保留密送（Bcc）收件人，服务商副本可能不含这些信息。选择 关闭 则即使指定文件夹也不追加。 `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. 服务商设置可能不同。`account test work outgoing` 不发送 `DATA`，无法验证归档。
+
 用 `uvx mcp-email-server@latest stdio` 启动本地 MCP。先用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。发信需要 SMTP、`send` 权限和收件人允许列表。空列表阻止发送、转发和 `save_to_mailbox`；有 `draft` 权限时仍可保存不含收件人的草稿。
 
 ## 中文文档

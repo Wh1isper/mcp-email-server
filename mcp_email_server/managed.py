@@ -47,6 +47,7 @@ from mcp_email_server.attachment_sources import (
 from mcp_email_server.config import EmailServer, EmailSettings, Settings
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 from mcp_email_server.log import logger
+from mcp_email_server.sent_copy import resolve_sent_copy
 from mcp_email_server.windows_security import (
     WindowsFileIdentity,
     WindowsSecurityError,
@@ -58,7 +59,7 @@ from mcp_email_server.windows_security import (
     windows_security_supported,
 )
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 SQLITE_BUSY_TIMEOUT_MS = 5_000
 WAL_RETRY_BUSY_TIMEOUT_MS = 100
 MANAGED_KEYRING_SERVICE = "mcp-email-server-managed"
@@ -118,6 +119,16 @@ class ManagedCatalogSecurityError(ManagedCatalogError):
     """A managed catalog path does not meet local security requirements."""
 
 
+@dataclass(frozen=True)
+class _EndpointIdentity:
+    host: str
+    user_name: str
+
+
+def _save_to_sent(row: sqlite3.Row) -> bool | None:
+    return None if row["save_to_sent"] is None else bool(row["save_to_sent"])
+
+
 @dataclass(frozen=True, repr=False)
 class _ManagedAuthoritySnapshot:
     """Internal comparable authority; opaque locators must never be represented."""
@@ -129,7 +140,7 @@ class _ManagedAuthoritySnapshot:
     name: str
     full_name: str
     email_address: str
-    save_to_sent: bool
+    save_to_sent: bool | None
     sent_folder_name: str | None
     tags: tuple[ImapKeywordTag, ...]
     allowed_from_addresses: SenderEntries
@@ -730,7 +741,12 @@ ALTER TABLE catalog ADD COLUMN local_attachment_access TEXT NOT NULL DEFAULT 'un
 ALTER TABLE catalog ADD COLUMN attachment_source_directories_json TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE managed_account ADD COLUMN attachment_source_directories_json TEXT;
 """
-_SCHEMA = _SCHEMA_V9 + _SCHEMA_V10_ADDITIONS
+_SCHEMA_V10 = _SCHEMA_V9 + _SCHEMA_V10_ADDITIONS
+_SCHEMA_V11 = _SCHEMA_V10.replace(
+    "save_to_sent INTEGER NOT NULL CHECK (save_to_sent IN (0, 1))",
+    "save_to_sent INTEGER CHECK (save_to_sent IS NULL OR save_to_sent IN (0, 1))",
+)
+_SCHEMA = _SCHEMA_V11
 _MIGRATION_SCHEMAS = {
     3: _SCHEMA_V3,
     4: _SCHEMA_V4,
@@ -739,6 +755,7 @@ _MIGRATION_SCHEMAS = {
     7: _SCHEMA_V7,
     8: _SCHEMA_V8,
     9: _SCHEMA_V9,
+    10: _SCHEMA_V10,
 }
 _OPERATIONAL_SCHEMA = _OPERATIONAL_SCHEMA_V6 + _SCHEMA_V7_ADDITIONS
 _OPERATIONAL_DATABASE_SCHEMA_V6 = (
@@ -808,6 +825,16 @@ def _migration_schema(version: int) -> str:
     if schema is None:
         raise ManagedCatalogError("Managed catalog schema version is unsupported")
     return schema
+
+
+def _migrate_sent_copy(connection: sqlite3.Connection) -> None:
+    # v10 and v11 have identical column order. Rebuild only the parent, without
+    # requiring SQLite 3.35's DROP COLUMN or rewriting child table references.
+    connection.execute("CREATE TABLE saved_accounts AS SELECT * FROM managed_account")
+    connection.execute("DROP TABLE managed_account")
+    connection.execute(_expected_schema_objects(_SCHEMA_V11)[("table", "managed_account")])
+    connection.execute("INSERT INTO managed_account SELECT * FROM saved_accounts")
+    connection.execute("DROP TABLE saved_accounts")
 
 
 def _require_migration_update(cursor: sqlite3.Cursor) -> None:
@@ -942,8 +969,11 @@ class ManagedCatalog:
 
     @staticmethod
     def _migrate_to_current_schema(connection: sqlite3.Connection) -> None:
-        connection.execute("BEGIN IMMEDIATE")
+        # SQLite only accepts this change outside a transaction. Otherwise the
+        # parent rebuild would cascade-delete endpoints and secret bindings.
+        connection.execute("PRAGMA foreign_keys = OFF")
         try:
+            connection.execute("BEGIN IMMEDIATE")
             version = _read_schema_version(connection)
             if version == SCHEMA_VERSION:
                 _validate_managed_schema(connection, _SCHEMA)
@@ -963,7 +993,9 @@ class ManagedCatalog:
                 _execute_schema(connection, _SCHEMA_V8_ADDITIONS)
             if version < 9:
                 _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
-            _execute_schema(connection, _SCHEMA_V10_ADDITIONS)
+            if version < 10:
+                _execute_schema(connection, _SCHEMA_V10_ADDITIONS)
+            _migrate_sent_copy(connection)
             _validate_managed_schema(connection, _SCHEMA)
             _validate_managed_invariants(connection)
             updated = connection.execute(
@@ -975,6 +1007,8 @@ class ManagedCatalog:
         except BaseException:
             connection.rollback()
             raise
+        finally:
+            connection.execute("PRAGMA foreign_keys = ON")
 
     @contextlib.contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
@@ -1146,7 +1180,7 @@ class ManagedCatalog:
         email_address: str,
         incoming: EmailServer | EndpointSummary,
         outgoing: EmailServer | EndpointSummary | None,
-        save_to_sent: bool = True,
+        save_to_sent: bool | None = None,
         sent_folder_name: str | None = None,
         tags: tuple[ImapKeywordTag, ...] = (),
         allowed_from_addresses: SenderEntries = (),
@@ -1205,7 +1239,7 @@ class ManagedCatalog:
                         normalized_name,
                         full_name,
                         email_address,
-                        int(save_to_sent),
+                        save_to_sent,
                         sent_folder_name,
                         json.dumps([tag.model_dump(mode="json") for tag in validated_tags]),
                         SENDER_ENTRIES.dump_json(allowed_from_addresses).decode(),
@@ -1463,26 +1497,42 @@ class ManagedCatalog:
         with self._connection() as connection:
             rows = connection.execute(
                 """SELECT a.name, a.email_address, a.enabled, a.revision, a.allowed_from_addresses_json,
-                          EXISTS(SELECT 1 FROM endpoint e WHERE e.account_id = a.id AND e.role = 'outgoing') has_outgoing,
+                          a.save_to_sent, a.sent_folder_name, i.host imap_host, i.user_name imap_user,
+                          o.host smtp_host, o.user_name smtp_user,
                           (SELECT status FROM secret_binding b WHERE b.account_id = a.id AND b.role = 'incoming'
                            ORDER BY CASE status WHEN 'ACTIVE' THEN 0 ELSE 1 END, created_at DESC LIMIT 1) incoming_binding,
                           (SELECT status FROM secret_binding b WHERE b.account_id = a.id AND b.role = 'outgoing'
                            ORDER BY CASE status WHEN 'ACTIVE' THEN 0 ELSE 1 END, created_at DESC LIMIT 1) outgoing_binding
-                   FROM managed_account a WHERE a.removed_at IS NULL ORDER BY a.name"""
+                   FROM managed_account a
+                   LEFT JOIN endpoint i ON i.account_id = a.id AND i.role = 'incoming'
+                   LEFT JOIN endpoint o ON o.account_id = a.id AND o.role = 'outgoing'
+                   WHERE a.removed_at IS NULL ORDER BY a.name"""
             ).fetchall()
-        return [
-            AccountSummary(
-                name=row["name"],
-                email_address=row["email_address"],
-                enabled=bool(row["enabled"]),
-                revision=row["revision"],
-                has_outgoing=bool(row["has_outgoing"]),
-                allowed_from_addresses=_parse_sender_entries(row["allowed_from_addresses_json"]),
-                incoming_binding=row["incoming_binding"] or "MISSING",
-                outgoing_binding=row["outgoing_binding"],
+        result = []
+        for row in rows:
+            if row["imap_host"] is None:
+                raise ManagedCatalogError("Managed account has no incoming endpoint")
+            incoming = _EndpointIdentity(row["imap_host"], row["imap_user"])
+            outgoing = _EndpointIdentity(row["smtp_host"], row["smtp_user"]) if row["smtp_host"] is not None else None
+            save = _save_to_sent(row)
+            decision = resolve_sent_copy(incoming, outgoing, save, row["sent_folder_name"])
+            result.append(
+                AccountSummary(
+                    name=row["name"],
+                    email_address=row["email_address"],
+                    enabled=bool(row["enabled"]),
+                    revision=row["revision"],
+                    has_outgoing=outgoing is not None,
+                    save_to_sent=save,
+                    effective_save_to_sent=decision.effective,
+                    default_save_to_sent=decision.default,
+                    save_to_sent_default_reason=decision.reason,
+                    allowed_from_addresses=_parse_sender_entries(row["allowed_from_addresses_json"]),
+                    incoming_binding=row["incoming_binding"] or "MISSING",
+                    outgoing_binding=row["outgoing_binding"],
+                )
             )
-            for row in rows
-        ]
+        return result
 
     @staticmethod
     def _endpoint_summary(row: sqlite3.Row) -> EndpointSummary:
@@ -1526,7 +1576,7 @@ class ManagedCatalog:
             email_address=account["email_address"],
             enabled=bool(account["enabled"]),
             revision=account["revision"],
-            save_to_sent=bool(account["save_to_sent"]),
+            save_to_sent=_save_to_sent(account),
             sent_folder_name=account["sent_folder_name"],
             tags=_parse_tags_json(account["tags_json"]),
             allowed_from_addresses=_parse_sender_entries(account["allowed_from_addresses_json"]),
@@ -1575,6 +1625,7 @@ class ManagedCatalog:
         outgoing: EmailServer | EndpointSummary | None = None,
         remove_outgoing: bool = False,
         save_to_sent: bool | None = None,
+        update_save_to_sent: bool = False,
         sent_folder_name: str | None = None,
         update_sent_folder: bool = False,
         tags: tuple[ImapKeywordTag, ...] | None = None,
@@ -1608,7 +1659,7 @@ class ManagedCatalog:
             incoming is not None,
             outgoing is not None,
             remove_outgoing,
-            save_to_sent is not None,
+            update_save_to_sent or save_to_sent is not None,
             allow_protocol_commands is not None,
             update_sent_folder,
             validated_tags is not None,
@@ -1635,6 +1686,7 @@ class ManagedCatalog:
                     outgoing=outgoing,
                     remove_outgoing=remove_outgoing,
                     save_to_sent=save_to_sent,
+                    update_save_to_sent=update_save_to_sent,
                     allow_protocol_commands=allow_protocol_commands,
                     sent_folder_name=sent_folder_name,
                     update_sent_folder=update_sent_folder,
@@ -1689,6 +1741,7 @@ class ManagedCatalog:
         outgoing: EmailServer | EndpointSummary | None,
         remove_outgoing: bool,
         save_to_sent: bool | None,
+        update_save_to_sent: bool,
         allow_protocol_commands: bool | None,
         sent_folder_name: str | None,
         update_sent_folder: bool,
@@ -1735,9 +1788,9 @@ class ManagedCatalog:
             if value is not None:
                 assignments.append(f"{column} = ?")
                 values.append(value)
-        if save_to_sent is not None:
+        if update_save_to_sent or save_to_sent is not None:
             assignments.append("save_to_sent = ?")
-            values.append(int(save_to_sent))
+            values.append(save_to_sent)
         if allow_protocol_commands is not None:
             assignments.append("allow_protocol_commands = ?")
             values.append(int(allow_protocol_commands))
@@ -2171,7 +2224,7 @@ class ManagedCatalog:
             name=account["name"],
             full_name=account["full_name"],
             email_address=account["email_address"],
-            save_to_sent=bool(account["save_to_sent"]),
+            save_to_sent=_save_to_sent(account),
             sent_folder_name=account["sent_folder_name"],
             tags=_parse_tags_json(account["tags_json"]),
             allowed_from_addresses=_parse_sender_entries(account["allowed_from_addresses_json"]),
@@ -2296,7 +2349,7 @@ class ManagedCatalog:
                         email_address=account["email_address"],
                         incoming=incoming,
                         outgoing=outgoing,
-                        save_to_sent=bool(account["save_to_sent"]),
+                        save_to_sent=_save_to_sent(account),
                         sent_folder_name=account["sent_folder_name"],
                         tags=_parse_tags_json(account["tags_json"]),
                         allowed_from_addresses=_parse_sender_entries(account["allowed_from_addresses_json"]),

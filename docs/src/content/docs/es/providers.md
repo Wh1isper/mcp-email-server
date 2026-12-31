@@ -11,6 +11,12 @@ En las tablas, **TLS** cifra la conexión desde el inicio (algunos proveedores l
 
 Después de guardar, ejecuta `mcp-email-server account test <cuenta> incoming`, sustituyendo `<cuenta>` por el nombre de la cuenta en la aplicación. Si configuraste SMTP, ejecuta también la prueba `outgoing`: comprueba la autenticación sin enviar un mensaje. Luego pide al cliente MCP que enumere los mensajes recientes. Si falla la conexión, consulta [cómo verificarla](/es/getting-started/#verify-the-connection) y la [guía de resolución de problemas](/es/troubleshooting/).
 
+**Copias de mensajes enviados.** Con el mismo usuario en los servidores siguientes, **Predeterminado** evita una copia IMAP adicional salvo que indiques una carpeta. **Guardar siempre** conserva los destinatarios Cco (Bcc) que el proveedor podría omitir. **No** evita la copia de la aplicación incluso con una carpeta personalizada.
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+Los ajustes del proveedor varían. `account test work outgoing` no envía `DATA` ni comprueba el archivado.
+
 ## Gmail {#gmail}
 
 **Requisitos y credencial.** Activa la verificación en dos pasos en tu cuenta de Google y genera una [contraseña de aplicación](https://support.google.com/accounts/answer/185833) con el nombre `mcp-email-server`. En cuentas personales no hay que activar IMAP por separado. En Google Workspace, consulta con tu administrador si no puedes generar la contraseña: este método no funciona si la organización exige OAuth.
@@ -20,7 +26,7 @@ Después de guardar, ejecuta `mcp-email-server account test <cuenta> incoming`, 
 | IMAP     | `imap.gmail.com` | 993 TLS                | Dirección completa de Gmail o Workspace |
 | SMTP     | `smtp.gmail.com` | 465 TLS o 587 STARTTLS | Dirección completa de Gmail o Workspace |
 
-Selecciona **Gmail** también si tu dirección de Workspace usa un dominio propio. Si los mensajes enviados ya aparecen en la carpeta Enviados de Gmail, desactiva **Guardar copias en Enviados** para evitar duplicados. Consulta la [guía de IMAP y SMTP para Gmail](/es/providers/gmail-imap/) para ver los pasos de configuración y las alternativas cuando se exige OAuth.
+Selecciona **Gmail** también si tu dirección de Workspace usa un dominio propio. Consulta la [guía de IMAP y SMTP para Gmail](/es/providers/gmail-imap/) para ver los pasos de configuración y las alternativas cuando se exige OAuth.
 
 ## iCloud {#icloud}
 

@@ -23,6 +23,7 @@ from mcp_email_server.application.management import (
     ManagedPolicy,
     ManagementError,
     RevisionConflictError,
+    SentCopySettings,
     UpdateAccountCommand,
     validate_endpoint,
 )
@@ -367,6 +368,22 @@ def _tag_data(tag: ImapKeywordTag) -> dict[str, object]:
     }
 
 
+def _sent_copy_data(account: SentCopySettings) -> dict[str, object]:
+    return {
+        "save_to_sent": account.save_to_sent,
+        "effective_save_to_sent": account.effective_save_to_sent,
+        "default_save_to_sent": account.default_save_to_sent,
+        "save_to_sent_default_reason": account.save_to_sent_default_reason,
+    }
+
+
+def _sent_copy_text(account: SentCopySettings) -> str:
+    return " ".join(
+        f"{key}={value if isinstance(value, str) else json.dumps(value)}"
+        for key, value in _sent_copy_data(account).items()
+    )
+
+
 def _legacy_import_plan_data(plan: LegacyImportPlan) -> dict[str, object]:
     accounts: list[dict[str, object]] = []
     for item in plan.accounts:
@@ -379,7 +396,7 @@ def _legacy_import_plan_data(plan: LegacyImportPlan) -> dict[str, object]:
             "identity": {
                 "full_name": source.full_name,
                 "email_address": source.email_address,
-                "save_to_sent": source.save_to_sent,
+                **_sent_copy_data(source),
                 "sent_folder_name": source.sent_folder_name,
                 "allowed_from_addresses": [entry.model_dump() for entry in source.allowed_from_addresses],
                 "tags": [_tag_data(tag) for tag in source.tags],
@@ -739,7 +756,7 @@ def _echo_legacy_import_plan(plan: LegacyImportPlan) -> None:
         source = item.source
         typer.echo(
             f"  identity={source.email_address} full_name={source.full_name!r} "
-            f"save_to_sent={str(source.save_to_sent).lower()} sent_folder={source.sent_folder_name or 'default'}"
+            f"{_sent_copy_text(source)} sent_folder={source.sent_folder_name or 'default'}"
         )
         typer.echo(f"  allow_protocol_commands={str(source.allow_protocol_commands).lower()}")
         typer.echo(f"  attachment_source_directories={json.dumps(source.attachment_source_directories)}")
@@ -877,7 +894,9 @@ def account_add(
         "--password-stdin",
         help="Read secret lines from user-controlled stdin; never place credentials in argv.",
     ),
-    save_to_sent: bool = typer.Option(True, "--save-to-sent/--no-save-to-sent"),
+    save_to_sent: bool | None = typer.Option(
+        None, "--save-to-sent/--no-save-to-sent", help="Override the provider-aware Sent copy default."
+    ),
     allow_protocol_commands: bool = typer.Option(
         False,
         "--allow-protocol-commands/--no-allow-protocol-commands",
@@ -1109,7 +1128,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
                 "email_address": account.email_address,
                 "enabled": account.enabled,
                 "revision": account.revision,
-                "save_to_sent": account.save_to_sent,
+                **_sent_copy_data(account),
                 "sent_folder_name": account.sent_folder_name,
                 "allowed_mutations": list(account.allowed_mutations) if account.allowed_mutations is not None else None,
                 "drafts_mailbox": account.drafts_mailbox,
@@ -1129,7 +1148,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
     typer.echo(f"email={account.email_address}")
     typer.echo(f"enabled={str(account.enabled).lower()}")
     typer.echo(f"revision={account.revision}")
-    typer.echo(f"save_to_sent={str(account.save_to_sent).lower()}")
+    typer.echo(_sent_copy_text(account))
     typer.echo(f"allow_protocol_commands={str(account.allow_protocol_commands).lower()}")
     typer.echo(f"attachment_source_directories={json.dumps(account.attachment_source_directories)}")
     typer.echo(f"sent_folder={account.sent_folder_name or 'default'}")
@@ -1190,12 +1209,17 @@ def account_update(
     ),
     drafts_mailbox: str | None = typer.Option(None, "--drafts-mailbox"),
     sent_folder: str | None = typer.Option(None, "--sent-folder"),
+    clear_save_to_sent: bool = typer.Option(
+        False, "--clear-save-to-sent", help="Restore the provider-aware Sent copy default."
+    ),
     clear_sent_folder: bool = typer.Option(False, "--clear-sent-folder"),
     json_output: JsonOutput = False,
 ) -> None:
     """Update account fields and endpoints using an optimistic revision."""
     if allowed_from_address and clear_allowed_from_addresses:
         _fail_cli(ManagementError("Cannot set and clear allowed From addresses together"))
+    if clear_save_to_sent and save_to_sent is not None:
+        _fail_cli(ManagementError("--clear-save-to-sent and --save-to-sent/--no-save-to-sent are mutually exclusive"))
     if sent_folder is not None and clear_sent_folder:
         _fail_cli(ManagementError("--sent-folder and --clear-sent-folder are mutually exclusive"))
     try:
@@ -1228,6 +1252,7 @@ def account_update(
                     verify_ssl=smtp_verify_ssl,
                 ),
                 remove_outgoing=remove_outgoing,
+                update_save_to_sent=clear_save_to_sent or save_to_sent is not None,
                 save_to_sent=save_to_sent,
                 sent_folder_name=sent_folder,
                 allowed_mutations=None

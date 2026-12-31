@@ -32,6 +32,18 @@ uvx mcp-email-server@latest account test inbox outgoing
 
 For the wire formats behind these workarounds and the related MIME decoding fixes, see the [V2 engineering article](/blog/local-email-mcp-architecture-and-imap-quirks/).
 
+## Duplicate or missing Sent copies {#sent-copy}
+
+For matching IMAP and SMTP logins, **Default (Off)** skips the extra copy on
+`smtp.qq.com`, `smtp.163.com`, `smtp.126.com`, `smtp.yeah.net`, and NetEase
+Enterprise `smtp.qiye.163.com`. Check your webmail settings: automatic archiving
+can vary by account. If an older account saves twice, clear any custom folder,
+select **Default** in **Outgoing mail (SMTP)**, and save. If the provider does
+not archive mail, or you need Bcc recipients, choose **Always save**. A custom
+folder enables saving by default. **Off** skips the app copy regardless of folder.
+The outgoing test uses `MAIL FROM` and `RSET`, not `DATA`, so it cannot verify
+archiving. See [Sent settings](/configuration/#saving-sent-email).
+
 ## QQ Mail: searching Chinese subjects {#qq-mail-searching-chinese-subjects}
 
 In the default `auto` encoding mode, searches against `imap.qq.com` send non-ASCII values as quoted UTF-8, for example `UID SEARCH CHARSET UTF-8 SUBJECT "会议"`. Other hosts use synchronizing UTF-8 literals by default. QQ Mail can misparse the literal form and return incorrect matches. This encoding choice is separate from the local header search mode below.

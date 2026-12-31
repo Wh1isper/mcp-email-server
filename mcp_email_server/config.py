@@ -49,6 +49,7 @@ from mcp_email_server.bootstrap import (
 )
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 from mcp_email_server.log import logger
+from mcp_email_server.sent_copy import SentCopyDecision, resolve_sent_copy
 from mcp_email_server.windows_security import (
     atomic_write_private,
     ensure_private_parent,
@@ -210,6 +211,11 @@ def compose_legacy_attachment_source_policy(mode: object, directories: object) -
         if raw_directories is not None
         else normalize_source_directories(directories),
     )
+
+
+def environment_save_to_sent() -> bool | None:
+    value = os.getenv("MCP_EMAIL_SERVER_SAVE_TO_SENT")
+    return None if value is None else _parse_bool_env(value)
 
 
 def environment_account_attachment_directories() -> tuple[str, ...] | None:
@@ -407,7 +413,7 @@ class EmailSettings(AccountAttributes):
     email_address: str
     incoming: EmailServer
     outgoing: EmailServer | None = None
-    save_to_sent: bool = True  # Save sent emails to IMAP Sent folder
+    save_to_sent: bool | None = None
     sent_folder_name: str | None = None  # Override Sent folder name (auto-detect if None)
     tags: tuple[ImapKeywordTag, ...] = ()
     allowed_from_addresses: SenderEntries = ()
@@ -421,6 +427,10 @@ class EmailSettings(AccountAttributes):
     # None inherits MCP_EMAIL_SERVER_IMAP_SEARCH_MODE, which defaults to server.
     # Managed accounts leave this unset and follow that same process default.
     imap_search_mode: ImapSearchMode | None = None
+
+    @property
+    def sent_copy(self) -> SentCopyDecision:
+        return resolve_sent_copy(self.incoming, self.outgoing, self.save_to_sent, self.sent_folder_name)
 
     @model_validator(mode="after")
     def validate_tags(self) -> EmailSettings:
@@ -463,7 +473,7 @@ class EmailSettings(AccountAttributes):
         smtp_verify_ssl: bool = True,
         smtp_user_name: str | None = None,
         smtp_password: str | None = None,
-        save_to_sent: bool = True,
+        save_to_sent: bool | None = None,
         sent_folder_name: str | None = None,
         allowed_from_addresses: SenderEntries = (),
         allowed_mutations: list[MutationClass] | None = None,
@@ -534,7 +544,7 @@ class EmailSettings(AccountAttributes):
         - MCP_EMAIL_SERVER_SMTP_SSL (default: true)
         - MCP_EMAIL_SERVER_SMTP_START_SSL (default: false)
         - MCP_EMAIL_SERVER_SMTP_VERIFY_SSL (default: true)
-        - MCP_EMAIL_SERVER_SAVE_TO_SENT (default: true)
+        - MCP_EMAIL_SERVER_SAVE_TO_SENT (default: provider-dependent)
         - MCP_EMAIL_SERVER_SENT_FOLDER_NAME (default: auto-detect)
         - MCP_EMAIL_SERVER_ALLOW_PROTOCOL_COMMANDS (default: false)
         """
@@ -581,7 +591,7 @@ class EmailSettings(AccountAttributes):
                 smtp_password=os.getenv("MCP_EMAIL_SERVER_SMTP_PASSWORD", password),
                 imap_user_name=os.getenv("MCP_EMAIL_SERVER_IMAP_USER_NAME", user_name),
                 imap_password=os.getenv("MCP_EMAIL_SERVER_IMAP_PASSWORD", password),
-                save_to_sent=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_SAVE_TO_SENT"), True),
+                save_to_sent=environment_save_to_sent(),
                 sent_folder_name=os.getenv("MCP_EMAIL_SERVER_SENT_FOLDER_NAME"),
                 drafts_mailbox=os.getenv("MCP_EMAIL_SERVER_DRAFTS_MAILBOX"),
                 attachment_source_directories=attachment_source_directories,

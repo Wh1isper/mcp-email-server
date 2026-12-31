@@ -94,7 +94,7 @@ PyPI 0.16.0 及更早版本的 `add_email_account` 可接收登入憑證並寫�
 
 ### 升級既有的受管理儲存區 {#upgrading-an-existing-managed-catalog}
 
-新版第一次存取 v3 至 v8 的受管理儲存區時會升級到 v9。現有設定會保留，帳號起初只能用主要電子郵件地址寄信，無須重新輸入資料。請先停止所有使用該儲存區的舊版程序，做好一致且受到保護的備份，再一併升級 UI、CLI 和 MCP。舊版無法讀取 v9，單獨降級套件不能還原資料庫。詳見[升級到 v9](/zh-tw/configuration/#upgrading-a-managed-catalog-to-v9)（英文）。舊版 TOML 或環境變數設定不會因此自動切換到受管理模式。
+新版第一次存取 v3 至 v10 的受管理儲存區時會升級到 v11。現有設定會保留，包括是否儲存寄件備份的選擇，無須重新輸入資料。請先停止所有使用該儲存區的舊版程序，做好一致且受到保護的備份，再一併升級 UI、CLI 和 MCP。舊版無法讀取 v11，單獨降級套件不能還原資料庫。詳見[升級到 v11](/zh-tw/configuration/#upgrading-a-managed-catalog-to-v9)（英文）。舊版 TOML 或環境變數設定不會因此自動切換到受管理模式。
 
 如需讀取 OpenPGP/MIME 郵件，請參考[本機 PGP/MIME 解密](/zh-tw/configuration/#local-pgpmime-decryption)（英文）；此功能僅適用於信任的本機 stdio 用戶端。
 

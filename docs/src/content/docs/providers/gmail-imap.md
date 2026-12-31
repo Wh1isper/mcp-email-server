@@ -62,6 +62,6 @@ For example, configure a synthetic two-account setup:
 
 ## Sent copies and localized folders {#sent-copies-and-localized-folders}
 
-Turn off **Save copies in Sent** under **Outgoing mail (SMTP)** for Gmail. [Gmail SMTP already keeps a Sent copy](https://support.google.com/mail/answer/78892), commonly shown as `[Gmail]/Sent Mail` over IMAP. Enabling the extra IMAP append can create a duplicate.
+For matching logins on `imap.gmail.com` and `smtp.gmail.com` without a custom folder, leave **Outgoing mail (SMTP)** at **Default (Off)**. On older accounts, use **Use default** to reset an explicit override. [Gmail SMTP already keeps a Sent copy](https://support.google.com/mail/answer/78892), commonly shown as `[Gmail]/Sent Mail` over IMAP. Enabling the extra IMAP append can create a duplicate.
 
 [Gmail's IMAP folder listing](https://developers.google.com/workspace/gmail/imap/imap-extensions) includes RFC 6154 special-use flags such as `\Sent`, `\Trash`, and `\Junk` even when the displayed folder names are localized. When saving a Sent copy is enabled, `mcp-email-server` looks for `\Sent` in addition to checking common folder names. Its spam move workflow can discover `\Junk`. Use the actual listed name when an operation asks for a mailbox explicitly.

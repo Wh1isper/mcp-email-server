@@ -94,7 +94,7 @@ Las cuentas TOML siguen disponibles en modo `legacy`. Para pasar al modo gestion
 
 ### Actualiza un catálogo gestionado existente {#upgrading-an-existing-managed-catalog}
 
-Los catálogos gestionados de las versiones v3 a v8 se migran a v9 en el primer acceso de la versión nueva. Se conserva la configuración: no hace falta volver a introducir los datos de las cuentas. Inicialmente, cada cuenta solo puede enviar desde su dirección principal. Detén todos los procesos que usen el catálogo, guarda una copia coherente y privada y actualiza juntos la interfaz, la CLI y el servidor MCP. Las versiones anteriores no pueden leer v9; reinstalar solo el paquete anterior no revierte la migración. Consulta los [pasos de actualización](/es/configuration/#upgrading-a-managed-catalog-to-v9). Las cuentas heredadas de TOML o del entorno no cambian de modo automáticamente.
+Los catálogos gestionados de las versiones v3 a v10 se migran a v11 en el primer acceso de la versión nueva. Se conserva la configuración: no hace falta volver a introducir los datos de las cuentas. Se conserva la elección explícita de guardar o no una copia en Enviados. Detén todos los procesos que usen el catálogo, guarda una copia coherente y privada y actualiza juntos la interfaz, la CLI y el servidor MCP. Las versiones anteriores no pueden leer v11; reinstalar solo el paquete anterior no revierte la migración. Consulta los [pasos de actualización](/es/configuration/#upgrading-a-managed-catalog-to-v9). Las cuentas heredadas de TOML o del entorno no cambian de modo automáticamente.
 
 Si recibes correo OpenPGP/MIME, consulta [cómo descifrarlo localmente](/es/configuration/#local-pgpmime-decryption). La opción es solo para clientes `stdio` locales de confianza.
 

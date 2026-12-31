@@ -710,7 +710,9 @@ api_key = "provider-secret"
     monkeypatch.setenv("MCP_EMAIL_SERVER_ACCOUNT_NAME", "environment-only")
     monkeypatch.setenv("MCP_EMAIL_SERVER_EMAIL_ADDRESS", "environment@example.test")
     monkeypatch.setenv("MCP_EMAIL_SERVER_PASSWORD", "environment-secret")
-    monkeypatch.setenv("MCP_EMAIL_SERVER_IMAP_HOST", "imap.environment.example.test")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_IMAP_HOST", "imap.163.com")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_SMTP_HOST", "smtp.163.com")
+    monkeypatch.delenv("MCP_EMAIL_SERVER_SAVE_TO_SENT", raising=False)
     monkeypatch.setenv("MCP_EMAIL_SERVER_ALLOWED_FROM_ADDRESSES", "one@example.test, *@mail.test")
     runner = CliRunner()
     assert runner.invoke(app, ["config", "init", "--database", str(database)]).exit_code == 0
@@ -725,6 +727,20 @@ api_key = "provider-secret"
         in preview.output
     )
     assert "mode=preview" in preview.output
+    assert (
+        "save_to_sent=null effective_save_to_sent=false default_save_to_sent=false save_to_sent_default_reason=provider_auto_saves"
+        in preview.output
+    )
+    assert (
+        "save_to_sent=false effective_save_to_sent=false default_save_to_sent=true save_to_sent_default_reason=custom_sent_folder"
+        in preview.output
+    )
+    sources = _json_document(runner.invoke(app, ["config", "import-legacy", "--json"]))["data"]["accounts"]
+    choices = {item["name"]: item["identity"] for item in sources}
+    assert choices["environment-only"]["save_to_sent"] is None
+    assert choices["environment-only"]["effective_save_to_sent"] is False
+    assert choices["stored"]["save_to_sent"] is False
+    assert choices["stored"]["default_save_to_sent"] is True
     assert "account=stored action=create" in preview.output
     assert 'tags=[{"name":"todo","keyword":"$label4","description":"Needs action","writable":true}]' in preview.output
     assert "provider=unsupported-provider action=unsupported" in preview.output
@@ -770,6 +786,9 @@ api_key = "provider-secret"
         }
     ]
     environment_account = catalog.load_account("environment-only")
+    assert environment_account.save_to_sent is None
+    assert not environment_account.sent_copy.effective
+    assert account.save_to_sent is False
     assert [entry.address for entry in environment_account.allowed_from_addresses] == [
         "one@example.test",
         "*@mail.test",
@@ -1412,3 +1431,38 @@ def test_cli_sender_entries_replace_clear_and_revision_check(monkeypatch, tmp_pa
         _json_document(runner.invoke(app, ["account", "show", "alice", "--json"]))["data"]["allowed_from_addresses"]
         == []
     )
+
+
+@pytest.mark.parametrize("option,raw", [([], None), (["--save-to-sent"], True), (["--no-save-to-sent"], False)])
+def test_cli_sent_copy_default_override_and_clear(monkeypatch, tmp_path, fake_keyring, option, raw):
+    parent = _private_directory(tmp_path / "sent-copy")
+    monkeypatch.setenv("MCP_EMAIL_SERVER_CONFIG_PATH", str(parent / "config.toml"))
+    runner = CliRunner()
+    assert runner.invoke(app, ["config", "init", "--database", str(parent / "catalog.sqlite3")]).exit_code == 0
+    added = runner.invoke(
+        app, [*_base_account_args(), "--smtp-host", "smtp.qiye.163.com", *option], input="incoming\noutgoing\n"
+    )
+    assert added.exit_code == 0, added.output
+
+    def check(expected):
+        shown = _json_document(runner.invoke(app, ["account", "show", "alice", "--json"]))["data"]
+        assert shown["save_to_sent"] is expected
+        assert shown["default_save_to_sent"] is False
+        assert shown["effective_save_to_sent"] is (expected is True)
+        assert shown["save_to_sent_default_reason"] == "provider_auto_saves"
+        return ["account", "update", "alice", "--expected-revision", str(shown["revision"])]
+
+    update = check(raw)
+    for flags, expected in (
+        (["--save-to-sent"], True),
+        (["--full-name", "New"], True),
+        (["--no-save-to-sent"], False),
+        (["--clear-save-to-sent"], None),
+    ):
+        updated = runner.invoke(app, [*update, *flags])
+        assert updated.exit_code == 0, updated.output
+        update = check(expected)
+    assert "save_to_sent=null effective_save_to_sent=false" in runner.invoke(app, ["account", "show", "alice"]).output
+    for flag in ("--save-to-sent", "--no-save-to-sent"):
+        conflict = runner.invoke(app, [*update, flag, "--clear-save-to-sent"])
+        assert conflict.exit_code != 0 and "mutually exclusive" in conflict.output

@@ -53,4 +53,4 @@ uvx mcp-email-server@latest account test work-gmail outgoing
 
 ## 避免重复的已发送邮件 {#\_3}
 
-Gmail SMTP 会保存已发送邮件；通常不必再开 **Save copies in Sent**，否则可能产生重复邮件。邮箱文件夹名称可以本地化。Gmail 会通过 IMAP 返回 `\Sent`、`\Trash`、`\Junk` 等特殊用途标记；本项目识别 `\Sent` 来查找已发送文件夹，移动垃圾邮件时可以识别 `\Junk`。工具要求明确指定目标时，使用列出的实际文件夹名称。
+`imap.gmail.com` 和 `smtp.gmail.com` 使用同一登录名且没有自定义目录时，应用的已发送副本为 **默认（关闭）**。若旧账户出现重复副本，选择 **恢复默认** 并保存。邮箱文件夹名称可以本地化。Gmail 会通过 IMAP 返回 `\Sent`、`\Trash`、`\Junk` 等特殊用途标记；本项目识别 `\Sent` 来查找已发送文件夹，移动垃圾邮件时可以识别 `\Junk`。工具要求明确指定目标时，使用列出的实际文件夹名称。

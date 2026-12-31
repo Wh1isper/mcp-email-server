@@ -7,6 +7,12 @@ headingId: _1
 
 运行 `uvx mcp-email-server@latest ui`，在 **账号 → 添加账号** 选择预设，或填写自定义主机。公司域名通常需要手动选中服务商以保留正确设置。凭据填在 **Password or app password**，可能是应用专用密码或客户端授权码，而不是网页登录密码。**TLS** 表示一开始就加密，**STARTTLS** 表示先建立连接再升级。公网邮件服务器应保持证书校验开启。
 
+**已发送副本.** 下列服务器的收发登录名相同时，**默认** 不额外保存 IMAP 副本；指定文件夹后默认保存。选择 **始终保存** 可保留密送（Bcc）收件人，服务商副本可能不含这些信息。选择 **关闭** 则即使指定文件夹也不追加。
+
+`smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`.
+
+服务商设置可能不同。`account test work outgoing` 不发送 `DATA`，无法验证归档。
+
 ## Gmail {#gmail}
 
 在 Google 账户启用两步验证并[生成应用专用密码](https://support.google.com/accounts/answer/185833)。登录名为完整 Gmail 或 Workspace 地址。IMAP 用 `imap.gmail.com:993`（TLS）；SMTP 用 `smtp.gmail.com:465`（TLS）或 `587`（STARTTLS）。有自定义域名时明确选择 Gmail 预设。如果组织禁用 IMAP 或只允许 OAuth，请使用管理员认可的 Gmail API 方案。参见 [Gmail 专题](/zh/providers/gmail-imap/)。

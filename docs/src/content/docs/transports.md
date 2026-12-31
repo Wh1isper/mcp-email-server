@@ -115,6 +115,12 @@ secrets only from user-controlled stdin. `account test` remains the agent-facing
 provider-connectivity diagnostic. The Web UI intentionally has no corresponding
 connectivity control or route.
 
+For `account add` and `account update`, `--save-to-sent` and `--no-save-to-sent`
+force or skip the app's IMAP copy. `account update --clear-save-to-sent` restores
+[provider-aware defaults](/configuration/#saving-sent-email). `account show`
+reports both the stored choice and effective result. The outgoing connectivity
+check uses `MAIL FROM` and `RSET` without `DATA`; it cannot test Sent archiving.
+
 ## stdio {#stdio}
 
 stdio is the recommended transport for Claude Desktop and other local MCP
