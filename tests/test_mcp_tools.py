@@ -37,6 +37,7 @@ from mcp_email_server.application.mutations import (
     ArchiveMutationOutcome,
     BatchMutationOutcome,
     MoveMutationOutcome,
+    MutationStatus,
     RecipientPolicyDeniedError,
     SendMutationOutcome,
     SentCopyMutationOutcome,
@@ -54,7 +55,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
-from mcp_email_server.emails.mutation_results import DraftMutationResult
+from mcp_email_server.emails.mutation_results import SOURCE_MARK_WARNING, DraftMutationResult, SourceMarkStatus
 from mcp_email_server.emails.revision import DraftConflictError
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
@@ -1117,6 +1118,57 @@ async def test_forward_tool_reports_partial_delivery_and_sent_copy_separately() 
     ]
     assert (result.sent_copy.status, result.sent_copy.mailbox) == ("failed", "Sent")
     assert result.reconciliation_needed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "warned"), [("succeeded", False), ("skipped", False), ("failed", True), ("unknown", True)]
+)
+async def test_forward_tool_reports_the_source_mark_without_inviting_a_resend(
+    status: SourceMarkStatus, warned: bool
+) -> None:
+    command_handler = AsyncMock(
+        return_value=SendMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", "succeeded"),),
+            SentCopyMutationOutcome("skipped"),
+            source_mark_status=status,
+        )
+    )
+    with patch("mcp_email_server.app.forward_email_command", command_handler):
+        result = await forward_email("test_account", "12345", ["recipient@example.test"])
+
+    assert result.delivery[0].status == "succeeded"
+    assert result.model_dump()["source_mark_status"] == status
+    assert (SOURCE_MARK_WARNING in result.warnings) is warned
+    assert result.reconciliation_needed is (status == "unknown")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool_name", "status", "params"),
+    [
+        ("send_email", "succeeded", {"subject": "Subject", "body": "body"}),
+        ("forward_email", "failed", {"email_id": "12345"}),
+        ("forward_email", "unknown", {"email_id": "12345"}),
+    ],
+)
+async def test_mcp_omits_source_mark_status_outside_an_accepted_forward(
+    tool_name: str, status: MutationStatus, params: dict[str, str]
+) -> None:
+    command_handler = AsyncMock(
+        return_value=SendMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", status),), SentCopyMutationOutcome("skipped")
+        )
+    )
+    with patch(f"mcp_email_server.app.{tool_name}_command", command_handler):
+        content, structured = await app_module.mcp.call_tool(
+            tool_name, {"account_name": "test_account", "to": ["recipient@example.test"], **params}
+        )
+
+    assert structured["delivery"][0]["status"] == status
+    assert "source_mark_status" not in structured
+    assert len(content) == 1 and isinstance(content[0], TextContent)
+    assert json.loads(content[0].text) == structured
 
 
 @pytest.mark.asyncio

@@ -8,7 +8,7 @@ Copias de mensajes enviados (`save_to_sent`: `null` / `true` / `false`). Con el 
 
 La búsqueda en cabeceras (asunto, remitente y destinatario) usa `local` por defecto en `imap.qiye.aliyun.com` e `imap.mxhichina.com`, y `server` en otros servidores. Configura `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` con `server` o `local` para cambiar el valor predeterminado.
 
-El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío.
+El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío. Reenviar requiere `send`; marcar el mensaje original con `$Forwarded` tras la aceptación requiere además `organize`.
 
 Los catálogos gestionados nuevos bloquean los adjuntos locales. Usa rutas del servidor habilitadas en la configuración local; con varios directorios autorizados, usa una ruta absoluta.
 

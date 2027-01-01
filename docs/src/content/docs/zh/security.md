@@ -52,6 +52,8 @@ Linux 和 Windows 的目录备份包含真实凭据，应按密钥材料保存�
 
 使用 `save_draft` 创建草稿需要 `draft`。使用 `update_draft` 修改草稿还需要 `delete`，用于清理被替换的版本。使用 `send_draft` 发送草稿需要 `send` 和 `delete`。修改和发送均会校验当前草稿，并重新检查发件人和收件人策略。只有具备足够 IMAP 证据的有效草稿才会返回 `revision`；它绑定账户、文件夹、UIDVALIDITY、UID 及邮件原始版本，本身不授予权限。SMTP 部分成功或结果不明时保留草稿，重试前先核对。
 
+转发需要 `send`。SMTP 接受转发后，给原邮件加上标准 IMAP 关键字 `$Forwarded` 还需要 `organize`；缺少该权限时会跳过标记，不影响投递结果。该标记不依赖 `set_email_tags` 使用的 `imap_keywords` 映射。共享邮箱里的其他用户可能看到邮件已被转发。
+
 ### 四种权限组合：只读、创建草稿、修改草稿与白名单发信 {#permission-recipes}
 
 | 模式                         | SMTP | 账户权限与行为                                                                                                                |

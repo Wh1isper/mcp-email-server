@@ -644,6 +644,11 @@ Effective permissions and account authority are checked freshly at independent
 effect boundaries. Revoking `send` after SMTP acceptance prevents a subsequent
 Sent copy but never erases delivery success or causes resubmission. `send`
 authorizes only that successful message's Sent copy, not general APPEND.
+Forwarding requires `send`. Marking the source of an accepted forward with the
+standard IMAP keyword `$Forwarded` also requires `organize`; without it, the mark
+is `skipped`. The mark is independent of the account's `imap_keywords` mappings
+for `set_email_tags`. In a shared mailbox, other users may see that the message
+was forwarded.
 An app-created copy retains Bcc recipients in the destination mailbox. See
 [Sent copy settings](/configuration/#saving-sent-email) before choosing a shared folder.
 `organize` cannot expunge unrelated deleted messages. `draft` authorizes only

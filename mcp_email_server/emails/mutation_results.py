@@ -8,6 +8,7 @@ from mcp_email_server.emails.models import AttachmentDetail
 
 EffectStatus = Literal["succeeded", "failed", "unknown"]
 DraftCleanupStatus = Literal["replaced", "deleted", "skipped_conflict", "skipped_unverified", "failed", "unknown"]
+SourceMarkStatus = Literal["succeeded", "skipped", "failed", "unknown"]
 
 
 DRAFT_RECONCILE_WARNING = "Reconcile Drafts before retrying an uncertain write or taking further action."
@@ -18,6 +19,11 @@ DRAFT_REREAD_WARNING = (
 DRAFT_CANDIDATE_WARNING = (
     "The write succeeded and the original was kept. Read candidate_email_id in the returned mailbox; "
     "verify the Message-ID and content before using its observed revision. Do not repeat the write."
+)
+
+SOURCE_MARK_WARNING = (
+    "The forward was accepted, but marking its source as $Forwarded was not confirmed. "
+    "Do not forward again to repair the mark."
 )
 
 
@@ -75,5 +81,10 @@ class SendMutationResult(BaseModel):
     message_id: str | None
     sent_copy: SentCopyResult
     draft_cleanup_status: DraftCleanupStatus | None = Field(default=None, exclude_if=lambda value: value is None)
+    source_mark_status: SourceMarkStatus | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Outcome of marking the forwarded source as $Forwarded; present only for an accepted forward.",
+    )
     reconciliation_needed: bool
     warnings: list[str] = Field(default_factory=list)

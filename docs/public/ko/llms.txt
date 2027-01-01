@@ -8,7 +8,7 @@
 
 제목, 보낸 사람, 받는 사람 검색은 `imap.qiye.aliyun.com` 및 `imap.mxhichina.com`에서 기본적으로 `local`을, 다른 호스트에서 `server`를 사용합니다. `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE`를 `server`나 `local`로 지정해 기본값을 바꿀 수 있습니다.
 
-클라이언트는 `uvx mcp-email-server@latest stdio`로 서버를 시작하며 가져온 메일을 볼 수 있습니다. 발송하려면 SMTP, `send` 권한 및 허용된 수신자가 필요합니다. 수신자 허용 목록이 비어 있으면 발송이 차단됩니다.
+클라이언트는 `uvx mcp-email-server@latest stdio`로 서버를 시작하며 가져온 메일을 볼 수 있습니다. 발송하려면 SMTP, `send` 권한 및 허용된 수신자가 필요합니다. 수신자 허용 목록이 비어 있으면 발송이 차단됩니다. 메일 전달에는 `send` 권한이 필요합니다. 전달이 수락된 뒤 원본에 `$Forwarded`를 표시하려면 `organize` 권한도 필요합니다.
 
 새 관리형 카탈로그는 로컬 파일 첨부를 차단합니다. 로컬 설정에서 허용한 서버 경로만 사용하고, 허용 디렉터리가 여러 개면 절대 경로를 사용하세요.
 

@@ -175,13 +175,13 @@ freshly before independent provider effects. Global `allowed_mutations` defaults
 to all five classes for old and new configurations. Account omission/null
 inherits; an explicit list replaces; `[]` means read-only.
 
-| Class      | Workflows                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------ |
-| `draft`    | `save_draft` with fixed destination resolution and `\Draft` flag                           |
-| `organize` | mark-read/unread, `set_email_flags`, `set_email_tags`, move, archive, and `create_mailbox` |
-| `delete`   | `delete_emails` and its scoped deletion/expunge                                            |
-| `send`     | `send_email`, `forward_email`, and narrowly their successful-message Sent copy             |
-| `append`   | `save_to_mailbox` with caller mailbox and flags                                            |
+| Class      | Workflows                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `draft`    | `save_draft` with fixed destination resolution and `\Draft` flag                                                                    |
+| `organize` | mark-read/unread, `set_email_flags`, `set_email_tags`, move, archive, `create_mailbox`; also required for the forwarded source mark |
+| `delete`   | `delete_emails` and its scoped deletion/expunge                                                                                     |
+| `send`     | `send_email`, `forward_email`, and their Sent copy                                                                                  |
+| `append`   | `save_to_mailbox` with caller mailbox and flags                                                                                     |
 
 `get_emails_content(mark_as_read=true)` also requires `organize`; use the
 non-marking read option for a read-only account. Organization cannot perform
@@ -810,8 +810,9 @@ does not; mislabeled or binary source parts fail with the shared
 `smtp-mime-transport-invalid` and `smtp-binarymime-unsupported` diagnostics
 before `MAIL FROM`.
 
-A forward performs three independent provider effects: the IMAP read of the
-source message, SMTP delivery, and the IMAP Sent copy. Current account authority
+A forward performs four independent provider effects: the IMAP read of the
+source message, SMTP delivery, the IMAP Sent copy, and marking the source as
+`$Forwarded`. Current account authority
 is resolved for each effect. Send capability and recipient policy are checked
 before the source read and again before SMTP; the source sender is also checked
 against the freshly resolved sender policy before SMTP. Sent-copy follows the
@@ -823,6 +824,30 @@ and `sent_copy` outcomes are reported separately under the same rules as
 replayed automatically. The forwarded message's `Message-Id` is reported under
 the same rule: named once the provider accepted the message data, and omitted
 for an ambiguous delivery.
+
+Once SMTP has accepted at least one recipient, the server adds the standard IMAP
+keyword `$Forwarded` (RFC 5788) to the source message, so mail clients that
+support it can show the message as forwarded. Existing flags are preserved and
+unread messages remain unread. Forwarding requires `send`; marking the source
+also requires `organize`. Without `organize`, `source_mark_status` is `skipped`.
+This standard keyword is independent of the account's `imap_keywords` mappings
+used by `set_email_tags`. `source_mark_status` reports the outcome:
+
+| Value       | Meaning                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `succeeded` | The server accepted the change.                                                                                                 |
+| `skipped`   | Nothing was changed: permission is missing, the mailbox cannot store the keyword, or the source could not be identified safely. |
+| `failed`    | The mailbox could not be opened, or the server rejected the change.                                                             |
+| `unknown`   | The change may or may not have been applied. `reconciliation_needed` is also set.                                               |
+
+The field is present only on a forward accepted for at least one recipient. The
+mark never changes the delivery result and is not retried. Do not forward the
+message again to repair it.
+
+On some servers, the IMAP library cannot distinguish an advertised wildcard
+from a system or extension flag. This can skip a supported mark or attempt one
+that the server accepts but does not retain. `succeeded` confirms that the server
+accepted the change, not that the keyword was read back.
 
 Reading the source message is a mail read. When a sender allowlist is
 configured, a message from a blocked sender is indistinguishable from a missing

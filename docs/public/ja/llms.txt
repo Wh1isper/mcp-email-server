@@ -8,7 +8,7 @@
 
 件名・差出人・宛先の検索は `imap.qiye.aliyun.com` と `imap.mxhichina.com` では既定で `local`、それ以外では `server` です。`MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` に `server` または `local` を指定して変更できます。
 
-クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。
+クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。 転送には `send` が必要です。転送が受理された後、元のメールに `$Forwarded` を付けるには `organize` も必要です。
 
 新規の管理カタログではローカルファイルを添付できません。ローカル設定で許可したサーバーパスを使い、許可ディレクトリが複数の場合は絶対パスを指定します。
 

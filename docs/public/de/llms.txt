@@ -8,7 +8,7 @@ Kopien gesendeter Nachrichten (`save_to_sent`: `null` / `true` / `false`). Bei g
 
 Die Suche in Kopfzeilen (Betreff, Absender, Empfänger) verwendet bei `imap.qiye.aliyun.com` und `imap.mxhichina.com` standardmäßig `local`, sonst `server`. `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` kann den Standard mit `server` oder `local` überschreiben.
 
-Der Client startet `uvx mcp-email-server@latest stdio` und kann abgerufene Nachrichten sehen. Der Versand erfordert SMTP, die Berechtigung `send` und erlaubte Empfänger. Eine leere Empfängerliste blockiert den Versand.
+Der Client startet `uvx mcp-email-server@latest stdio` und kann abgerufene Nachrichten sehen. Der Versand erfordert SMTP, die Berechtigung `send` und erlaubte Empfänger. Eine leere Empfängerliste blockiert den Versand. Weiterleiten erfordert `send`; das Markieren der ursprünglichen Nachricht mit `$Forwarded` erfordert nach der Annahme zusätzlich `organize`.
 
 Neue verwaltete Kataloge sperren lokale Dateianhänge. Nur im lokalen Setup freigegebene Serverpfade verwenden; bei mehreren zulässigen Verzeichnissen sind absolute Pfade erforderlich.
 

@@ -227,7 +227,8 @@ status, mailbox, email_id, message_id, detail, reconciliation_needed, warnings.
 `send_email`, `forward_email`, and `send_draft` return `SendMutationResult`:
 ordered delivery entries (target/status/detail), message_id, independent
 sent_copy (status/mailbox/detail and optional assigned email_id), reconciliation_needed, warnings, and optional
-draft_cleanup_status only on draft send. An unknown delivery has a null
+draft_cleanup_status only on draft send, and optional source_mark_status only on
+an accepted forward (spec 07). An unknown delivery has a null
 message_id. Absence of provider mapping produces a null UID or revision, never
 an invented identifier. Definite draft write rejection is a tool error. Other
 mutation families retain their previous response format.

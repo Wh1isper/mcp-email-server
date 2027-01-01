@@ -31,6 +31,7 @@ from mcp_email_server.application.mutations import (
     MutationProviderAccess,
     MutationProviderError,
     MutationServices,
+    MutationStatus,
     RecipientPolicyDeniedError,
     SaveToMailboxCommand,
     SendCommand,
@@ -41,7 +42,7 @@ from mcp_email_server.application.mutations import (
     TargetMutationOutcome,
 )
 from mcp_email_server.attachment_sources import AttachmentSourcePolicy
-from mcp_email_server.emails.classic import ClassicEmailHandler
+from mcp_email_server.emails.classic import ClassicEmailHandler, EmailClient
 from mcp_email_server.imap_keywords import ImapKeywordRegistry, ImapKeywordTag
 
 
@@ -922,6 +923,7 @@ def _forward_source(**changes: object) -> ForwardSource:
         sender="author@example.test",
         body_text="---------- Forwarded message ----------\nFrom: author@example.test\n\noriginal body",
         parts=(),
+        uidvalidity=7,
     )
     return replace(source, **changes)
 
@@ -960,11 +962,12 @@ def _forward_provider(
     provider.save_sent_copy = AsyncMock(
         return_value=sent_copy if sent_copy is not None else SentCopyMutationOutcome("succeeded", "Sent")
     )
+    provider.mark_forwarded = AsyncMock(return_value="succeeded")
     return provider
 
 
 @pytest.mark.asyncio
-async def test_forward_reopens_authority_between_retrieval_delivery_and_sent_copy() -> None:
+async def test_forward_reopens_authority_before_each_provider_effect() -> None:
     provider = _forward_provider()
     services, _, factory, projection = _services(provider=provider)
 
@@ -973,13 +976,215 @@ async def test_forward_reopens_authority_between_retrieval_delivery_and_sent_cop
     assert result.recipients("succeeded") == ["recipient@example.test"]
     assert result.sent_copy.status == "succeeded"
     assert result.reconciliation_needed is False
-    assert factory.open.call_count == 3
     assert [call.kwargs["purpose"] for call in factory.open.call_args_list] == [
         "incoming",
         "outgoing",
         "sent-copy",
+        "incoming",
     ]
+    assert [call.args for call in projection.invalidate.await_args_list] == [(("Sent",),), (("INBOX",),)]
+
+
+@pytest.mark.asyncio
+async def test_accepted_forward_marks_its_source_with_send_and_organize() -> None:
+    source = _forward_source()
+    provider = _forward_provider(source=source)
+    services, _, _, projection = _services(account=_account(allowed_mutations=("send", "organize")), provider=provider)
+
+    result = await services.forward.execute(_forward_command(source_mailbox="Archive"))
+
+    assert result.source_mark_status == "succeeded"
+    assert result.reconciliation_needed is False
+    provider.mark_forwarded.assert_awaited_once()
+    command, marked_source, _ = provider.mark_forwarded.await_args.args
+    assert (command.source_email_id, command.source_mailbox) == ("42", "Archive")
+    assert marked_source is source
+    projection.invalidate.assert_awaited_with(("Archive",))
+
+
+@pytest.mark.asyncio
+async def test_send_only_forward_does_not_open_a_provider_for_the_mark() -> None:
+    provider = _forward_provider()
+    services, _, factory, projection = _services(account=_account(allowed_mutations=("send",)), provider=provider)
+
+    result = await services.forward.execute(_forward_command(source_mailbox="Archive"))
+
+    assert result.recipients("succeeded") == ["recipient@example.test"]
+    assert result.sent_copy.status == "succeeded"
+    assert result.source_mark_status == "skipped"
+    assert result.reconciliation_needed is False
+    assert [call.kwargs["purpose"] for call in factory.open.call_args_list] == ["incoming", "outgoing", "sent-copy"]
+    provider.mark_forwarded.assert_not_awaited()
     projection.invalidate.assert_awaited_once_with(("Sent",))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("effect", "expected", "reconcile"),
+    [
+        ({"return_value": "skipped"}, "skipped", False),
+        ({"return_value": "failed"}, "failed", False),
+        ({"return_value": "unknown"}, "unknown", True),
+        ({"side_effect": PermissionError("revoked")}, "skipped", False),
+        ({"side_effect": MutationProviderError("provider_failure: connect failed")}, "failed", False),
+        ({"side_effect": asyncio.CancelledError()}, "failed", False),
+        ({"side_effect": TimeoutError()}, "unknown", True),
+        ({"side_effect": RuntimeError("untyped")}, "unknown", True),
+    ],
+)
+async def test_forward_mark_outcome_never_changes_delivery(
+    effect: dict[str, object], expected: str, reconcile: bool
+) -> None:
+    provider = _forward_provider()
+    provider.mark_forwarded = AsyncMock(**effect)
+    services, _, _, projection = _services(provider=provider)
+
+    result = await services.forward.execute(_forward_command())
+
+    assert result.recipients("succeeded") == ["recipient@example.test"]
+    assert result.sent_copy.status == "succeeded"
+    assert result.source_mark_status == expected
+    assert result.reconciliation_needed is reconcile
+    provider.forward.assert_awaited_once()
+    provider.mark_forwarded.assert_awaited_once()
+    # Only a mark that may have reached the server makes the source projection stale.
+    invalidated = [call.args[0] for call in projection.invalidate.await_args_list]
+    assert (("INBOX",) in invalidated) is (expected == "unknown")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel", [False, True], ids=["deadline", "caller-cancellation"])
+@pytest.mark.parametrize(
+    ("command", "status"),
+    [("select", "failed"), ("uid", "unknown"), ("logout", "succeeded")],
+    ids=["select", "store", "logout"],
+)
+async def test_forward_source_mark_discards_interrupted_imap_connection(
+    email_server, cancel: bool, command: str, status: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = EmailClient(email_server)
+    adapter = ClassicMutationProvider(MagicMock(incoming_client=client, outgoing_client=None))
+    provider = _forward_provider(source=replace(_forward_source(), uidvalidity=7))
+    provider.mark_forwarded = AsyncMock(side_effect=adapter.mark_forwarded)
+    services, _, _, projection = _services(provider=provider)
+
+    imap = AsyncMock()
+    transport = MagicMock(spec=asyncio.WriteTransport)
+    imap.protocol = SimpleNamespace(capabilities=("IMAP4rev1",), transport=transport)
+    imap.login.return_value = ("OK", [])
+    imap.select.return_value = ("OK", [b"OK [UIDVALIDITY 7] UIDs valid"])
+    imap.uid.return_value = ("OK", [])
+    stalled = asyncio.Event()
+
+    async def unanswered(*_: object) -> None:
+        stalled.set()
+        await asyncio.Future()
+
+    getattr(imap, command).side_effect = unanswered
+    if not cancel:
+        monkeypatch.setattr(
+            mutations_module, "APPLICATION_LIMITS", replace(APPLICATION_LIMITS, provider_timeout_seconds=0.1)
+        )
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        task = asyncio.create_task(services.forward.execute(_forward_command()))
+        await asyncio.wait_for(stalled.wait(), timeout=2)
+        if cancel:
+            task.cancel()
+        result = await asyncio.wait_for(task, timeout=2)
+
+    assert result.recipients("succeeded") == ["recipient@example.test"]
+    assert result.sent_copy.status == "succeeded"
+    assert result.source_mark_status == status
+    assert result.reconciliation_needed is (status == "unknown")
+    assert imap.uid.await_count == int(command != "select")
+    assert imap.logout.await_count == int(command == "logout")
+    transport.abort.assert_called_once_with()
+    assert imap.protocol is None
+    invalidated = [call.args[0] for call in projection.invalidate.await_args_list]
+    assert (("INBOX",) in invalidated) is (status != "failed")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "unknown"])
+async def test_forward_does_not_mark_without_an_accepted_recipient(status: MutationStatus) -> None:
+    provider = _forward_provider(
+        delivery=DeliveryMutationOutcome((TargetMutationOutcome("recipient@example.test", status),), None)
+    )
+    services, _, _, _ = _services(provider=provider)
+
+    result = await services.forward.execute(_forward_command())
+
+    assert result.source_mark_status is None
+    provider.mark_forwarded.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"allowed_mutations": ("organize",)},
+        {"allowed_mutations": ("send",)},
+        {"allowed_senders": ("someone-else@example.test",)},
+        {"incoming_fingerprint": "another-endpoint"},
+        None,
+    ],
+    ids=["send-revoked", "organize-revoked", "sender-blocked", "endpoint-changed", "account-removed"],
+)
+async def test_forward_skips_the_mark_when_authority_changed_after_delivery(
+    changes: dict[str, object] | None,
+) -> None:
+    account = _account()
+    provider = _forward_provider()
+    services, _, factory, _ = _services(account=account, provider=provider)
+    unchanged = MutationProviderAccess(account, provider)
+    factory.open.side_effect = [
+        unchanged,
+        unchanged,
+        unchanged,
+        ValueError("account not found")
+        if changes is None
+        else MutationProviderAccess(replace(account, **changes), provider),
+    ]
+
+    result = await services.forward.execute(_forward_command())
+
+    assert result.recipients("succeeded") == ["recipient@example.test"]
+    assert result.sent_copy.status == "succeeded"
+    assert result.source_mark_status == "skipped"
+    assert result.reconciliation_needed is False
+    provider.mark_forwarded.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_forward_starts_no_mark_after_cancellation() -> None:
+    async def cancelled_copy(*_: object) -> SentCopyMutationOutcome:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        await asyncio.sleep(0)
+        raise AssertionError("cancellation was not delivered")
+
+    provider = _forward_provider()
+    provider.save_sent_copy = AsyncMock(side_effect=cancelled_copy)
+    services, _, _, _ = _services(provider=provider)
+
+    result = await asyncio.create_task(services.forward.execute(_forward_command()))
+
+    assert result.recipients("succeeded") == ["recipient@example.test"]
+    assert result.source_mark_status == "skipped"
+    provider.mark_forwarded.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_forward_mark_survives_projection_failure_with_reconciliation() -> None:
+    projection = MagicMock()
+    projection.invalidate = AsyncMock(side_effect=[None, MutationProjectionError("unavailable")])
+    services, _, _, _ = _services(provider=_forward_provider(), projection=projection)
+
+    result = await services.forward.execute(_forward_command())
+
+    assert result.source_mark_status == "succeeded"
+    assert result.reconciliation_needed is True
 
 
 @pytest.mark.asyncio
@@ -1400,9 +1605,11 @@ async def test_forward_preserves_partial_delivery_and_skips_sent_copy_without_ev
     assert result.recipients("succeeded") == ["accepted@example.test"]
     assert result.recipients("failed") == ["rejected@example.test"]
     assert result.sent_copy.status == "skipped"
+    # One accepted recipient is enough to call the source forwarded.
+    assert result.source_mark_status == "succeeded"
     assert result.reconciliation_needed is False
     provider.save_sent_copy.assert_not_awaited()
-    assert factory.open.call_count == 2
+    assert [call.kwargs["purpose"] for call in factory.open.call_args_list] == ["incoming", "outgoing", "incoming"]
 
 
 @pytest.mark.asyncio
@@ -1432,8 +1639,9 @@ async def test_forward_sent_copy_failure_does_not_downgrade_delivery() -> None:
     assert result.recipients("succeeded") == ["recipient@example.test"]
     assert result.sent_copy.status == "failed"
     assert result.sent_copy.detail == "sent-copy-unavailable"
+    assert result.source_mark_status == "succeeded"
     assert result.reconciliation_needed is False
-    projection.invalidate.assert_not_awaited()
+    projection.invalidate.assert_awaited_once_with(("INBOX",))
 
 
 @pytest.mark.asyncio
