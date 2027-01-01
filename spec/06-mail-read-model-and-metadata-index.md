@@ -606,7 +606,7 @@ catalog authority or secret binding state.
     observations, and still allows one fresh read to be exact when coverage
     is complete. `MESSAGES` remains required; when `STATUS MESSAGES` disagrees
     with `SELECT EXISTS`, snapshot and delta coverage reconcile against `SELECT
-    EXISTS` and re-verify `SELECT` stability across the read so complete
+EXISTS` and re-verify `SELECT` stability across the read so complete
     coverage and expunge detection remain exact. When server-side IMAP `SEARCH`
     returns `BAD`, metadata listing fails without retrying and surfaces
     `search_unsupported` rather than generic `provider_failure`. A partial
