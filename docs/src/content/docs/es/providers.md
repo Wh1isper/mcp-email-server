@@ -152,3 +152,11 @@ Puedes configurar servicios como Namecheap Private Email (`mail.privateemail.com
 | SMTP     | Indicado por el proveedor o el administrador | 465 TLS o 587 STARTTLS   | Usuario SMTP facilitado por el proveedor |
 
 Comprueba que el nombre del servidor, el puerto, el modo de seguridad y el certificado sean los correctos. Si tienes problemas con Enviados o Borradores, consulta los nombres y atributos que devuelve `list_mailboxes` y la [guía para elegir un buzón de enviados](/es/guides/#save-messages-to-a-custom-sent-folder). Ejecuta la prueba `incoming` y, si configuraste SMTP, la prueba `outgoing`.
+
+Para [Free Custom Domain Email](https://freecustomdomain.email/#setup), elige la
+configuración personalizada de IMAP y SMTP. Abre **Mail apps** en Freemail,
+crea una contraseña de aplicación y copia el nombre del servidor que aparece
+allí. El valor predeterminado es `mail.freecustomdomain.email`. Usa la
+dirección completa del buzón y esa contraseña con IMAP en el puerto 993 con TLS.
+Si configuras el envío, usa los mismos datos para SMTP en el puerto 465 con
+TLS o en el puerto 587 con STARTTLS.

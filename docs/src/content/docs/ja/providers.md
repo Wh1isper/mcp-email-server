@@ -154,3 +154,10 @@ Namecheap Private Email（`mail.privateemail.com`）、Purelymail、Migadu、Hos
 | SMTP     | 管理者が指定するホスト | 465 TLS または 587 STARTTLS | 指定された SMTP ログイン名 |
 
 実際のホスト名、ポート、暗号化方式と証明書を管理者の案内に合わせます。IMAP と SMTP のログイン名や認証情報は別の場合があります。送信済みや下書きの保存先に問題がある場合は、`list_mailboxes` で名前とフラグを確認し、[送信済みフォルダーの設定](/ja/guides/#save-messages-to-a-custom-sent-folder)を参照してください。
+
+[Free Custom Domain Email](https://freecustomdomain.email/#setup) を使う場合は、
+カスタム IMAP/SMTP を選択します。Freemail の **Mail apps** でアプリパスワードを
+発行し、表示されるホスト名を確認します。既定のホスト名は
+`mail.freecustomdomain.email` です。IMAP はポート 993 の TLS を使い、メール
+アドレス全体とアプリパスワードで認証します。送信を設定する場合は、SMTP の
+ポート 465 の TLS、またはポート 587 の STARTTLS でも同じ認証情報を使います。

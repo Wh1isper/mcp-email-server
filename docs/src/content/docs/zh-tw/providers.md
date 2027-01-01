@@ -154,3 +154,9 @@ Outlook.com、Hotmail、Live 和 Exchange Online 的 IMAP 需要 OAuth2。`mcp-e
 | SMTP | 管理員指定 | 465 TLS 或 587 STARTTLS  | 供應商提供的 SMTP 登入名稱 |
 
 核對實際的主機名稱、連接埠、連線安全性及伺服器憑證後，再執行 `incoming` 測試；若有設定 SMTP，再測試 `outgoing`。若「寄件備份」或草稿資料夾運作不如預期，可透過 `list_mailboxes` 檢查資料夾名稱與旗標，並參考[自訂寄件備份資料夾](/zh-tw/guides/#save-messages-to-a-custom-sent-folder)（英文）。
+
+使用 [Free Custom Domain Email](https://freecustomdomain.email/#setup) 時，選擇
+自訂 IMAP/SMTP。在 Freemail 的 **Mail apps** 建立應用程式密碼，並複製頁面顯示的
+伺服器名稱。預設伺服器為 `mail.freecustomdomain.email`。IMAP 使用 993 連接埠和
+TLS，以完整信箱地址與應用程式密碼登入。若要寄信，SMTP 使用相同的認證資料，
+可選擇 465 連接埠的 TLS 或 587 連接埠的 STARTTLS。
