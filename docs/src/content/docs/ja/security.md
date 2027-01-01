@@ -172,7 +172,7 @@ To・CC・BCC のすべてのアドレスが一致する必要があります。
 | `delete`   | 対象メールを削除、またはゴミ箱に移動します。                                                                                                                                                                          |
 | `send`     | 送信、返信、転送を許可します。送信後の送信済みコピーは当該メールに限り、任意の `APPEND` は許しません。                                                                                                                |
 
-権限は独立した操作ごとに再確認されます。SMTP 受理後に `send` を取り消した場合、送信済みコピーを止めることはできますが、受理済みの送信を取り消したり再送信したりはしません。メールボックスの新規作成は、`organize` 権限で `create_mailbox` を明示的に使う場合だけです。詳しくは[権限の設定](/ja/configuration/#mail-mutation-permissions)と[ツールへの適用](/ja/tools/#mail-mutation-permissions)を参照してください。
+権限は独立した操作ごとに再確認されます。SMTP 受理後に `send` を取り消した場合、送信済みコピーを止めることはできますが、受理済みの送信を取り消したり再送信したりはしません。転送には `send` が必要です。SMTP で受理された後、元のメールに標準 IMAP キーワード `$Forwarded` を付けるには `organize` も必要です。この権限がない場合はマークを付けません。このマークは `set_email_tags` が使う `imap_keywords` の設定とは独立しています。共有メールボックスでは、転送されたことが他の利用者にも見える場合があります。メールボックスの新規作成は、`organize` 権限で `create_mailbox` を明示的に使う場合だけです。詳しくは[権限の設定](/ja/configuration/#mail-mutation-permissions)と[ツールへの適用](/ja/tools/#mail-mutation-permissions)を参照してください。
 
 ### アップグレード時の宛先ポリシー {#recipient-policy-upgrade-note}
 

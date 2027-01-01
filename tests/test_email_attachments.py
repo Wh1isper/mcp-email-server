@@ -1373,6 +1373,29 @@ class TestFormatForwardedText:
         assert "Recipients: \n" in block
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("select_lines", "expected_uidvalidity"),
+    [([b"1 EXISTS", b"OK [UIDVALIDITY 7] UIDs valid"], 7), ([b"1 EXISTS"], None)],
+)
+async def test_forward_source_reports_uidvalidity_from_its_read_session(
+    email_client, mock_imap, select_lines: list[bytes], expected_uidvalidity: int | None
+) -> None:
+    raw = _build_forward_source_email()
+    mock_imap.select.return_value = ("OK", select_lines)
+    with (
+        patch.object(email_client, "_connect_imap", AsyncMock(return_value=mock_imap)),
+        patch.object(
+            email_client,
+            "_fetch_email_with_formats",
+            AsyncMock(return_value=[b"1 FETCH (BODY[] {%d}" % len(raw), bytearray(raw), b")"]),
+        ),
+    ):
+        result = await email_client.fetch_forward_source("1")
+
+    assert result["uidvalidity"] == expected_uidvalidity
+
+
 class TestFetchForwardSource:
     """Reading a forward's source is single-session, allowlisted, and never degrades."""
 
@@ -1406,7 +1429,7 @@ class TestFetchForwardSource:
     async def test_returns_headers_body_and_parts(self, email_client):
         result = await self._run(email_client, _build_forward_source_email())
 
-        assert set(result) == {"subject", "from", "recipients", "date", "body", "parts"}
+        assert set(result) == {"subject", "from", "recipients", "date", "body", "parts", "uidvalidity"}
         assert result["subject"] == "Quarterly package"
         assert result["from"] == "Sender Name <sender@example.com>"
         assert result["recipients"] == ["rcpt@example.com", "cc@example.com"]

@@ -154,7 +154,7 @@ En la interfaz, ve a **Ajustes → Acceso y seguridad → Destinatarios permitid
 
 La revisión de un borrador identifica la cuenta, la carpeta y la versión del mensaje; no concede permisos. `update_draft` requiere `draft` y `delete`; `send_draft` requiere `send` y `delete`. Si la entrega SMTP es parcial o incierta, se conserva el borrador. Comprueba el resultado antes de reintentar.
 
-Los permisos y la autorización de la cuenta se vuelven a comprobar antes de cada efecto independiente. `send` solo permite guardar en Enviados la copia del mensaje cuya entrega aceptó SMTP, no ejecutar `APPEND` de forma general. Revocar `send` después de la aceptación puede impedir esa copia, pero no anula la entrega ni provoca que se vuelva a enviar.
+Los permisos y la autorización de la cuenta se vuelven a comprobar antes de cada efecto independiente. `send` solo permite guardar en Enviados la copia del mensaje cuya entrega aceptó SMTP, no ejecutar `APPEND` de forma general. Revocar `send` después de la aceptación puede impedir esa copia, pero no anula la entrega ni provoca que se vuelva a enviar. Reenviar requiere `send`. Tras la aceptación por SMTP, marcar el mensaje original con la palabra clave estándar de IMAP `$Forwarded` requiere además `organize`; sin ese permiso se omite la marca. La marca es independiente de las asignaciones `imap_keywords` de `set_email_tags`. En un buzón compartido, otras personas pueden ver que el mensaje se reenvió.
 
 ### Cambio de política al actualizar {#recipient-policy-upgrade-note}
 

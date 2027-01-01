@@ -164,7 +164,7 @@ allowed_recipients = ["alice@example.com", "*@example.org"]
 草稿版本識別碼綁定帳戶、資料夾及郵件版本，本身不授予權限。`update_draft` 需要 `draft` 和 `delete`；`send_draft` 需要 `send` 和 `delete`。只有 `draft` 權限時只能建立草稿。SMTP 部分成功或結果不明時會保留原草稿，重試前請先核對。
 
 - `organize` 不會替同一信箱中其他被標為刪除的郵件執行永久清除。專用流程不會猜測或順便建立資料夾；須有 `organize` 權限並明確呼叫 `create_mailbox`。
-- `send` 只會一併授權已成功寄出郵件的「寄件備份」，不代表一般 `APPEND` 權限。各階段執行前會重新確認權限和帳號狀態；SMTP 已接受後撤銷權限，可能擋下寄件備份，但無法撤回已完成的寄送，也不會重寄。
+- 就 `APPEND` 而言，`send` 只授權已成功寄出郵件的「寄件備份」，不代表一般 `APPEND` 權限。各階段執行前會重新確認權限和帳號狀態；SMTP 已接受後撤銷權限，可能擋下寄件備份，但無法撤回已完成的寄送，也不會重寄。轉寄需要 `send`。SMTP 接受轉寄後，在原始郵件加上標準 IMAP 關鍵字 `$Forwarded` 還需要 `organize`；缺少此權限時會略過標記。這項標記不依賴 `set_email_tags` 使用的 `imap_keywords` 對應設定。在共用信箱中，其他使用者可能會看到郵件已轉寄。
 
 詳見[操作權限設定](/zh-tw/configuration/#mail-mutation-permissions)及[工具對應](/zh-tw/tools/#mail-mutation-permissions)（英文）。
 

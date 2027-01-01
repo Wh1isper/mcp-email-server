@@ -8,7 +8,7 @@
 
 `imap.qiye.aliyun.com` 和 `imap.mxhichina.com` 的主题、发件人和收件人搜索默认用 `local`，其他主机默认用 `server`。可将 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 设为 `server` 或 `local` 覆盖默认值。
 
-用 `uvx mcp-email-server@latest stdio` 启动本地 MCP。先用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。发信需要 SMTP、`send` 权限和收件人允许列表。空列表阻止发送、转发和 `save_to_mailbox`；有 `draft` 权限时仍可保存不含收件人的草稿。
+用 `uvx mcp-email-server@latest stdio` 启动本地 MCP。先用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。发信需要 SMTP、`send` 权限和收件人允许列表。空列表阻止发送、转发和 `save_to_mailbox`；有 `draft` 权限时仍可保存不含收件人的草稿。 转发需要 `send`；转发被接受后，给原邮件加上 `$Forwarded` 还需要 `organize`。
 
 ## 中文文档
 

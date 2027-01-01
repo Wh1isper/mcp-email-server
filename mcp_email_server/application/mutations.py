@@ -39,6 +39,7 @@ from mcp_email_server.emails.mutation_results import (
     DraftCleanupStatus,
     DraftMutationResult,
     DraftSummary,
+    SourceMarkStatus,
 )
 from mcp_email_server.emails.revision import MAX_REVISION_CHARS, DraftConflictError, canonical_mailbox
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
@@ -203,9 +204,14 @@ class SendMutationOutcome:
     message_id: str | None = None
 
     draft_cleanup_status: DraftCleanupStatus | None = None
+    # Only an accepted forward attempts the mark; None on every other path.
+    source_mark_status: SourceMarkStatus | None = None
 
     def __post_init__(self) -> None:
-        ambiguous = any(item.status == "unknown" for item in self.delivery) or self.sent_copy.status == "unknown"
+        ambiguous = any(item.status == "unknown" for item in self.delivery) or "unknown" in (
+            self.sent_copy.status,
+            self.source_mark_status,
+        )
         if ambiguous and not self.reconciliation_needed:
             object.__setattr__(self, "reconciliation_needed", True)
 
@@ -553,6 +559,8 @@ class ForwardSource:
     sender: str
     body_text: str
     parts: tuple[ForwardSourcePart, ...]
+    # Binds the UID to the mailbox epoch it was read in, for the later mark.
+    uidvalidity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -677,6 +685,13 @@ class MutationProvider(Protocol):
         source: ForwardSource,
         account: MutationAccountSnapshot,
     ) -> DeliveryMutationOutcome: ...
+
+    async def mark_forwarded(
+        self,
+        command: ForwardCommand,
+        source: ForwardSource,
+        account: MutationAccountSnapshot,
+    ) -> SourceMarkStatus: ...
 
 
 @dataclass(frozen=True)
@@ -1060,6 +1075,7 @@ def _validate_send_result(outcome: SendMutationOutcome) -> SendMutationOutcome:
         },
         "reconciliation_needed": outcome.reconciliation_needed,
         "message_id": outcome.message_id,
+        "source_mark_status": outcome.source_mark_status,
     })
     return outcome
 
@@ -1564,7 +1580,58 @@ class ForwardService(_MutationWorkflow):
             )
         except TimeoutError:
             return self._delivery_timeout(forwarded)
-        return await self._complete_send(access.account, delivery, forwarded)
+        outcome = await self._complete_send(access.account, delivery, forwarded)
+        if not delivery.has_accepted_recipient:
+            return outcome
+        status, projected = await self._mark_source(incoming.account, forwarded, source)
+        return _validate_send_result(
+            replace(
+                outcome,
+                source_mark_status=status,
+                reconciliation_needed=outcome.reconciliation_needed or status == "unknown" or not projected,
+            )
+        )
+
+    async def _mark_source(
+        self,
+        read_account: MutationAccountSnapshot,
+        command: ForwardCommand,
+        source: ForwardSource,
+    ) -> tuple[SourceMarkStatus, bool]:
+        """Mark the source of an accepted forward; never raise or resubmit.
+
+        Returns the mark status and whether the metadata projection is consistent.
+        """
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            return "skipped", True
+        try:
+            current = self._resolve(read_account.account_name)
+            require_mutation(current.allowed_mutations, "send")
+            require_mutation(current.allowed_mutations, "organize")
+            access = self._open(read_account, purpose="incoming")
+            require_mutation(access.account.allowed_mutations, "send")
+            require_mutation(access.account.allowed_mutations, "organize")
+            _validate_forward_sender_policy(command, source, access.account)
+        except Exception:
+            return "skipped", True
+        # The UID only names the source on the endpoint it was read from.
+        if access.account.incoming_fingerprint != read_account.incoming_fingerprint:
+            return "skipped", True
+        status: SourceMarkStatus
+        try:
+            status = await _bounded_provider_effect(access.provider.mark_forwarded(command, source, access.account))
+        except PermissionError:
+            return "skipped", True
+        except (asyncio.CancelledError, MutationProviderError):
+            # Classic reports failed during setup and unknown once STORE may have started.
+            return "failed", True
+        except Exception:
+            # An unclassified timeout gives no evidence about STORE.
+            status = "unknown"
+        if status not in ("succeeded", "unknown"):
+            return status, True
+        return status, await self._invalidate(access.account, (command.source_mailbox,))
 
 
 def _draft_update_warnings(written: DraftWriteEvidence, reconcile: bool) -> list[str]:

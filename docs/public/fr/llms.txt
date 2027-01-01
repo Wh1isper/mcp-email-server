@@ -8,7 +8,7 @@ Copies des messages envoyés (`save_to_sent`: `null` / `true` / `false`). Avec l
 
 La recherche par objet, expéditeur et destinataire utilise `local` par défaut sur `imap.qiye.aliyun.com` et `imap.mxhichina.com`, et `server` ailleurs. Définissez `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` sur `server` ou `local` pour changer ce réglage.
 
-Le client lance `uvx mcp-email-server@latest stdio` et peut lire les messages récupérés. L’envoi exige SMTP, le droit `send` et des destinataires autorisés. Une liste vide bloque tout envoi.
+Le client lance `uvx mcp-email-server@latest stdio` et peut lire les messages récupérés. L’envoi exige SMTP, le droit `send` et des destinataires autorisés. Une liste vide bloque tout envoi. Le transfert exige `send` ; marquer le message d’origine avec `$Forwarded` après acceptation exige aussi `organize`.
 
 Les nouveaux catalogues gérés bloquent les fichiers locaux en pièce jointe. Utilisez uniquement des chemins serveur autorisés dans les paramètres locaux, et des chemins absolus si plusieurs répertoires sont autorisés.
 

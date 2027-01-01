@@ -6,7 +6,8 @@ from email.mime.base import MIMEBase
 from email.mime.text import MIMEText
 from email.policy import SMTP as SMTP_POLICY
 from email.policy import SMTPUTF8 as SMTPUTF8_POLICY
-from unittest.mock import AsyncMock, MagicMock, Mock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -27,6 +28,7 @@ from mcp_email_server.application.mutations import (
     SetEmailTagsCommand,
 )
 from mcp_email_server.config import EmailSettings
+from mcp_email_server.emails.classic import EmailClient
 
 
 def _set_flags_provider(error: BaseException) -> ClassicMutationProvider:
@@ -295,6 +297,7 @@ def _forward_source_payload(parts: list[Message] | None = None) -> dict[str, obj
         "date": "Mon, 01 Jul 2026 09:00:00 +0000",
         "body": "---------- Forwarded message ----------\nFrom: author@example.test\n\noriginal body",
         "parts": [] if parts is None else parts,
+        "uidvalidity": 7,
     }
 
 
@@ -339,6 +342,7 @@ async def test_mutation_adapter_threads_allowlist_and_attachment_choice_into_for
     assert source.subject == "Quarterly report"
     assert source.sender == "author@example.test"
     assert source.body_text.endswith("original body")
+    assert source.uidvalidity == 7
     # The provider decides what to retain; the adapter reports exactly what it returned.
     assert [item.byte_size for item in source.parts] == [_forward_wire_size(part)]
     assert source.parts[0].raw_part is part
@@ -462,6 +466,68 @@ async def test_mutation_adapter_submits_forward_body_verbatim_with_reattached_pa
         extra_parts=[part],
         html_body=None,
     )
+
+
+@pytest.mark.asyncio
+async def test_mutation_adapter_marks_the_source_in_the_epoch_it_was_read() -> None:
+    handler = MagicMock()
+    handler.incoming_client.mark_forwarded_with_outcome = AsyncMock(return_value="succeeded")
+    source = ForwardSource("Subject", "author@example.test", "body", (), uidvalidity=7)
+    account = replace(_account(), allowed_mutations=("send", "organize"))
+
+    assert await ClassicMutationProvider(handler).mark_forwarded(_forward_command(), source, account) == "succeeded"
+    handler.incoming_client.mark_forwarded_with_outcome.assert_awaited_once_with("42", "Archive", 7)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("grants", [("organize",), ("send",)])
+async def test_mutation_adapter_denies_the_mark_without_both_grants(grants: tuple[str, ...]) -> None:
+    handler = MagicMock()
+    handler.incoming_client.mark_forwarded_with_outcome = AsyncMock()
+    source = ForwardSource("Subject", "author@example.test", "body", (), uidvalidity=7)
+    account = replace(_account(), allowed_mutations=grants)
+
+    with pytest.raises(PermissionError):
+        await ClassicMutationProvider(handler).mark_forwarded(_forward_command(), source, account)
+    handler.incoming_client.mark_forwarded_with_outcome.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changes",
+    [{"incoming_fingerprint": "new-endpoint"}, {"allowed_mutations": ("send",)}, {"allowed_mutations": ("organize",)}],
+    ids=["incoming-endpoint-changed", "organize-revoked", "send-revoked"],
+)
+async def test_mutation_adapter_rechecks_source_mark_authority_after_select(
+    email_server, changes: dict[str, object]
+) -> None:
+    client = EmailClient(email_server)
+    handler = MagicMock(incoming_client=client, outgoing_client=None)
+    command = _forward_command()
+    account = replace(
+        _account(),
+        allowed_mutations=("send", "organize"),
+        allowed_recipients=command.recipients,
+        incoming_fingerprint="source-endpoint",
+    )
+    fresh_authority = Mock(return_value=account)
+    provider = ClassicMutationProvider(handler, fresh_authority=fresh_authority)
+    source = ForwardSource("Subject", "author@example.test", "body", (), uidvalidity=7)
+    imap = AsyncMock()
+    imap.login.return_value = ("OK", [])
+    imap.protocol = SimpleNamespace(capabilities=("IMAP4rev1",), transport=None)
+
+    async def select(_mailbox: str) -> tuple[str, list[bytes]]:
+        fresh_authority.return_value = replace(account, **changes)
+        return "OK", [b"OK [UIDVALIDITY 7] UIDs valid"]
+
+    imap.select.side_effect = select
+    with patch.object(client, "_connect_imap", AsyncMock(return_value=imap)):
+        assert await provider.mark_forwarded(command, source, account) == "skipped"
+
+    imap.select.assert_awaited_once_with('"Archive"')
+    imap.uid.assert_not_awaited()
+    assert fresh_authority.call_count == 2
 
 
 @pytest.mark.asyncio

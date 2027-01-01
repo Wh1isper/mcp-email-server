@@ -263,6 +263,12 @@ including when a sender allowlist hides it, the call fails before any SMTP
 session is opened, so a forward is never sent without the attachments it was
 supposed to carry.
 
+Forwarding requires `send`. After SMTP accepts the forward, marking the source
+with the standard IMAP keyword `$Forwarded` also requires `organize` and a mailbox
+that can store it. Without `organize`, the mark is `skipped` and delivery is unchanged.
+The mark is independent of the semantic tags configured for `set_email_tags`.
+See [`forward_email`](/tools/#forward_email).
+
 ## Read a long message in chunks {#read-a-long-message-in-chunks}
 
 `get_emails_content` returns at most `max_body_length` characters for each

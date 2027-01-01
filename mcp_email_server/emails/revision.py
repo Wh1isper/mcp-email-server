@@ -10,6 +10,9 @@ from typing import Literal
 MailboxRole = Literal["drafts", "sent", "archive", "junk"]
 MAX_REVISION_CHARS = 8192
 _UIDVALIDITY = re.compile(rb"(?:\* )?(?:OK )?\[UIDVALIDITY ([0-9]{1,10})\](?: |$)", re.I)
+_SYSTEM_FLAGS = frozenset({rb"\answered", rb"\deleted", rb"\draft", rb"\flagged", rb"\recent", rb"\seen"})
+_PERMANENTFLAGS = re.compile(rb"(?:\* )?(?:OK )?\[PERMANENTFLAGS(?=[ \]]|$)(?: \(([^)]*)\)\](?: |$))?", re.I)
+_READ_ONLY = re.compile(rb"^(?:\* )?(?:OK )?\[READ-ONLY\]", re.I)
 
 
 class DraftConflictError(ValueError):
@@ -86,6 +89,42 @@ def require_revision(expected: str, observation: RevisionObservation | None) -> 
     # Compare the only valid canonical encoding, not attacker-supplied JSON fields.
     if observation is None or not observation.draft or observation.token() != expected:
         raise DraftConflictError()
+
+
+def permits_keyword(response: object, keyword: str) -> bool:
+    """Whether SELECT allows storing a keyword permanently.
+
+    RFC 3501 section 6.3.1: without PERMANENTFLAGS, assume every flag is permanent.
+    A server may acknowledge a STORE of an unlisted keyword and still ignore it.
+
+    aioimaplib strips every ``* `` from untagged lines: ``\\* $Work`` and
+    ``\\* \\Seen`` arrive as ``\\$Work`` and ``\\\\Seen``. Treat tokens
+    outside the standard system flags that start with a backslash as evidence
+    of a collapsed wildcard. The transformed response cannot distinguish an
+    extension flag from a collapsed wildcard, or ``\\Seen`` from ``\\* Seen``.
+    """
+    if not isinstance(response, tuple) or len(response) != 2 or not isinstance(response[1], list | tuple):
+        return False
+    permanent_flags: set[bytes] | None = None
+    for line in response[1]:
+        if isinstance(line, str):
+            line = line.encode("utf-8")
+        if not isinstance(line, bytes | bytearray):
+            continue
+        if _READ_ONLY.match(line):
+            return False
+        if (match := _PERMANENTFLAGS.match(line)) is not None:
+            if match[1] is None:
+                return False
+            flags = set(match[1].lower().split())
+            if permanent_flags is not None and permanent_flags != flags:
+                return False
+            permanent_flags = flags
+    return (
+        permanent_flags is None
+        or keyword.encode("ascii").lower() in permanent_flags
+        or any(flag.startswith(b"\\") and flag not in _SYSTEM_FLAGS for flag in permanent_flags)
+    )
 
 
 def selected_uidvalidity(response: object) -> int | None:
