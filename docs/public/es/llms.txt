@@ -6,6 +6,8 @@ Pide al usuario que ejecute `uvx mcp-email-server@latest ui` en su propio termin
 
 Copias de mensajes enviados (`save_to_sent`: `null` / `true` / `false`). Con el mismo usuario en los servidores siguientes, Predeterminado evita una copia IMAP adicional salvo que indiques una carpeta. Guardar siempre conserva los destinatarios Cco (Bcc) que el proveedor podría omitir. No evita la copia de la aplicación incluso con una carpeta personalizada. `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. Los ajustes del proveedor varían. `account test work outgoing` no envía `DATA` ni comprueba el archivado.
 
+La búsqueda en cabeceras (asunto, remitente y destinatario) usa `local` por defecto en `imap.qiye.aliyun.com` e `imap.mxhichina.com`, y `server` en otros servidores. Configura `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` con `server` o `local` para cambiar el valor predeterminado.
+
 El cliente ejecuta `uvx mcp-email-server@latest stdio` y puede ver los mensajes recuperados. El envío requiere SMTP, el permiso `send` y destinatarios autorizados. Una lista vacía bloquea el envío.
 
 Los catálogos gestionados nuevos bloquean los adjuntos locales. Usa rutas del servidor habilitadas en la configuración local; con varios directorios autorizados, usa una ruta absoluta.

@@ -127,6 +127,7 @@ O administrador deve permitir o acesso por aplicativos externos. Nas configuraç
 | SMTP    | `smtp.qiye.aliyun.com`        | 465 TLS           | Endereço completo da caixa |
 
 Selecione **Alibaba Mail** se a empresa usa domínio próprio. Consulte a [tabela de servidores regionais](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information) para caixas hospedadas em outras regiões. Com esta integração, o servidor MCP local se conecta diretamente por IMAP e SMTP, independentemente do [serviço MCP na nuvem da Alibaba](https://help.aliyun.com/en/document_detail/2925708.html).
+**Busca por cabeçalhos.** Em [#355](https://github.com/Wh1isper/mcp-email-server/issues/355), `imap.qiye.aliyun.com` retornou `BAD` para `SEARCH` de IMAP com filtros de cabeçalho. Esse servidor e `imap.mxhichina.com`, [o endereço antigo documentado pela Alibaba](https://help.aliyun.com/en/document_detail/36576.html), usam `local` por padrão para filtros de assunto, remetente e destinatário. Os demais servidores mantêm `server`. Para substituir o padrão, defina `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` ou o campo legado de conta `imap_search_mode` como `server` ou `local`.
 
 ## Tencent Exmail {#tencent-exmail}
 

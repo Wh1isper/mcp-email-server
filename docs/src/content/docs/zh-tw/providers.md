@@ -131,6 +131,7 @@ Outlook.com、Hotmail、Live 和 Exchange Online 的 IMAP 需要 OAuth2。`mcp-e
 | SMTP | `smtp.qiye.aliyun.com` | 465 TLS            | 完整信箱地址 |
 
 公司網域請選擇 **Alibaba Mail**。其他地區請查詢[官方主機清單](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)。[Alibaba Mail 的雲端 MCP 服務](https://help.aliyun.com/en/document_detail/2925708.html)授權代理程式使用該供應商的信箱工具；這裡則是在本機透過 IMAP／SMTP 連線，可和 Gmail、QQ Mail 等帳號共用同一帳號儲存區。
+**郵件標頭搜尋。** 在 [#355](https://github.com/Wh1isper/mcp-email-server/issues/355) 中，`imap.qiye.aliyun.com` 對帶有標頭篩選條件的 IMAP `SEARCH` 傳回 `BAD`。此主機和 [Alibaba 文件列出的舊版地址](https://help.aliyun.com/en/document_detail/36576.html) `imap.mxhichina.com` 預設以 `local` 篩選主旨、寄件者和收件者，其他主機預設為 `server`。可將 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 或舊版帳號欄位 `imap_search_mode` 明確設為 `server` 或 `local`，覆寫預設值。
 
 ## Tencent Exmail（騰訊企業信箱） {#tencent-exmail}
 

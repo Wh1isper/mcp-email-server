@@ -6,6 +6,8 @@
 
 已发送副本 (`save_to_sent`: `null` / `true` / `false`). 下列服务器的收发登录名相同时，默认 不额外保存 IMAP 副本；指定文件夹后默认保存。选择 始终保存 可保留密送（Bcc）收件人，服务商副本可能不含这些信息。选择 关闭 则即使指定文件夹也不追加。 `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. 服务商设置可能不同。`account test work outgoing` 不发送 `DATA`，无法验证归档。
 
+`imap.qiye.aliyun.com` 和 `imap.mxhichina.com` 的主题、发件人和收件人搜索默认用 `local`，其他主机默认用 `server`。可将 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 设为 `server` 或 `local` 覆盖默认值。
+
 用 `uvx mcp-email-server@latest stdio` 启动本地 MCP。先用 `list_available_accounts` 和 `list_emails_metadata` 验证读取。发信需要 SMTP、`send` 权限和收件人允许列表。空列表阻止发送、转发和 `save_to_mailbox`；有 `draft` 权限时仍可保存不含收件人的草稿。
 
 ## 中文文档

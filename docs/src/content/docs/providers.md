@@ -245,6 +245,7 @@ Use [Alibaba's regional host table](https://www.alibabacloud.com/help/zh/alibaba
 for mailboxes hosted elsewhere. Run `mcp-email-server account test <account> incoming`.
 
 [Alibaba Mail's own cloud MCP service](https://help.aliyun.com/en/document_detail/2925708.html) authorizes an agent against Alibaba's mailbox tools. This local integration instead uses IMAP/SMTP and lets Alibaba Mail share a catalog with Gmail, QQ Mail, and NetEase 163.
+**Header search.** `imap.qiye.aliyun.com` returned `BAD` for IMAP header `SEARCH` in [#355](https://github.com/Wh1isper/mcp-email-server/issues/355). That host and `imap.mxhichina.com`, [Alibaba’s documented legacy address](https://help.aliyun.com/en/document_detail/36576.html), default to `local` for subject, from, and to filters. Other hosts keep `server` by default. Set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` or the legacy account field `imap_search_mode` explicitly to `server` or `local` to override the default.
 
 ## Tencent Exmail {#tencent-exmail}
 

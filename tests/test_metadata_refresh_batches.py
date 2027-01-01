@@ -557,15 +557,15 @@ async def test_partial_refresh_logs_only_value_free_diagnostics(failure_stage: s
         raise TimeoutError(f"private provider text {password}")
 
     headers = AsyncMock(return_value={"2": _email(2), "1": _email(1)})
-    status = AsyncMock(return_value=MailboxState(77, 3, 2))
+    select_state = AsyncMock(return_value=MailboxState(77, 3, 2))
     if failure_stage == "batch":
         headers.side_effect = fail_with_private_data
     else:
-        status.side_effect = [MailboxState(77, 3, 2), TimeoutError("private provider text")]
+        select_state.side_effect = [MailboxState(77, 3, 2), TimeoutError("private provider text")]
     try:
         with (
             patch.object(client, "_connect_imap", AsyncMock(return_value=imap)),
-            patch.object(client, "_status_mailbox", status),
+            patch.object(client, "_select_mailbox_state", select_state),
             patch.object(client, "_batch_fetch_dates", AsyncMock(return_value={"1": NOW, "2": NOW})),
             patch.object(client, "_batch_fetch_headers", headers),
         ):

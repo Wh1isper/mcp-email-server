@@ -6,6 +6,8 @@ Local Email App V2 managed mode stores account and policy data in private SQLite
 
 Sent copies (`save_to_sent`: `null` / `true` / `false`). Default skips the extra IMAP copy on matching logins at the hosts below. A custom folder turns it on. Always save keeps Bcc recipients, which a provider copy may omit. Off skips the app copy even with a custom folder. `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. Provider settings vary. `account test work outgoing` sends no `DATA` and cannot verify archiving.
 
+Header search defaults to `local` for `imap.qiye.aliyun.com` and `imap.mxhichina.com` (subject, from, and to only). Other hosts default to `server`. Set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` to `server` or `local` to override the host default.
+
 MCP exposes mail operations, not account or credential management. V2 removed `add_email_account`. Never ask a user to share a credential or a one-time UI link in chat or via MCP. Hand account and credential changes back to the user's authenticated loopback UI or their terminal. Choose an account by `account_name`; an IMAP-only account cannot send. Sending requires SMTP, the effective `send` grant, and allowed recipients.
 
 Quickstart with `uv` installed: run `uvx mcp-email-server@latest ui` in your own terminal and add an account. Configure the local MCP client to run `uvx mcp-email-server@latest stdio`, or use the project plugin for Codex or Claude Code. Ask the client to list accounts and recent messages. For sending, configure SMTP and add intended recipients under Settings → Access & safety.

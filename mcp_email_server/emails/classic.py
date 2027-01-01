@@ -492,6 +492,10 @@ class ImapTransportError(ConnectionError):
     """An IMAP login failed at the transport boundary."""
 
 
+class ImapSearchRejectedError(RuntimeError):
+    """The server rejected an IMAP SEARCH command with BAD."""
+
+
 class ImapUtf8UnsupportedError(RuntimeError):
     """The server cannot safely store RFC 6532 headers through IMAP."""
 
@@ -2469,18 +2473,17 @@ class EmailClient:
         return int(match.group(1))
 
     @staticmethod
-    def _parse_mailbox_status_fields(response: Any) -> tuple[int | None, int | None, int]:
-        """Return UIDVALIDITY, UIDNEXT, and MESSAGES.
-
-        MESSAGES is required. UIDVALIDITY and UIDNEXT may be omitted.
-        ``None`` means that response did not carry the field. Callers keep the
-        absence instead of inventing an epoch or an allocation counter.
-        """
+    def _parse_mailbox_status_fields(
+        response: Any, *, selected_count: int | None = None
+    ) -> tuple[int | None, int | None, int]:
+        """Read STATUS UID fields and use MESSAGES only without SELECT EXISTS."""
 
         _raise_for_imap_command_failure(response, "STATUS mailbox")
         _, data = response
         payload = EmailClient._response_bytes(data)
-        message_count = EmailClient._match_status_int(payload, b"MESSAGES")
+        message_count = (
+            selected_count if selected_count is not None else EmailClient._match_status_int(payload, b"MESSAGES")
+        )
         if message_count is None:
             raise RuntimeError("STATUS mailbox did not return required bounded state")
         uidvalidity = EmailClient._match_status_int(payload, b"UIDVALIDITY")
@@ -2490,23 +2493,18 @@ class EmailClient:
         return uidvalidity, uidnext, message_count
 
     @staticmethod
-    def _parse_select_state_fields(response: Any) -> tuple[int | None, int | None]:
-        """Return UIDVALIDITY and UIDNEXT when SELECT carried them.
-
-        EXISTS is not a substitute for STATUS MESSAGES. A bare untagged count
-        is ignored so a short SELECT payload cannot be mistaken for UIDNEXT.
-        """
-
-        if not isinstance(response, tuple) or len(response) < 2:
+    def _parse_select_state_fields(response: object) -> tuple[int | None, int | None]:
+        """Read only UID response codes at the start of a SELECT response line."""
+        if not isinstance(response, tuple) or len(response) < 2 or not isinstance(response[1], list | tuple):
             return None, None
-        payload = EmailClient._response_bytes(response[1])
-        uidvalidity = EmailClient._match_status_int(payload, b"UIDVALIDITY")
-        uidnext = EmailClient._match_status_int(payload, b"UIDNEXT")
-        if uidvalidity is not None and uidvalidity < 1:
-            uidvalidity = None
-        if uidnext is not None and uidnext < 1:
-            uidnext = None
-        return uidvalidity, uidnext
+        values: dict[bytes, set[int]] = {b"UIDVALIDITY": set(), b"UIDNEXT": set()}
+        for line in response[1]:
+            if isinstance(line, bytes | bytearray):
+                match = re.match(rb"(?:\* )?(?:OK )?\[(UIDVALIDITY|UIDNEXT) ([0-9]{1,10})\](?: |$)", line, re.I)
+                if match is not None and 0 < (value := int(match[2])) <= MAX_IMAP_UID:
+                    values[match[1].upper()].add(value)
+        validity, uidnext = values[b"UIDVALIDITY"], values[b"UIDNEXT"]
+        return next(iter(validity)) if len(validity) == 1 else None, next(iter(uidnext)) if len(uidnext) == 1 else None
 
     @staticmethod
     def _parse_select_exists(response: object) -> int | None:
@@ -2523,9 +2521,8 @@ class EmailClient:
     def _parse_mailbox_state(response: Any) -> MailboxState:
         """Parse a STATUS response that includes every qualification field.
 
-        Qualification itself uses :meth:`_status_mailbox`, which preserves an
-        omitted UIDNEXT or UIDVALIDITY as unknown. This helper remains strict
-        for callers that already hold a complete response.
+        Unlike :meth:`_select_mailbox_state`, this helper requires all three
+        fields in the STATUS response.
         """
 
         uidvalidity, uidnext, message_count = EmailClient._parse_mailbox_status_fields(response)
@@ -2591,48 +2588,44 @@ class EmailClient:
                     raise MetadataQueryTooBroadError(limit_message)
         return list(found)
 
-    async def _status_mailbox(
+    async def _select_mailbox_state(
         self,
         imap: aioimaplib.IMAP4_SSL | aioimaplib.IMAP4,
         mailbox: str,
     ) -> MailboxState:
-        """Read mailbox qualification without inventing omitted provider fields.
+        """Qualify the selected mailbox, using STATUS only for missing fields.
 
-        A complete STATUS response is returned unchanged. When UIDNEXT or
-        UIDVALIDITY is missing, SELECT is checked next because some servers
-        put those values only in the SELECT response codes. A field that is
-        still missing stays ``None``. Conflicting UIDVALIDITY values reject
-        the observation instead of combining fields from different epochs.
-
-        Omitted UIDNEXT is not replaced with ``max(uid) + 1``. Snapshot and
-        delta reads use ``UID FETCH 1:* (UID)`` as coverage evidence, so an
-        expunge gap does not change the message count or hide a UID. Omitted
-        UIDVALIDITY is not replaced with a hash of the UID set. Callers must
-        not reuse rows across observations that have no UIDVALIDITY. MESSAGES
-        remains required.
+        SELECT EXISTS is authoritative even if STATUS reports a different
+        count. UID fields omitted by both commands stay unknown; conflicting
+        values cannot qualify a snapshot or a cached projection.
         """
-
-        response = await imap.status(_quote_mailbox(mailbox), "(UIDVALIDITY UIDNEXT MESSAGES)")
-        uidvalidity, uidnext, message_count = self._parse_mailbox_status_fields(response)
-        if uidvalidity is None or uidnext is None:
-            select_response = await imap.select(_quote_mailbox(mailbox))
-            _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
-            selected_validity, selected_next = self._parse_select_state_fields(select_response)
-            if uidvalidity is not None and selected_validity is not None and uidvalidity != selected_validity:
-                raise MetadataProviderObservationError("Provider UIDVALIDITY changed between STATUS and SELECT")
-            if uidvalidity is None and selected_validity is not None:
-                uidvalidity = selected_validity
-            if uidnext is None and selected_next is not None:
-                uidnext = selected_next
+        quoted_mailbox = _quote_mailbox(mailbox)
+        select_response = await imap.select(quoted_mailbox)
+        _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
+        message_count = self._parse_select_exists(select_response)
+        uidvalidity, uidnext = self._parse_select_state_fields(select_response)
+        if message_count is None or uidvalidity is None or uidnext is None:
+            response = await imap.status(quoted_mailbox, "(UIDVALIDITY UIDNEXT MESSAGES)")
+            status_validity, status_next, message_count = self._parse_mailbox_status_fields(
+                response, selected_count=message_count
+            )
+            if uidvalidity is not None and status_validity is not None and uidvalidity != status_validity:
+                raise MetadataProviderObservationError("Provider UIDVALIDITY changed between SELECT and STATUS")
+            if uidnext is not None and status_next is not None and uidnext != status_next:
+                raise MetadataProviderObservationError("Provider UIDNEXT changed between SELECT and STATUS")
+            if uidvalidity is None:
+                uidvalidity = status_validity
+            if uidnext is None:
+                uidnext = status_next
         if uidnext is None:
             _notice_mailbox_state(
                 "uidnext",
-                "IMAP STATUS omitted UIDNEXT; coverage uses the UID inventory instead of an allocation counter",
+                "IMAP SELECT and STATUS omitted UIDNEXT; coverage uses the UID inventory instead of an allocation counter",
             )
         if uidvalidity is None:
             _notice_mailbox_state(
                 "uidvalidity",
-                "IMAP STATUS omitted UIDVALIDITY; cached rows will not be reused",
+                "IMAP SELECT and STATUS omitted UIDVALIDITY; cached rows will not be reused",
             )
         return MailboxState(
             uidvalidity=uidvalidity,
@@ -2654,7 +2647,7 @@ class EmailClient:
         as its membership source. Some of those servers accept SEARCH and then
         return an empty set for a mailbox that has messages. The UID inventory
         is the coverage evidence instead. A qualified SEARCH result that
-        exceeds MESSAGES also requires a mailstore inventory.
+        exceeds the observed message count also requires a mailstore inventory.
         """
 
         if state.uidnext is None or state.uidvalidity is None:
@@ -2677,7 +2670,7 @@ class EmailClient:
         try:
             await _imap_login(imap, self.email_server.user_name, self.email_server.password.get_secret_value())
             await _send_imap_id(imap)
-            return await self._status_mailbox(imap, mailbox)
+            return await self._select_mailbox_state(imap, mailbox)
         except (TimeoutError, aioimaplib.CommandTimeout, asyncio.CancelledError):
             _discard_metadata_imap(imap)
             raise
@@ -2728,9 +2721,7 @@ class EmailClient:
                         if parsed.name == mailbox:
                             mailbox_info = parsed
                             break
-                state = await self._status_mailbox(imap, mailbox)
-                select_response = await imap.select(_quote_mailbox(mailbox))
-                _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
+                state = await self._select_mailbox_state(imap, mailbox)
                 email_ids = await self._snapshot_uid_list(imap, state, mailbox, maximum_uids=uid_ceiling)
             if len(email_ids) > uid_ceiling:
                 raise MetadataQueryTooBroadError(
@@ -2784,7 +2775,7 @@ class EmailClient:
             if not batch_failed:
                 try:
                     async with asyncio.timeout(timeout_seconds):
-                        final_state = await self._status_mailbox(imap, mailbox)
+                        final_state = await self._select_mailbox_state(imap, mailbox)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -2865,9 +2856,7 @@ class EmailClient:
                     if parsed.name == mailbox:
                         mailbox_info = parsed
                         break
-            state = await self._status_mailbox(imap, mailbox)
-            select_response = await imap.select(_quote_mailbox(mailbox))
-            _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
+            state = await self._select_mailbox_state(imap, mailbox)
             uid_limit = max(MAX_METADATA_CANDIDATES, metadata_snapshot_row_limit())
             if minimum_exclusive_uid >= MAX_IMAP_UID:
                 email_ids: list[str] = []
@@ -2886,7 +2875,7 @@ class EmailClient:
                 email_ids = _normalize_search_uids(messages, maximum_uids=uid_limit)
             above_watermark = all(int(uid) > minimum_exclusive_uid for uid in email_ids)
             if not above_watermark or len(email_ids) > maximum_new_messages:
-                final_state = await self._status_mailbox(imap, mailbox)
+                final_state = await self._select_mailbox_state(imap, mailbox)
                 return MailboxUidDelta(
                     state=final_state,
                     mailbox=mailbox_info,
@@ -2904,7 +2893,7 @@ class EmailClient:
                     continue
                 metadata["_internal_date"] = uid_dates.get(uid)
                 emails.append(metadata)
-            final_state = await self._status_mailbox(imap, mailbox)
+            final_state = await self._select_mailbox_state(imap, mailbox)
             changed = _observation_identity_changed(state, final_state)
             resumable = (
                 not changed
@@ -2991,6 +2980,8 @@ class EmailClient:
             # unless this account resolved quoted mode, which sends one quoted
             # UTF-8 string with CHARSET UTF-8 for servers such as QQ Mail.
             search_response = await _uid_search(imap, search_criteria)
+            if _imap_status(search_response) == "BAD":
+                raise ImapSearchRejectedError(f"SEARCH mailbox {mailbox} failed (BAD)")
             _raise_for_imap_command_failure(search_response, f"SEARCH mailbox {mailbox}")
             _, messages = search_response
 

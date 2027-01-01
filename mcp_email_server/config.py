@@ -138,19 +138,21 @@ def resolve_imap_non_ascii_search(
 
 ImapSearchMode = Literal["server", "local"]
 _IMAP_SEARCH_MODES = frozenset({"server", "local"})
+_ALIBABA_IMAP_SEARCH_HOSTS = frozenset({"imap.qiye.aliyun.com", "imap.mxhichina.com"})
 
 
-def imap_search_mode() -> ImapSearchMode:
-    """Return the process default for subject, from, and to header search.
+def imap_search_mode(host: str = "") -> ImapSearchMode:
+    """Resolve the process default for subject, from, and to header search.
 
-    Unset means ``server`` (IMAP SEARCH). ``local`` filters those headers from
-    a metadata observation and is never selected from the IMAP hostname. An
-    account field overrides this value when present.
+    An explicit environment value overrides the host default. When unset,
+    use local metadata for the known Alibaba Mail hosts and IMAP SEARCH
+    elsewhere. An explicit account setting takes precedence over both.
     """
 
     raw = os.getenv("MCP_EMAIL_SERVER_IMAP_SEARCH_MODE")
     if raw is None:
-        return "server"
+        normalized = host.strip().rstrip(".").casefold()
+        return "local" if normalized in _ALIBABA_IMAP_SEARCH_HOSTS else "server"
     mode = raw.strip().casefold()
     if mode not in _IMAP_SEARCH_MODES:
         raise ValueError("MCP_EMAIL_SERVER_IMAP_SEARCH_MODE must be one of: server, local")

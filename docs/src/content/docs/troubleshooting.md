@@ -296,8 +296,10 @@ matches. iCloud can also return stale UIDs from its search index, and any IMAP
 server can lose a search match to a concurrent expunge. A successful sender or
 `INTERNALDATE` FETCH can omit those UIDs. The tool logs the number omitted and
 drops them before calculating the total and page. If snapshot refresh finds
-more `UID SEARCH ALL` results than `STATUS MESSAGES`, it reads the mailstore's
-UID list in bounded sequence-number FETCH batches.
+more `UID SEARCH ALL` results than the observed message count, it reads the
+mailstore's UID list in bounded sequence-number FETCH batches. Qualification
+uses `SELECT EXISTS` for the count and falls back to `STATUS MESSAGES` only
+when `EXISTS` is missing.
 
 An `invalid UID search results` or provider-metadata error means that the
 server returned malformed search or FETCH data, omitted a required field from
@@ -312,10 +314,17 @@ with `since` or `before`, upgrade to a version that sends title-case IMAP month
 abbreviations (such as `Dec`). Yandex Mail rejects uppercase abbreviations in
 these date filters. Keep using timezone-aware timestamps in tool calls.
 
+`search_rejected` means the IMAP server returned `BAD` to the live listing's
+`UID SEARCH`. Try simpler filters. For `subject`, `from_address`, and
+`to_address` alone, try `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local`. Alibaba
+Mail's `imap.qiye.aliyun.com` returned `BAD` for header predicates in
+[#355](https://github.com/Wh1isper/mcp-email-server/issues/355). That host and
+Alibaba's legacy `imap.mxhichina.com` default to `local` when no override is set.
+
 Some IMAP servers, including NetEase (`imap.163.com`, `imap.126.com`, and
 `imap.yeah.net`), accept `UID SEARCH` and then return no matches, including for
 ASCII text that is present in the mailbox. Their `STATUS` and `SELECT`
-responses can also omit `UIDNEXT` while still returning `MESSAGES` and
+responses can also omit `UIDNEXT` while still returning a message count and
 `UIDVALIDITY`. The default `server` header-search mode still sends subject,
 from, and to to IMAP SEARCH, so those filters stay empty on that kind of
 server. Set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` or the legacy account field
@@ -325,9 +334,9 @@ supplied both `UIDVALIDITY` and `UIDNEXT`. Otherwise it reads `UID FETCH 1:*
 (UID)` and the headers. Gaps in that UID list are kept as coverage evidence,
 and the omitted `UIDNEXT` stays unknown. If the server also omits
 `UIDVALIDITY`, each request reads the mailbox again, so a reset that issues
-the same UID numbers returns the headers from that read. If `STATUS` and
-`SELECT` return conflicting `UIDVALIDITY` values, the request fails rather
-than reuse cached headers across the reset; retry once the mailbox is stable.
+the same UID numbers returns the headers from that read. If `STATUS` is needed
+and disagrees with `SELECT` on `UIDVALIDITY` or `UIDNEXT`, the request fails;
+retry once the mailbox is stable.
 A mailbox that does not fit the snapshot bounds, or a
 read that cannot prove every message was seen, fails with `query_too_broad`
 instead of an empty page. Body, text, date, flag, tag, and attachment filters

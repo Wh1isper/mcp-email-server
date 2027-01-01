@@ -129,6 +129,7 @@ Die Administration muss den Zugriff über externe Clients erlauben. Prüfen Sie 
 | SMTP   | `smtp.qiye.aliyun.com` | 465 TLS                  | Vollständige Postfachadresse |
 
 Für andere Hostingregionen gilt [Alibabas regionale Servertabelle](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information). Diese lokale Anbindung nutzt IMAP/SMTP; der [Cloud-MCP-Dienst von Alibaba Mail](https://help.aliyun.com/en/document_detail/2925708.html) autorisiert Agenten separat für die eigenen Postfachwerkzeuge von Alibaba.
+**Suche in Kopfzeilen.** In [#355](https://github.com/Wh1isper/mcp-email-server/issues/355) antwortete `imap.qiye.aliyun.com` auf IMAP-`SEARCH` mit Kopfzeilenfiltern mit `BAD`. Für diesen Host und `imap.mxhichina.com`, [Alibabas dokumentierte frühere Adresse](https://help.aliyun.com/en/document_detail/36576.html), gilt bei Betreff-, Absender- und Empfängerfiltern standardmäßig `local`. Andere Hosts bleiben bei `server`. `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` oder das Legacy-Kontofeld `imap_search_mode` kann den Standard explizit mit `server` oder `local` überschreiben.
 
 ## Tencent Exmail {#tencent-exmail}
 

@@ -31,6 +31,7 @@ from mcp_email_server.bootstrap import process_bootstrap
 from mcp_email_server.config import AccountAttributes, EmailSettings, Settings, get_settings
 from mcp_email_server.emails.classic import (
     ClassicEmailHandler,
+    ImapSearchRejectedError,
     MetadataPayloadTooLargeError,
 )
 from mcp_email_server.emails.models import EmailMetadata, EmailMetadataPageResponse, MailboxInfo
@@ -49,6 +50,13 @@ async def _bounded_provider_call(awaitable: Awaitable[_T]) -> _T:
         raise TimeoutError("IMAP command timed out") from exc
     except (MetadataPayloadTooLargeError, MetadataProviderObservationError, MetadataQueryTooBroadError):
         raise
+    except ImapSearchRejectedError as exc:
+        raise MetadataProviderError(
+            "search_rejected: IMAP server rejected this SEARCH request (BAD). "
+            "Try simpler filters. For subject/from_address/to_address alone, "
+            "try MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local.",
+            diagnostic=exc,
+        ) from None
     except Exception as exc:
         raise MetadataProviderError(
             "provider_failure: metadata provider request failed",

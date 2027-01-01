@@ -84,26 +84,30 @@ updates the projection only with evidence actually observed. Partial scans,
 bounded windows, failed refreshes, or interrupted fetches never delete rows by
 absence and never produce an exact total claim.
 
-`STATUS` must include `MESSAGES`. `UIDVALIDITY` and `UIDNEXT` may be omitted
-from `STATUS`; the parser then reads the same names from `SELECT` response
-codes. If both responses supply UIDVALIDITY and disagree, the observation
-fails; fields from different epochs must not be combined to qualify cached
-rows. A field that is still absent stays unknown. It is not replaced with
-`max(uid) + 1` or with a hash of the UID set. Some servers, including the
-reported NetEase IMAP responses, return `MESSAGES` and `UIDVALIDITY` while
-omitting `UIDNEXT`, and answer `UID SEARCH` with an empty set. That shape is
-handled by the rules below for every host. The hostname does not select a
-search strategy.
+Every mailbox state observation, including the start and final stability check
+of a snapshot or UID delta, starts with `SELECT`. A failed `SELECT` fails the
+observation. Use `EXISTS` as the message count (including zero) and read
+`UIDVALIDITY` and `UIDNEXT` from the response codes, not flags or free text.
+If all three are present, skip `STATUS`. Otherwise request `STATUS (UIDVALIDITY UIDNEXT MESSAGES)` to
+fill missing fields only. The selected count wins even if `STATUS` omits
+`MESSAGES` or reports a different count; a valid count from at least one
+command is required. If both commands supply `UIDVALIDITY` or `UIDNEXT` and
+disagree on either, fail the observation. A UID field omitted by both stays
+unknown; it is not replaced with `max(uid) + 1` or a hash of the UID set.
+`SELECT` can reset the session-relative `\Recent` status without changing
+`\Seen`. Some servers, including the reported NetEase IMAP responses, omit
+`UIDNEXT` and answer `UID SEARCH` with an empty set. The coverage rules below
+handle that response shape on every host.
 
 When `UIDNEXT` or `UIDVALIDITY` is unknown, mailbox membership for a snapshot
 comes from `UID FETCH 1:* (UID)`, not from `UID SEARCH`. With both fields
 present, use `UID SEARCH ALL` unless its validated result contains more UIDs
-than `STATUS MESSAGES`. In that case read the mailstore UID inventory using
-bounded sequence-number `FETCH` batches; each inventory row must identify a
-unique UID and an unrepeated sequence number within its batch. `MESSAGES 0`
+than the observed message count. In that case read the mailstore UID inventory
+using bounded sequence-number `FETCH` batches; each inventory row must identify a
+unique UID and an unrepeated sequence number within its batch. A zero count
 requires no inventory command. The inventory may contain gaps left by expunged
-messages. An exact result requires the inventory
-length to equal `MESSAGES`, every UID to lie in the IMAP range, and header plus
+messages. An exact result requires the inventory length to equal the observed
+message count, every UID to lie in the IMAP range, and header plus
 `INTERNALDATE` evidence for every inventoried UID, all inside the existing row,
 byte, and time bounds. A short inventory, a failed batch, or a mailbox above
 the snapshot ceiling is incomplete. It is not reported as an exact empty page.
@@ -178,6 +182,12 @@ than returning an approximate total or partial page.
 
 ## Metadata Query Flow
 
+For subject, from, and to search, an explicit legacy `imap_search_mode` setting
+wins over `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE`. Both accept `server` or `local`.
+With neither set, trim whitespace and trailing dots from the IMAP host and
+compare it case-insensitively. Only `imap.qiye.aliyun.com` and Alibaba's
+legacy `imap.mxhichina.com` select `local`; all other hosts select `server`.
+
 ```mermaid
 flowchart TD
     Q[Validate bounded query] --> A[Read current account snapshot]
@@ -201,6 +211,11 @@ required, and rejected above a strict ceiling before metadata fetch. Basic IMAP
 SEARCH has the documented pre-cardinality residual: it receives a command
 deadline and its complete UID response is size/count checked immediately before
 any further work.
+
+An IMAP `BAD` reply to the live listing's `UID SEARCH` returns a sanitized
+`search_rejected` error without retry. Other failures keep their existing
+classification, including `BAD` from snapshot `UID SEARCH ALL` and delta
+`UID SEARCH UID ...`.
 
 On the live listing path, an `OK` sender or `INTERNALDATE` FETCH may omit
 untagged rows for search candidates that no longer exist (RFC 3501 §6.4.8).
@@ -533,8 +548,12 @@ catalog authority or secret binding state.
    remaining candidate after conservative IMAP date search and before ordering
    or pagination. Live listings drop omitted FETCH rows, reject malformed rows
    and contradictory empty fetches, and compute totals after those checks.
-   Snapshot refresh switches to the bounded sequence inventory when SEARCH
-   exceeds `MESSAGES`, and still requires evidence for every inventoried UID.
+   Qualification and snapshot/delta stability checks use `SELECT` first, and
+   only missing fields trigger `STATUS`. `EXISTS` wins over `MESSAGES` and
+   catches expunges even when the `STATUS` count is stale. Snapshot refresh
+   switches to the bounded sequence inventory when SEARCH exceeds the observed
+   count, and still requires evidence for every inventoried UID. Live listing
+   SEARCH `BAD` alone maps to `search_rejected`, without retry or raw detail.
 4. Candidate UID count, fetch batches, headers, bodies, parser work, errors, and
    serialized results have enforced ceilings, including direct service calls.
 5. Body reads use PEEK, preserve input order, and return per-item outcomes for up
@@ -584,10 +603,12 @@ catalog authority or secret binding state.
     mark only when count and stable-state evidence prove an append-only change.
     Snapshot progress is logged at INFO: partial row counts, a complete
     message count, or the number of UIDs an append-only sync added.
-12. Subject, from, and to header search has two explicit strategies, `server`
-    (the default) and `local`, set by `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` or
-    the legacy account field `imap_search_mode`. Neither strategy depends on
-    the IMAP hostname, and a zero-result SEARCH does not switch strategies.
+12. Subject, from, and to header search supports explicit `server` and `local`
+    modes. The legacy account field `imap_search_mode` overrides
+    `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE`; when both are unset, the exact hosts
+    `imap.qiye.aliyun.com` and `imap.mxhichina.com` default to `local` after
+    trimming whitespace and trailing dots and comparing case-insensitively.
+    Other hosts default to `server`. An empty SEARCH result does not switch modes.
     `server` sends the predicates to IMAP SEARCH. `local` answers only a
     subject, from, and/or to predicate from a qualified complete projection
     when the provider `UIDVALIDITY` and `UIDNEXT` match it, and otherwise from
@@ -604,8 +625,8 @@ catalog authority or secret binding state.
     stays unknown and coverage uses the UID inventory, including gaps. An
     omitted `UIDVALIDITY` stays unknown, does not reuse rows across
     observations, and still allows one fresh read to be exact when coverage
-    is complete. `MESSAGES` remains required. A partial snapshot never
-    supplies an exact filtered total.
+    is complete. A valid observed message count is required. A partial snapshot
+    never supplies an exact filtered total.
 13. Content header tests cover defaults, custom selection, explicit opt-out,
     case-insensitive matching, folded and repeated fields in message order,
     exclusion of attached-message headers, and bounded results.

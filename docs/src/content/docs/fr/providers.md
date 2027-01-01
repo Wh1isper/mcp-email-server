@@ -119,6 +119,7 @@ L’administrateur doit autoriser les clients tiers. Dans les paramètres de sé
 | SMTP    | `smtp.qiye.aliyun.com`    | 465 TLS          | Adresse complète de la boîte |
 
 Cette intégration se connecte localement par IMAP et SMTP. Le service MCP hébergé par Alibaba est une intégration distincte et utilise ses propres outils de messagerie.
+**Recherche dans les en-têtes.** Dans [#355](https://github.com/Wh1isper/mcp-email-server/issues/355), `imap.qiye.aliyun.com` a répondu `BAD` à une commande IMAP `SEARCH` avec des filtres d’en-tête. Cet hôte et `imap.mxhichina.com`, [l’ancienne adresse documentée par Alibaba](https://help.aliyun.com/en/document_detail/36576.html), utilisent `local` par défaut pour filtrer l’objet, l’expéditeur et le destinataire. Les autres hôtes conservent `server`. Pour choisir explicitement `server` ou `local`, utilisez `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` ou le champ de compte hérité `imap_search_mode`.
 
 ## Tencent Exmail {#tencent-exmail}
 
