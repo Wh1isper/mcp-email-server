@@ -496,6 +496,10 @@ class ImapUtf8UnsupportedError(RuntimeError):
     """The server cannot safely store RFC 6532 headers through IMAP."""
 
 
+class ImapSearchRejectedError(RuntimeError):
+    """The server rejected an IMAP SEARCH command with BAD."""
+
+
 class _MetadataHeaderBudget:
     def __init__(self, *, aggregate_bytes: int | None = None) -> None:
         self.total_bytes = 0
@@ -2640,6 +2644,58 @@ class EmailClient:
             message_count=message_count,
         )
 
+    @staticmethod
+    def _reconcile_select_count(state: MailboxState, select_response: Any) -> tuple[int, bool]:
+        """Reconcile SELECT EXISTS against STATUS MESSAGES.
+
+        RFC 3501 defines EXISTS as the selected mailbox's message count. Some
+        providers (such as Alibaba Enterprise Mail) report the highest UID in
+        STATUS MESSAGES while SELECT EXISTS still carries the true count.
+        """
+        selected_validity, _ = EmailClient._parse_select_state_fields(select_response)
+        if state.uidvalidity is not None and selected_validity is not None and state.uidvalidity != selected_validity:
+            raise MetadataProviderObservationError("Provider UIDVALIDITY changed between STATUS and SELECT")
+        select_exists = EmailClient._parse_select_exists(select_response)
+        if select_exists is not None and select_exists != state.message_count:
+            _notice_mailbox_state(
+                "status_messages",
+                "IMAP STATUS MESSAGES disagreed with SELECT EXISTS; coverage uses SELECT EXISTS and the observed UID set",
+            )
+            return select_exists, True
+        return state.message_count, False
+
+    async def _reverify_select_count(
+        self,
+        imap: aioimaplib.IMAP4_SSL | aioimaplib.IMAP4,
+        mailbox: str,
+        final_state: MailboxState,
+        expected_count: int,
+    ) -> tuple[int, bool, bool]:
+        """Re-check SELECT EXISTS when STATUS MESSAGES disagreed with SELECT.
+
+        A server that reports the highest UID as STATUS MESSAGES can leave
+        STATUS unchanged after an expunge of an older message. Re-selecting
+        confirms that EXISTS and the epoch codes stayed stable across the read.
+        """
+        final_select = await imap.select(_quote_mailbox(mailbox))
+        _raise_for_imap_error(final_select, f"SELECT mailbox {mailbox}")
+        final_exists = self._parse_select_exists(final_select)
+        final_validity, final_next = self._parse_select_state_fields(final_select)
+        uidvalidity_changed = (
+            final_state.uidvalidity is not None
+            and final_validity is not None
+            and final_state.uidvalidity != final_validity
+        )
+        uidnext_changed = (
+            final_state.uidnext is not None and final_next is not None and final_state.uidnext != final_next
+        )
+        exists_stable = not uidvalidity_changed and not uidnext_changed and final_exists == expected_count
+        return (
+            final_exists if final_exists is not None else expected_count,
+            exists_stable,
+            uidvalidity_changed,
+        )
+
     async def _snapshot_uid_list(
         self,
         imap: aioimaplib.IMAP4_SSL | aioimaplib.IMAP4,
@@ -2647,6 +2703,7 @@ class EmailClient:
         mailbox: str,
         *,
         maximum_uids: int,
+        message_count: int | None = None,
     ) -> list[str]:
         """List snapshot UIDs, using UID FETCH when qualification is incomplete.
 
@@ -2654,21 +2711,22 @@ class EmailClient:
         as its membership source. Some of those servers accept SEARCH and then
         return an empty set for a mailbox that has messages. The UID inventory
         is the coverage evidence instead. A qualified SEARCH result that
-        exceeds MESSAGES also requires a mailstore inventory.
+        exceeds the mailbox message count also requires a mailstore inventory.
         """
 
+        expected_count = state.message_count if message_count is None else message_count
         if state.uidnext is None or state.uidvalidity is None:
-            if state.message_count == 0:
+            if expected_count == 0:
                 return []
             return await self._fetch_uid_inventory(imap, maximum_uids=maximum_uids)
         search_response = await imap.uid_search("ALL", charset=None)
         _raise_for_imap_command_failure(search_response, f"SEARCH mailbox {mailbox}")
         _, messages = search_response
         search_uids = _normalize_search_uids(messages, maximum_uids=maximum_uids)
-        if len(search_uids) > state.message_count:
-            if state.message_count == 0:
+        if len(search_uids) > expected_count:
+            if expected_count == 0:
                 return []
-            return await self._fetch_uid_inventory(imap, maximum_uids=maximum_uids, message_count=state.message_count)
+            return await self._fetch_uid_inventory(imap, maximum_uids=maximum_uids, message_count=expected_count)
         return search_uids
 
     async def get_mailbox_state(self, mailbox: str = "INBOX") -> MailboxState:
@@ -2731,7 +2789,14 @@ class EmailClient:
                 state = await self._status_mailbox(imap, mailbox)
                 select_response = await imap.select(_quote_mailbox(mailbox))
                 _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
-                email_ids = await self._snapshot_uid_list(imap, state, mailbox, maximum_uids=uid_ceiling)
+                observed_count, status_disagrees = self._reconcile_select_count(state, select_response)
+                email_ids = await self._snapshot_uid_list(
+                    imap,
+                    state,
+                    mailbox,
+                    maximum_uids=uid_ceiling,
+                    message_count=observed_count,
+                )
             if len(email_ids) > uid_ceiling:
                 raise MetadataQueryTooBroadError(
                     f"query_too_broad: metadata search exceeded {uid_ceiling} candidate UIDs"
@@ -2781,10 +2846,21 @@ class EmailClient:
                 if row is not None:
                     emails.append(row)
             final_state = state
+            exists_stable = True
+            select_uidvalidity_changed = False
+            final_message_count = observed_count
             if not batch_failed:
                 try:
                     async with asyncio.timeout(timeout_seconds):
                         final_state = await self._status_mailbox(imap, mailbox)
+                        if status_disagrees:
+                            (
+                                final_message_count,
+                                exists_stable,
+                                select_uidvalidity_changed,
+                            ) = await self._reverify_select_count(imap, mailbox, final_state, observed_count)
+                        else:
+                            final_message_count = final_state.message_count
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -2792,24 +2868,34 @@ class EmailClient:
                         raise
                     batch_failed = True
                     log_safe_failure("Metadata snapshot batch failed; keeping the newest fetched rows", exc)
-            if not batch_failed and state.uidvalidity != final_state.uidvalidity:
+            if not batch_failed and (state.uidvalidity != final_state.uidvalidity or select_uidvalidity_changed):
                 # The two observations disagree, including unknown versus a real
                 # epoch. Two omitted UIDVALIDITY values are one consistent read;
                 # they are still ineligible for reuse on a later request.
                 emails = []
-            valid_epoch_uids = all(_uid_belongs_to_epoch(email, final_state.uidnext) for email in emails)
+            reported_state = (
+                MailboxState(
+                    uidvalidity=final_state.uidvalidity,
+                    uidnext=final_state.uidnext,
+                    message_count=final_message_count,
+                )
+                if status_disagrees
+                else final_state
+            )
+            valid_epoch_uids = all(_uid_belongs_to_epoch(email, reported_state.uidnext) for email in emails)
             complete = (
                 not batch_failed
                 and state == final_state
+                and exists_stable
                 and valid_epoch_uids
                 and len(email_ids) <= maximum_window
                 and set(uid_dates) == set(email_ids)
                 and len(emails) == len(email_ids)
                 and all(isinstance(email.get("_internal_date"), datetime) for email in emails)
-                and final_state.message_count == len(email_ids)
+                and reported_state.message_count == len(email_ids)
             )
             return MailboxMetadataSnapshot(
-                state=final_state,
+                state=reported_state,
                 mailbox=mailbox_info,
                 emails=tuple(emails),
                 complete=complete,
@@ -2868,13 +2954,14 @@ class EmailClient:
             state = await self._status_mailbox(imap, mailbox)
             select_response = await imap.select(_quote_mailbox(mailbox))
             _raise_for_imap_error(select_response, f"SELECT mailbox {mailbox}")
+            observed_count, status_disagrees = self._reconcile_select_count(state, select_response)
             uid_limit = max(MAX_METADATA_CANDIDATES, metadata_snapshot_row_limit())
             if minimum_exclusive_uid >= MAX_IMAP_UID:
                 email_ids: list[str] = []
             elif state.uidnext is None or state.uidvalidity is None:
                 # UID SEARCH is not coverage evidence without both qualification
                 # fields. The UID inventory lists messages above the watermark.
-                if state.message_count == 0:
+                if observed_count == 0:
                     email_ids = []
                 else:
                     inventory = await self._fetch_uid_inventory(imap, maximum_uids=uid_limit)
@@ -2905,21 +2992,34 @@ class EmailClient:
                 metadata["_internal_date"] = uid_dates.get(uid)
                 emails.append(metadata)
             final_state = await self._status_mailbox(imap, mailbox)
-            changed = _observation_identity_changed(state, final_state)
+            exists_stable = True
+            select_uidvalidity_changed = False
+            reported_state = final_state
+            if status_disagrees:
+                final_message_count, exists_stable, select_uidvalidity_changed = await self._reverify_select_count(
+                    imap, mailbox, final_state, observed_count
+                )
+                reported_state = MailboxState(
+                    uidvalidity=final_state.uidvalidity,
+                    uidnext=final_state.uidnext,
+                    message_count=final_message_count,
+                )
+            changed = _observation_identity_changed(state, final_state) or select_uidvalidity_changed
             resumable = (
                 not changed
+                and exists_stable
                 and state.uidnext is not None
-                and final_state.uidnext is not None
+                and reported_state.uidnext is not None
                 and state == final_state
                 and len(emails) == len(email_ids)
                 and set(uid_dates) == set(email_ids)
                 and all(isinstance(email.get("_internal_date"), datetime) for email in emails)
-                and all(_uid_belongs_to_epoch(email, final_state.uidnext) for email in emails)
+                and all(_uid_belongs_to_epoch(email, reported_state.uidnext) for email in emails)
             )
             if changed:
                 emails = []
             return MailboxUidDelta(
-                state=final_state,
+                state=reported_state,
                 mailbox=mailbox_info,
                 emails=tuple(emails),
                 observed_at=observed_at,
@@ -2991,6 +3091,8 @@ class EmailClient:
             # unless this account resolved quoted mode, which sends one quoted
             # UTF-8 string with CHARSET UTF-8 for servers such as QQ Mail.
             search_response = await _uid_search(imap, search_criteria)
+            if _imap_status(search_response) == "BAD":
+                raise ImapSearchRejectedError(f"SEARCH mailbox {mailbox} failed (BAD)")
             _raise_for_imap_command_failure(search_response, f"SEARCH mailbox {mailbox}")
             _, messages = search_response
 

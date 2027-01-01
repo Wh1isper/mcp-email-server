@@ -604,8 +604,13 @@ catalog authority or secret binding state.
     stays unknown and coverage uses the UID inventory, including gaps. An
     omitted `UIDVALIDITY` stays unknown, does not reuse rows across
     observations, and still allows one fresh read to be exact when coverage
-    is complete. `MESSAGES` remains required. A partial snapshot never
-    supplies an exact filtered total.
+    is complete. `MESSAGES` remains required; when `STATUS MESSAGES` disagrees
+    with `SELECT EXISTS`, snapshot and delta coverage reconcile against `SELECT
+    EXISTS` and re-verify `SELECT` stability across the read so complete
+    coverage and expunge detection remain exact. When server-side IMAP `SEARCH`
+    returns `BAD`, metadata listing fails without retrying and surfaces
+    `search_unsupported` rather than generic `provider_failure`. A partial
+    snapshot never supplies an exact filtered total.
 13. Content header tests cover defaults, custom selection, explicit opt-out,
     case-insensitive matching, folded and repeated fields in message order,
     exclusion of attached-message headers, and bounded results.

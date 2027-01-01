@@ -31,6 +31,7 @@ from mcp_email_server.bootstrap import process_bootstrap
 from mcp_email_server.config import AccountAttributes, EmailSettings, Settings, get_settings
 from mcp_email_server.emails.classic import (
     ClassicEmailHandler,
+    ImapSearchRejectedError,
     MetadataPayloadTooLargeError,
 )
 from mcp_email_server.emails.models import EmailMetadata, EmailMetadataPageResponse, MailboxInfo
@@ -47,6 +48,13 @@ async def _bounded_provider_call(awaitable: Awaitable[_T]) -> _T:
         raise
     except aioimaplib.CommandTimeout as exc:
         raise TimeoutError("IMAP command timed out") from exc
+    except ImapSearchRejectedError as exc:
+        raise MetadataProviderError(
+            "search_unsupported: IMAP server rejected SEARCH criteria (BAD); "
+            "set MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local for subject/from/to filters "
+            "or use date/flag filters instead",
+            diagnostic=exc,
+        ) from None
     except (MetadataPayloadTooLargeError, MetadataProviderObservationError, MetadataQueryTooBroadError):
         raise
     except Exception as exc:

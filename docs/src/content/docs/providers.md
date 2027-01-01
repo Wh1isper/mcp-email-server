@@ -244,6 +244,12 @@ password, generate one there and use it in place of your webmail password.
 Use [Alibaba's regional host table](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)
 for mailboxes hosted elsewhere. Run `mcp-email-server account test <account> incoming`.
 
+Alibaba Mail rejects server-side IMAP `SEARCH` for `SUBJECT`, `FROM`, `TO`,
+`BODY`, and `TEXT` (`BAD`), while date, flag, and attachment filters work. Set
+`MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local` in the server process environment for
+`subject`, `from_address`, and `to_address` searches; see
+[local header search](/troubleshooting/#metadata-index-warnings-or-query_too_broad).
+
 [Alibaba Mail's own cloud MCP service](https://help.aliyun.com/en/document_detail/2925708.html) authorizes an agent against Alibaba's mailbox tools. This local integration instead uses IMAP/SMTP and lets Alibaba Mail share a catalog with Gmail, QQ Mail, and NetEase 163.
 
 ## Tencent Exmail {#tencent-exmail}

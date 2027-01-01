@@ -338,6 +338,20 @@ addresses separately from display recipients. Older cache rows without that
 field are refreshed automatically on a To search; no manual cache deletion is
 needed. Repeated searches and incremental updates preserve the distinction.
 
+Other IMAP servers, including Alibaba Enterprise Mail (`imap.qiye.aliyun.com`),
+reject `SUBJECT`, `FROM`, `TO`, `BODY`, and `TEXT` searches with IMAP `BAD`
+(and disconnect after repeated `BAD` commands), while also reporting the
+highest UID instead of the actual message count in `STATUS MESSAGES`. When an
+IMAP `SEARCH` returns `BAD`, `mcp-email-server` fails immediately without
+retrying and reports `search_unsupported` rather than a generic
+`provider_failure`. For `subject`, `from_address`, and `to_address` queries on
+such providers, set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE=local`; when `STATUS
+MESSAGES` disagrees with `SELECT EXISTS`, snapshot and delta coverage use
+`SELECT EXISTS` and re-verify `SELECT` stability across the read so complete
+coverage can still be proven without serving stale rows after an expunge. For
+unsupported `body` or `text` filters, narrow with `since`, `before`, `seen`, or
+`mailbox` and filter client-side.
+
 A metadata refresh logs its progress at INFO: a partial snapshot reports how
 many rows it kept out of the server message count, a complete snapshot reports
 that count, and an append-only sync reports how many UIDs it added.
