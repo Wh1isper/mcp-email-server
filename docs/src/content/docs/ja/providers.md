@@ -131,6 +131,7 @@ QQ のウェブメールで **Settings → Accounts** を開き、**POP3/IMAP/SM
 | SMTP     | `smtp.qiye.aliyun.com` | 465 TLS        | メールアドレス全体 |
 
 独自ドメインのアカウントでも **Alibaba Mail** を選びます。中国本土以外にホストされている場合は、[Alibaba のリージョン別接続先一覧](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)を参照してください。この連携は Alibaba のクラウド MCP サービスではなく、ローカルの `mcp-email-server` から IMAP・SMTP で接続します。
+**ヘッダー検索。** [#355](https://github.com/Wh1isper/mcp-email-server/issues/355) では、`imap.qiye.aliyun.com` がヘッダーフィルター付きの IMAP `SEARCH` に `BAD` を返しました。このホストと [Alibaba が案内する旧アドレス](https://help.aliyun.com/en/document_detail/36576.html) `imap.mxhichina.com` では、件名・差出人・宛先のフィルターの既定値は `local` です。ほかのホストの既定値は `server` です。`MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` または旧形式のアカウント項目 `imap_search_mode` に `server` または `local` を指定して上書きできます。
 
 ## Tencent Exmail {#tencent-exmail}
 

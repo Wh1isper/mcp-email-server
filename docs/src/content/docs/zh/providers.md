@@ -58,6 +58,7 @@ Bridge 需要支持该功能的 Proton 套餐。在同一网络环境运行 Brid
 中国大陆的常用服务器为 `imap.qiye.aliyun.com:993` 和 `smtp.qiye.aliyun.com:465`（均为 TLS）。用完整企业地址，并按管理员要求开启客户端访问和设置客户端凭据。其他区域或企业配置以管理员给出的主机为准。
 
 [阿里邮箱原生 MCP 服务](https://help.aliyun.com/zh/document_detail/2925708.html)由阿里云提供，用来授权智能体调用阿里邮箱的工具。本项目则在本机通过 IMAP/SMTP 接入，可把阿里邮箱与 Gmail、QQ、网易 163 放在同一个账户目录里。
+**邮件头搜索。** 在 [#355](https://github.com/Wh1isper/mcp-email-server/issues/355) 中，`imap.qiye.aliyun.com` 对带邮件头条件的 IMAP `SEARCH` 返回了 `BAD`。该主机与[阿里云文档列出的旧地址](https://help.aliyun.com/en/document_detail/36576.html) `imap.mxhichina.com` 默认使用 `local` 筛选主题、发件人和收件人；其他主机默认使用 `server`。可将 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 或旧版账户字段 `imap_search_mode` 显式设为 `server` 或 `local`，覆盖默认值。
 
 ## 腾讯企业邮箱 {#tencent-exmail}
 

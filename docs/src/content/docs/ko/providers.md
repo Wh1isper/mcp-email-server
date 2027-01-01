@@ -131,6 +131,7 @@ QQ 웹메일의 **설정 → 계정**에서 **POP3/IMAP/SMTP** 또는 타사 클
 | SMTP   | `smtp.qiye.aliyun.com` | 465 TLS      | 이메일 주소 전체 |
 
 회사 도메인에는 **Alibaba Mail**을 선택하세요. 다른 지역에서 호스팅하는 메일함은 [Alibaba의 지역별 호스트 목록](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information)을 확인하세요. [Alibaba Mail 자체 클라우드 MCP](https://help.aliyun.com/en/document_detail/2925708.html)는 Alibaba 메일함 도구에 대한 접근을 허가하는 별도 서비스입니다. 이 로컬 서버는 IMAP·SMTP를 사용하며 다른 메일 계정과 같은 카탈로그에서 관리할 수 있습니다.
+**헤더 검색.** [#355](https://github.com/Wh1isper/mcp-email-server/issues/355)에서 `imap.qiye.aliyun.com`은 헤더 필터가 포함된 IMAP `SEARCH`에 `BAD`를 반환했습니다. 이 호스트와 [Alibaba가 안내하는 이전 주소](https://help.aliyun.com/en/document_detail/36576.html)인 `imap.mxhichina.com`은 제목, 보낸 사람, 받는 사람 필터에 기본적으로 `local`을 사용합니다. 다른 호스트의 기본값은 `server`입니다. `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 또는 레거시 계정 필드 `imap_search_mode`를 `server`나 `local`로 지정하면 기본값을 바꿀 수 있습니다.
 
 ## Tencent Exmail {#tencent-exmail}
 

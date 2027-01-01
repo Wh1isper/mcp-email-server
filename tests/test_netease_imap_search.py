@@ -407,7 +407,7 @@ async def test_conflicting_status_and_select_epochs_cannot_qualify_cached_header
     imap = _imap()
     imap.protocol = MagicMock(transport=None)
     imap.status.return_value = ("OK", [b"INBOX (UIDVALIDITY 77 MESSAGES 1)"])
-    imap.select.return_value = ("OK", [b"1 EXISTS", b"[UIDVALIDITY 88]", b"[UIDNEXT 5]"])
+    imap.select.return_value = ("OK", [b"1 EXISTS", b"[UIDVALIDITY 88]"])
     service, provider, projection = _service("imap.example.test", "local")
     provider.mailbox_state.side_effect = client.get_mailbox_state
     projection.read_complete.return_value = [_row("4", "Deleted old-epoch subject")]
@@ -528,7 +528,7 @@ async def test_delta_without_uidvalidity_does_not_resume() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("host", ["imap.163.com", "imap.126.com", "imap.yeah.net", "imap.example.com", ""])
-async def test_default_mode_keeps_server_search_on_every_host(host: str) -> None:
+async def test_default_mode_keeps_server_search_on_other_hosts(host: str) -> None:
     service, provider, projection = _service(host)
 
     response = await service.execute(ListEmailMetadataQuery(account_name="work", subject="开发"))

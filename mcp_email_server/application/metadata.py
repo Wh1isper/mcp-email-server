@@ -460,9 +460,10 @@ def _header_text_matches(query: ListEmailMetadataQuery, email: dict[str, object]
 
 
 def _configured_header_search(account: MetadataAccountSnapshot) -> ImapSearchMode:
+    """Use the account override, then the environment or provider host default."""
     if account.imap_search_mode is not None:
         return account.imap_search_mode
-    return imap_search_mode()
+    return imap_search_mode(account.imap_host)
 
 
 def _local_header_search_rejected(query: ListEmailMetadataQuery) -> bool:

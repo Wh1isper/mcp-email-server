@@ -6,6 +6,8 @@
 
 寄件備份 (`save_to_sent`: `null` / `true` / `false`). 下列伺服器的收發登入名稱相同時，預設 不另存 IMAP 副本；指定資料夾後預設會儲存。選擇 一律儲存 可保留密件副本（Bcc）收件者，服務商的副本可能省略這些資訊。選擇 關閉 則即使指定資料夾也不另存。 `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. 服務商設定可能不同。`account test work outgoing` 不傳送 `DATA`，無法驗證寄件備份。
 
+`imap.qiye.aliyun.com` 和 `imap.mxhichina.com` 的主旨、寄件者及收件者搜尋預設用 `local`，其他主機預設用 `server`。可將 `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` 設為 `server` 或 `local`，覆寫預設值。
+
 用戶端以 `uvx mcp-email-server@latest stdio` 啟動服務，可讀取傳回的郵件。寄信需要 SMTP、`send` 權限及允許的收件人；空白允許清單會阻擋寄信。
 
 新建的受管理目錄預設禁止附加本機檔案。僅使用本機設定中允許的伺服器路徑；有多個有效目錄時須使用絕對路徑。

@@ -337,8 +337,13 @@ managed selection, read/mutation evidence, exact same-day timezone-aware
 separation when a display name contains address-special characters, and ordinary
 ASCII APPEND/search behavior. Deterministic provider tests exercise omitted
 FETCH rows, malformed and extended FETCH attributes, quoted sender field names,
-and snapshot UID inventory fallback when `UID SEARCH ALL` exceeds `STATUS
-MESSAGES`. Protocol tests also
+and snapshot UID inventory fallback when `UID SEARCH ALL` exceeds the observed
+message count. Deterministic Alibaba regressions verify complete `SELECT`
+without `STATUS`, missing-field fallback and UID conflicts, zero and skewed
+counts, first expunge across queries and during snapshot/delta reads, real
+SQLite complete-cache reuse and partial-coverage rejection, live listing
+`SEARCH BAD` redaction without retry, and exact-host defaults and overrides.
+Protocol tests also
 exercise quoted/grouped RFC 5322 addresses, MIME attachment subtrees, charset failure and
 legacy CJK superset decoding,
 exact IMAP LIST and multi-literal SEARCH framing, SMTPUTF8 decisions, SMTP DATA

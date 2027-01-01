@@ -6,6 +6,8 @@
 
 送信済みメールのコピー (`save_to_sent`: `null` / `true` / `false`). 以下のサーバーで送受信のログイン名が同じ場合、既定 では IMAP のコピーを追加しません。フォルダーを指定すると既定で保存します。常に保存 はプロバイダーのコピーに残らない場合がある Bcc の宛先を保持します。オフ ではフォルダーを指定しても追加しません。 `smtp.163.com`, `smtp.qiye.163.com`, `smtp.126.com`, `smtp.yeah.net`, `smtp.qq.com`, `smtp.zoho.com`, `smtp.qiye.aliyun.com`, `smtp.office365.com`, `smtp.gmail.com` + `imap.gmail.com`. プロバイダーの設定により動作は異なります。`account test work outgoing` は `DATA` を送らないため、保存の確認はできません。
 
+件名・差出人・宛先の検索は `imap.qiye.aliyun.com` と `imap.mxhichina.com` では既定で `local`、それ以外では `server` です。`MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` に `server` または `local` を指定して変更できます。
+
 クライアントは `uvx mcp-email-server@latest stdio` で起動し、取得したメールを閲覧できます。送信には SMTP、`send` 権限、許可された宛先が必要です。宛先の許可リストが空の場合は送信できません。
 
 新規の管理カタログではローカルファイルを添付できません。ローカル設定で許可したサーバーパスを使い、許可ディレクトリが複数の場合は絶対パスを指定します。

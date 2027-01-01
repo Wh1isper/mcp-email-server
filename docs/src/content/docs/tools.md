@@ -266,27 +266,28 @@ pagination, so `total` and page sizes describe only visible messages.
 
 The application keeps a rebuildable SQLite projection for unfiltered mailbox
 pages and, in `local` header-search mode, for subject, from, and to filters. It
-reuses that projection only after a small IMAP `STATUS` probe confirms the same
-UIDVALIDITY, UIDNEXT, and message count and the projection covers the whole
-mailbox. `STATUS` must return `MESSAGES`. `UIDVALIDITY` and `UIDNEXT` are also
-read from `SELECT` when `STATUS` omits them. A value that is still missing stays
-unknown. The probe does not store `max(uid) + 1` as `UIDNEXT` and does not hash
-the UID set into a `UIDVALIDITY`. Servers that omit `UIDNEXT`, including the
-reported NetEase IMAP responses, are covered by `UID FETCH 1:* (UID)`. When
-`UID SEARCH ALL` returns more UIDs than `MESSAGES`, refresh uses bounded
-sequence-number `FETCH` batches to read the mailstore UID inventory. The
-inventory may contain gaps from expunged messages. Coverage is exact when the
-inventory length equals `MESSAGES` and every UID has header and `INTERNALDATE`
-evidence inside the snapshot bounds. If `UIDVALIDITY` is omitted, rows from an
-earlier observation are not reused; a fresh read can still be exact for that
-one request, and it is not saved as a cache key. `MESSAGES` is still required.
+reuses that projection only after IMAP `SELECT` confirms the same `UIDVALIDITY`,
+`UIDNEXT`, and message count and the projection covers the whole mailbox.
+`STATUS` fills missing fields only, and `SELECT EXISTS` takes precedence over
+`STATUS MESSAGES`. A valid count is required; UID fields omitted by both
+commands stay unknown. `SELECT` can reset `\Recent` without changing `\Seen`.
+Servers that omit `UIDNEXT`, including the reported NetEase IMAP responses,
+are covered by `UID FETCH 1:* (UID)`. When `UID SEARCH ALL` returns more UIDs
+than the observed count, refresh uses bounded sequence-number `FETCH` batches
+to read the mailstore UID inventory. The inventory may contain gaps from
+expunged messages. Coverage is exact when the inventory length equals the
+observed count and every UID has header and `INTERNALDATE` evidence inside
+the snapshot bounds. If `UIDVALIDITY` is omitted, rows from an earlier
+observation are not reused; a fresh read can still be exact for that one
+request.
 Before returning a cached page, it fetches current FLAGS only for the UIDs on
 that page so external tag changes are not hidden by the projection.
 
-Subject, from, and to use IMAP SEARCH unless
-`MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` or the legacy account field `imap_search_mode`
-is `local`. The default is `server` on every host. An empty SEARCH result does
-not change the mode. `local` filters those three fields from a qualified
+Subject, from, and to default to `local` search for `imap.qiye.aliyun.com` and
+`imap.mxhichina.com`, and to `server` (IMAP SEARCH) elsewhere. To override the
+host default, set `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` to `server` or `local`.
+The legacy account field `imap_search_mode` takes precedence. An empty SEARCH
+result does not change the mode. `local` filters those three fields from a qualified
 complete projection when both `UIDVALIDITY` and `UIDNEXT` match, and otherwise
 from a bounded fresh header read. Matches are case-insensitive substrings of
 the decoded Subject, From, and To header text, including RFC 2047 encoded words
@@ -348,8 +349,11 @@ from `total` and pagination. Malformed rows, missing FETCH fields, and unrequest
 or duplicate UIDs remain bounded errors. When `SELECT EXISTS` is positive, an
 `ALL` query also fails if the sender fetch (when required) returns no rows, or
 if the `INTERNALDATE` fetch returns no rows and no sender allowlist is active.
-The final page still requires headers for every selected UID. Transport and protocol failures are mapped to
-bounded categories without returning provider-controlled detail. If a work or
+The final page still requires headers for every selected UID. A `BAD` reply to
+the live listing's `UID SEARCH` returns `search_rejected` without a retry.
+Try simpler filters or `local` mode for subject, from, and to alone. Other
+transport and protocol failures retain their bounded categories. Provider
+responses are not exposed. If a work or
 payload ceiling is exceeded,
 the tool returns a bounded error instead of an inexact `total`, partial page, or
 unbounded projection.

@@ -129,6 +129,7 @@ Si el proveedor anuncia la extensión IMAP `ID`, el servidor envía una identifi
 | SMTP     | `smtp.qiye.aliyun.com`        | 465 TLS            | Dirección completa del buzón |
 
 Selecciona **Alibaba Mail** para tu dominio de empresa. Si tu buzón está alojado en otra región, consulta la [tabla de servidores regionales de Alibaba](https://www.alibabacloud.com/help/zh/alibaba-mail/latest/alibaba-mail-imap-pop-smtp-address-and-port-information). A diferencia del [servicio MCP en la nube de Alibaba Mail](https://help.aliyun.com/en/document_detail/2925708.html), esta integración usa IMAP y SMTP y permite reunir Alibaba Mail y otros proveedores en un mismo catálogo local.
+**Búsqueda en cabeceras.** En [#355](https://github.com/Wh1isper/mcp-email-server/issues/355), `imap.qiye.aliyun.com` devolvió `BAD` al aplicar filtros de cabecera con `SEARCH` de IMAP. Ese servidor e `imap.mxhichina.com`, [la dirección antigua documentada por Alibaba](https://help.aliyun.com/en/document_detail/36576.html), usan `local` de forma predeterminada para filtrar por asunto, remitente y destinatario. Los demás servidores mantienen `server`. Para cambiar este valor, configura `MCP_EMAIL_SERVER_IMAP_SEARCH_MODE` o el campo de cuenta heredado `imap_search_mode` con `server` o `local`.
 
 ## Tencent Exmail {#tencent-exmail}
 
